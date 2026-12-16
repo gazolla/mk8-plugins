@@ -1,17 +1,15 @@
 {
   "id": "tool-vision",
   "type": "tool",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "requires": {
-    "platform": ">=1.0.3"
+    "platform": ">=1.0.3",
+    "capabilities": ["secret.get"]
   },
-  "description": "Vision: what is in a picture (a pantry, a fridge, a receipt, a note) through an OpenRouter model that reads images, with the owner's OPENROUTER_API_KEY.",
+  "description": "Native OpenRouter vision tool: describe single workspace images (channel-compatible) and extract structured JSON or multi-page transcriptions from scanned documents rendered by tool-pdf.",
   "launch": {
     "name": "Vision",
-    "command": [
-      "jbang",
-      "VisionTool.java"
-    ],
+    "command": ["jbang", "VisionTool.java"],
     "order": 30,
     "delayAfterMs": 0
   },
@@ -19,21 +17,36 @@
     "mode": "on-demand",
     "idleTimeoutSeconds": 300
   },
-  "envFrom": [
-    "OPENROUTER_API_KEY"
-  ],
+  "config": {
+    "apiBaseUrl": "https://openrouter.ai/api/v1/chat/completions",
+    "defaultModel": "openai/gpt-6-luna",
+    "userAgent": "MK8-VisionTool",
+    "defaultMaxTokens": 1200,
+    "maxTokensLimit": 4096,
+    "timeoutSeconds": 120,
+    "maxFileBytes": 20971520,
+    "maxFilesPerCall": 6,
+    "maxResponseBytes": 2097152,
+    "defaultPrompt": "Describe the image concisely. If groceries, pantry items, or household supplies appear, list each item on its own line starting with \"- \" and approximate quantities. If text (receipt, invoice, handwritten note, label) appears, transcribe it accurately without inventing unreadable parts."
+  },
+  "envFrom": ["MK8_VISION_API", "MK8_VISION_MODEL"],
   "envMeta": {
-    "OPENROUTER_API_KEY": {
-      "prompt": "OpenRouter API key (shared with LLM agents, also for pictures)",
-      "secret": true,
-      "optional": false
+    "MK8_VISION_API": {
+      "prompt": "OpenRouter-compatible chat completions endpoint override (optional)",
+      "secret": false,
+      "optional": true
+    },
+    "MK8_VISION_MODEL": {
+      "prompt": "Vision model ID override (optional; defaults to config.defaultModel)",
+      "secret": false,
+      "optional": true
     }
   },
   "secrets": [
     {
       "key": "OPENROUTER_API_KEY",
       "prompt": "OpenRouter API key",
-      "help": "https://openrouter.ai/keys → Create Key → copy it here (the same key Kiwi's agents may already use). Kept in the vault; an environment variable of the same name also works."
+      "help": "https://openrouter.ai/keys -> Create Key (shared with LLM agents). Kept encrypted in the vault."
     }
   ],
   "publishes": [
@@ -44,40 +57,61 @@
   ],
   "subscribes": [
     "capability.tool.vision.describe",
+    "capability.tool.vision.extract",
     "capability.bid.request"
   ],
   "capabilities": [
     {
       "name": "tool.vision.describe",
-      "version": "1.0.0",
-      "description": "Describes a picture in the workspace; by default also lists the groceries it shows (one per line, with amounts) and transcribes any text (receipt, note). Channels use it for photos the user sends.",
-      "tags": [
-        "tool",
-        "vision",
-        "image"
-      ],
+      "version": "1.1.0",
+      "description": "Describe a single picture in the workspace as plain text (channel-compatible for photos, receipts, notes, and groceries).",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 300,
+      "tags": ["tool", "vision", "image"],
       "triggerEvent": "capability.tool.vision.describe",
       "replyEvent": "capability.result",
       "exclusive": false,
       "bidWeight": 1,
       "inputSchema": {
+        "required": ["file"],
+        "optional": ["question"],
         "properties": {
-          "file": {
-            "type": "string",
-            "description": "A jpg, png, webp or gif in the workspace (at most 20 MB)"
-          },
-          "question": {
-            "type": "string",
-            "description": "What to look for (optional): e.g. 'quais produtos estão acabando?'"
-          }
-        },
-        "optional": [
-          "question"
-        ]
+          "file": { "type": "string", "description": "Workspace-relative jpg, png, webp, or gif path" },
+          "question": { "type": "string", "description": "Optional specific question or instruction" }
+        }
       },
       "outputSchema": {
         "type": "string",
-        "description": "The description"
+        "description": "The text description"
+      }
+    },
+    {
+      "name": "tool.vision.extract",
+      "description": "Analyze one or more workspace images (such as multi-page scanned PDFs rendered by tool-pdf) in a single vision call, with optional JSON schema extraction.",
+      "version": "1.1.0",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 180,
+      "tags": ["tool", "vision", "image", "ocr", "document"],
+      "triggerEvent": "capability.tool.vision.extract",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1,
+      "inputSchema": {
+        "required": [],
+        "optional": ["files", "file", "prompt", "schemaJson", "model", "maxTokens"],
+        "properties": {
+          "files": { "type": "array", "items": { "type": "string" }, "description": "List of workspace-relative image paths (capped by config maxFilesPerCall)" },
+          "file": { "type": "string", "description": "Convenience single workspace image path when files is omitted" },
+          "prompt": { "type": "string", "description": "Extraction prompt (e.g. extract vendor, invoice number, date, line items, total)" },
+          "schemaJson": { "type": "string", "description": "Optional JSON schema or target field spec to force structured JSON response" },
+          "model": { "type": "string", "description": "Optional vision model override" },
+          "maxTokens": { "type": "integer", "description": "Maximum completion tokens" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
       }
     }
   ]

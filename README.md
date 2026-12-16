@@ -8,9 +8,9 @@ Official plugin and recipe catalog repository for [MK8](https://github.com/gazol
 mk8-plugins/
 ├── agents/                  # LLM agent personas + shared team.md (8 agents)
 ├── system/                  # Persistent system services and channels (17 plugins)
-├── tools/                   # On-demand tools (27 plugins, including native GitHub/Firecrawl/Postgres/Obsidian/Cloudflare/Railway/Context7/SQLite/Linear/Todoist/Sentry/Notion)
+├── tools/                   # On-demand tools (28 plugins, including native GitHub/Firecrawl/Postgres/Obsidian/Cloudflare/Railway/Context7/SQLite/Linear/Todoist/Sentry/Notion/PDF)
 ├── shared/                  # DRY helpers embedded automatically at pack time (ApiClient, SqlKit, ToolKit, Channel, Pairing, ChatRender, Gmail, Chromium, ChromiumSetup, Reach)
-├── recipes/                 # Canonical application recipes (kiwi, kiwi-base, family) + manuals
+├── recipes/                 # Application recipes (kiwi, kiwi-base, family, kiwi-dev, kiwi-exec, kiwi-intel, kiwi-finance) + manuals
 ├── tests/                   # Plugin contract, packaging and unit test suites
 ├── scripts/                 # Portable staging, verification and mk8.tools publishing tools
 └── .github/workflows/       # CI workflow
@@ -27,7 +27,7 @@ mk8-plugins/
 Run contract, recipe, packaging, unit tests, and build checks for all plugins (or a subset):
 
 ```bash
-# Full check (builds all 52 plugins, validates 3 recipes, runs NativeToolsTests + tool smoke gates)
+# Full check (builds all 53 plugins, validates 7 recipes, runs NativeToolsTests + tool smoke gates)
 jbang scripts/Test.java
 
 # Offline / fast mode (skip network regression cases)
@@ -53,6 +53,7 @@ jbang mk8 dev lab                                            # restart it to loa
 ```
 
 Change the plugin here, never in the application: the lab only runs what this repository packs.
+
 ## Packaging & Publishing to `mk8.tools`
 
 Every plugin version on `mk8.tools` is immutable. Bump `"version"` in `plugin.json` (or `recipes/<name>.json`) before publishing.

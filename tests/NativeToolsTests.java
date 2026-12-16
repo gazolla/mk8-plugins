@@ -16,19 +16,37 @@
 //SOURCES ../tools/tool-todoist/TodoistTool.java
 //SOURCES ../tools/tool-sentry/SentryTool.java
 //SOURCES ../tools/tool-notion/NotionTool.java
+//SOURCES ../tools/tool-pdf/PdfTool.java
+//SOURCES ../tools/tool-vision/VisionTool.java
+//SOURCES ../tools/tool-render/RenderTool.java
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Proxy;
+import java.math.BigInteger;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.KeyStore;
+import java.security.cert.Certificate;
+import java.security.cert.X509Certificate;
 import java.sql.*;
 import java.util.*;
 import java.util.regex.Pattern;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import org.bouncycastle.asn1.x500.X500Name;
+import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
+import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
+import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 
 /**
- * NativeToolsTests — contract, unit, packaging and isolated-kernel smoke-gate tests for the 12
+ * NativeToolsTests — contract, unit, packaging and isolated-kernel smoke-gate tests for 15
  * native tools (executed inside an MK8 staging app directory).
  */
 public class NativeToolsTests {
@@ -40,7 +58,8 @@ public class NativeToolsTests {
             "tool-github", "tool-firecrawl", "tool-postgres",
             "tool-obsidian", "tool-cloudflare", "tool-railway",
             "tool-context7", "tool-sqlite", "tool-linear",
-            "tool-todoist", "tool-sentry", "tool-notion");
+            "tool-todoist", "tool-sentry", "tool-notion",
+            "tool-pdf", "tool-vision", "tool-render");
     static final Pattern SOURCES = Pattern.compile("(?m)^//SOURCES\\s+(\\S+)");
     static final Pattern NETWORK = Pattern.compile(
             "(?i)network problem|could not reach|timed out|UnknownHost|connection (refused|reset)");
@@ -63,11 +82,14 @@ public class NativeToolsTests {
         test("tool-cloudflare: zones, dns, workers/kv, dns_write, cache_purge, API error handling", NativeToolsTests::cloudflareTests);
         test("tool-railway: projects, deployments/logs, masked variables, deploy_control", NativeToolsTests::railwayTests);
         test("tool-context7: resolve, v3 search, v2 context, fetch + SSRF guard, 404", NativeToolsTests::context7Tests);
-        test("tool-sqlite: workspace confinement, execute, schema, read-only query, SQL guards", NativeToolsTests::sqliteTests);
+        test("tool-sqlite: workspace confinement, execute, schema, read-only query, CSV import/export, SQL guards", NativeToolsTests::sqliteTests);
         test("tool-linear: teams/states/cycles, list/search/get issues, issue_write + auth", NativeToolsTests::linearTests);
         test("tool-todoist: API v1 pagination, projects/sections/labels, tasks & task_write", NativeToolsTests::todoistTests);
         test("tool-sentry: orgs/projects, issues/latest_event stacktrace, issue_write", NativeToolsTests::sentryTests);
         test("tool-notion: search, read markdown, query data_source/legacy DB, create & append", NativeToolsTests::notionTests);
+        test("tool-pdf: inspect, extract/scanned hint, render_pages PNG, merge/split/stamp, PAdES sign/verify + tamper detection", NativeToolsTests::pdfTests);
+        test("tool-vision: describe compatibility, multi-image extract, JSON schema parse, Vault lookup", NativeToolsTests::visionTests);
+        test("tool-render: PDF pageFormat/margins/headerFooter config, print CSS, workspace path guard", NativeToolsTests::renderTests);
 
         if (offline) {
             skipped++;
@@ -541,7 +563,13 @@ public class NativeToolsTests {
     static void sqliteTests() throws Exception {
         var oldConfig = SqliteTool.config;
         String relDb = "_test-sqlite-" + System.currentTimeMillis() + ".sqlite";
+        String relCsvIn = "_test-sqlite-in-" + System.currentTimeMillis() + ".csv";
+        String relCsvOut = "_test-sqlite-out-" + System.currentTimeMillis() + ".csv";
+        String relJsonOut = "_test-sqlite-out-" + System.currentTimeMillis() + ".json";
         Path dbFile = Workspace.ROOT.resolve(relDb);
+        Path csvInFile = Workspace.ROOT.resolve(relCsvIn);
+        Path csvOutFile = Workspace.ROOT.resolve(relCsvOut);
+        Path jsonOutFile = Workspace.ROOT.resolve(relJsonOut);
         Files.createDirectories(Workspace.ROOT);
         try {
             SqliteTool.config = PluginConfig.load(TOOLS.resolve("tool-sqlite/plugin.json").toString());
@@ -580,12 +608,32 @@ public class NativeToolsTests {
                     "{\"database\":\"" + relDb + "\",\"sql\":\"SELECT id, name FROM items WHERE id = ?\",\"params\":[\"1\"]}");
             check("widget".equals(sel.path("result").path("rows").get(0).path("name").asText()), "SELECT row: " + sel);
 
+            JsonNode expCsv = invoke(SqliteTool::handle, "tool.sqlite.export",
+                    "{\"database\":\"" + relDb + "\",\"sql\":\"SELECT id, name FROM items\",\"output\":\"" + relCsvOut + "\"}");
+            check(expCsv.path("result").path("rowCount").asInt() == 1 && Files.readString(csvOutFile).contains("widget"), "CSV export: " + expCsv);
+
+            JsonNode expJson = invoke(SqliteTool::handle, "tool.sqlite.export",
+                    "{\"database\":\"" + relDb + "\",\"sql\":\"SELECT id, name FROM items\",\"output\":\"" + relJsonOut + "\"}");
+            check("json".equals(expJson.path("result").path("format").asText()) && Files.readString(jsonOutFile).contains("widget"), "JSON export: " + expJson);
+
+            Files.writeString(csvInFile, "sku,amount\nA-1,19.90\nB-2,5.00\n", StandardCharsets.UTF_8);
+            JsonNode imp = invoke(SqliteTool::handle, "tool.sqlite.import_csv",
+                    "{\"database\":\"" + relDb + "\",\"file\":\"" + relCsvIn + "\",\"table\":\"ledger\"}");
+            check(imp.path("result").path("rowsImported").asInt() == 2, "CSV import: " + imp);
+
+            JsonNode badTbl = invoke(SqliteTool::handle, "tool.sqlite.import_csv",
+                    "{\"database\":\"" + relDb + "\",\"file\":\"" + relCsvIn + "\",\"table\":\"bad;DROP TABLE\"}");
+            check("capability.error".equals(badTbl.path("type").asText()), "SQL identifier guard: " + badTbl);
+
             JsonNode pragmaBlocked = invoke(SqliteTool::handle, "tool.sqlite.query",
                     "{\"database\":\"" + relDb + "\",\"sql\":\"PRAGMA table_info(items)\"}");
             check("capability.error".equals(pragmaBlocked.path("type").asText()), "PRAGMA blocked on query: " + pragmaBlocked);
         } finally {
             SqliteTool.config = oldConfig;
             Files.deleteIfExists(dbFile);
+            Files.deleteIfExists(csvInFile);
+            Files.deleteIfExists(csvOutFile);
+            Files.deleteIfExists(jsonOutFile);
         }
     }
 
@@ -779,6 +827,186 @@ public class NativeToolsTests {
             ApiClient.secretLookup = oldLookup;
             ApiClient.transport = oldTransport;
             NotionTool.config = oldConfig;
+        }
+    }
+
+    static void pdfTests() throws Exception {
+        var oldLookup = ApiClient.secretLookup;
+        var oldConfig = PdfTool.config;
+        String prefix = "_test-pdf-" + System.currentTimeMillis();
+        Path samplePdf = Workspace.ROOT.resolve(prefix + "-src.pdf");
+        Path emptyScanPdf = Workspace.ROOT.resolve(prefix + "-scan.pdf");
+        Path mergedPdf = Workspace.ROOT.resolve(prefix + "-merged.pdf");
+        Path splitPdf = Workspace.ROOT.resolve(prefix + "-split.pdf");
+        Path stampedPdf = Workspace.ROOT.resolve(prefix + "-stamped.pdf");
+        Path signedPdf = Workspace.ROOT.resolve(prefix + "-signed.pdf");
+        Path tamperedPdf = Workspace.ROOT.resolve(prefix + "-tampered.pdf");
+        Path pagesDir = Workspace.ROOT.resolve(prefix + "-pages");
+        Files.createDirectories(Workspace.ROOT);
+        try {
+            PdfTool.config = PluginConfig.load(TOOLS.resolve("tool-pdf/plugin.json").toString());
+
+            try (PDDocument doc = new PDDocument()) {
+                for (int i = 1; i <= 2; i++) {
+                    PDPage pg = new PDPage();
+                    doc.addPage(pg);
+                    try (PDPageContentStream cs = new PDPageContentStream(doc, pg)) {
+                        cs.beginText();
+                        cs.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12);
+                        cs.newLineAtOffset(50, 700);
+                        cs.showText("Invoice #" + i + " Total USD 199.50");
+                        cs.endText();
+                    }
+                }
+                doc.save(samplePdf.toFile());
+            }
+            try (PDDocument empty = new PDDocument()) {
+                empty.addPage(new PDPage());
+                empty.save(emptyScanPdf.toFile());
+            }
+
+            JsonNode esc = invoke(PdfTool::handle, "tool.pdf.inspect", "{\"file\":\"../escape.pdf\"}");
+            check("capability.error".equals(esc.path("type").asText()), "escape rejected: " + esc);
+
+            JsonNode insp = invoke(PdfTool::handle, "tool.pdf.inspect", "{\"file\":\"" + samplePdf.getFileName() + "\"}");
+            check(insp.path("result").path("pages").asInt() == 2, "pages=2: " + insp);
+
+            JsonNode ext = invoke(PdfTool::handle, "tool.pdf.extract", "{\"op\":\"text\",\"file\":\"" + samplePdf.getFileName() + "\"}");
+            check(ext.path("result").path("text").asText().contains("Invoice #1") && !ext.path("result").path("looksScanned").asBoolean(true), "text extract: " + ext);
+
+            JsonNode scanExt = invoke(PdfTool::handle, "tool.pdf.extract", "{\"op\":\"text\",\"file\":\"" + emptyScanPdf.getFileName() + "\"}");
+            check(scanExt.path("result").path("looksScanned").asBoolean(false), "looksScanned hint: " + scanExt);
+
+            JsonNode pngs = invoke(PdfTool::handle, "tool.pdf.extract",
+                    "{\"op\":\"render_pages\",\"file\":\"" + samplePdf.getFileName() + "\",\"startPage\":1,\"endPage\":1,\"outputDir\":\"" + pagesDir.getFileName() + "\"}");
+            check(pngs.path("result").path("renderedCount").asInt() == 1 && Files.isRegularFile(pagesDir.resolve("page-1.png")), "rendered PNG: " + pngs);
+
+            JsonNode merged = invoke(PdfTool::handle, "tool.pdf.edit",
+                    "{\"op\":\"merge\",\"files\":[\"" + samplePdf.getFileName() + "\",\"" + emptyScanPdf.getFileName() + "\"],\"output\":\"" + mergedPdf.getFileName() + "\"}");
+            check(merged.path("result").path("mergedCount").asInt() == 2 && Files.isRegularFile(mergedPdf), "merge: " + merged);
+
+            JsonNode split = invoke(PdfTool::handle, "tool.pdf.edit",
+                    "{\"op\":\"split\",\"file\":\"" + mergedPdf.getFileName() + "\",\"startPage\":2,\"endPage\":2,\"output\":\"" + splitPdf.getFileName() + "\"}");
+            check(split.path("result").path("pages").asInt() == 1 && Files.isRegularFile(splitPdf), "split: " + split);
+
+            JsonNode stamped = invoke(PdfTool::handle, "tool.pdf.edit",
+                    "{\"op\":\"stamp\",\"file\":\"" + splitPdf.getFileName() + "\",\"stampText\":\"VERIFIED\",\"output\":\"" + stampedPdf.getFileName() + "\"}");
+            check(stamped.path("result").path("stampedPages").asInt() == 1, "stamp: " + stamped);
+
+            // Real PKCS#12 PAdES signing + verify + tamper test
+            byte[] p12Bytes = testPkcs12("testpass".toCharArray());
+            String p12B64 = Base64.getEncoder().encodeToString(p12Bytes);
+            ApiClient.secretLookup = (k, s) -> switch (k) {
+                case "PDF_KEYSTORE_B64" -> p12B64;
+                case "PDF_KEYSTORE_PASSWORD" -> "testpass";
+                default -> null;
+            };
+
+            JsonNode signed = invoke(PdfTool::handle, "tool.pdf.sign",
+                    "{\"op\":\"sign\",\"file\":\"" + samplePdf.getFileName() + "\",\"output\":\"" + signedPdf.getFileName() + "\",\"reason\":\"Audit Sign\"}");
+            check("ETSI.CAdES.detached".equals(signed.path("result").path("subFilter").asText()), "PAdES subFilter: " + signed);
+
+            JsonNode ver = invoke(PdfTool::handle, "tool.pdf.sign",
+                    "{\"op\":\"verify\",\"file\":\"" + signedPdf.getFileName() + "\"}");
+            check(ver.path("result").path("allCryptographicallyIntact").asBoolean(false), "PAdES signature intact: " + ver);
+
+            byte[] rawSigned = Files.readAllBytes(signedPdf);
+            rawSigned[11] ^= 0x01; // flip binary comment byte inside ByteRange[0] while keeping PDF valid
+            Files.write(tamperedPdf, rawSigned);
+            JsonNode tampered = invoke(PdfTool::handle, "tool.pdf.sign",
+                    "{\"op\":\"verify\",\"file\":\"" + tamperedPdf.getFileName() + "\"}");
+            check(!tampered.path("result").path("allCryptographicallyIntact").asBoolean(true)
+                    && !tampered.path("result").path("signatures").get(0).path("intact").asBoolean(true),
+                    "tampered PDF failed signature check: " + tampered);
+        } finally {
+            ApiClient.secretLookup = oldLookup;
+            PdfTool.config = oldConfig;
+            for (Path p : List.of(samplePdf, emptyScanPdf, mergedPdf, splitPdf, stampedPdf, signedPdf, tamperedPdf)) Files.deleteIfExists(p);
+            RegistryClient.deleteTree(pagesDir);
+        }
+    }
+
+    static byte[] testPkcs12(char[] password) throws Exception {
+        KeyPairGenerator kpg = KeyPairGenerator.getInstance("RSA");
+        kpg.initialize(2048);
+        KeyPair kp = kpg.generateKeyPair();
+        X500Name owner = new X500Name("CN=Kiwi Test Signer, O=MK8");
+        var now = new java.util.Date();
+        var end = new java.util.Date(now.getTime() + 86_400_000L * 30);
+        var builder = new JcaX509v3CertificateBuilder(owner, BigInteger.ONE, now, end, owner, kp.getPublic());
+        var signer = new JcaContentSignerBuilder("SHA256withRSA").build(kp.getPrivate());
+        X509Certificate cert = new JcaX509CertificateConverter().getCertificate(builder.build(signer));
+        KeyStore ks = KeyStore.getInstance("PKCS12");
+        ks.load(null, password);
+        ks.setKeyEntry("test", kp.getPrivate(), password, new Certificate[]{cert});
+        var bout = new ByteArrayOutputStream();
+        ks.store(bout, password);
+        return bout.toByteArray();
+    }
+
+    static void visionTests() throws Exception {
+        var oldLookup = ApiClient.secretLookup;
+        var oldTransport = ApiClient.transport;
+        var oldHook = VisionTool.http;
+        var oldConfig = VisionTool.config;
+        Path img1 = Workspace.ROOT.resolve("_test-vis-1.png");
+        Path img2 = Workspace.ROOT.resolve("_test-vis-2.jpg");
+        Files.createDirectories(Workspace.ROOT);
+        try {
+            VisionTool.config = PluginConfig.load(TOOLS.resolve("tool-vision/plugin.json").toString());
+            VisionTool.http = null;
+            Files.writeString(img1, "fake-png-bytes", StandardCharsets.UTF_8);
+            Files.writeString(img2, "fake-jpg-bytes", StandardCharsets.UTF_8);
+
+            ApiClient.secretLookup = (k, s) -> "OPENROUTER_API_KEY".equals(k) ? "or-tok-123" : null;
+            ApiClient.transport = (method, uri, headers, body, timeout, maxBytes) -> {
+                check("Bearer or-tok-123".equals(headers.get("Authorization")), "Vision bearer auth");
+                JsonNode req = KernelEvent.MAPPER.readTree(new String(body, StandardCharsets.UTF_8));
+                JsonNode content = req.path("messages").get(0).path("content");
+                if (content.size() == 3) {
+                    return okJson("{\"choices\":[{\"message\":{\"content\":\"```json\\n{\\\"vendor\\\":\\\"Acme\\\",\\\"total\\\":42.5}\\n```\"}}],\"usage\":{\"cost\":0.001}}");
+                }
+                return okJson("{\"choices\":[{\"message\":{\"content\":\"A coffee cup.\"}}]}");
+            };
+
+            JsonNode desc = invoke(VisionTool::handle, "tool.vision.describe", "{\"file\":\"" + img1.getFileName() + "\"}");
+            check("A coffee cup.".equals(desc.path("result").asText()), "legacy string describe: " + desc);
+
+            JsonNode ext = invoke(VisionTool::handle, "tool.vision.extract",
+                    "{\"files\":[\"" + img1.getFileName() + "\",\"" + img2.getFileName() + "\"],\"prompt\":\"extract invoice\",\"schemaJson\":\"{vendor,total}\"}");
+            check(ext.path("result").path("filesProcessed").asInt() == 2, "multi-image count: " + ext);
+            check("Acme".equals(ext.path("result").path("data").path("vendor").asText()), "structured JSON parsed: " + ext);
+        } finally {
+            ApiClient.secretLookup = oldLookup;
+            ApiClient.transport = oldTransport;
+            VisionTool.http = oldHook;
+            VisionTool.config = oldConfig;
+            Files.deleteIfExists(img1);
+            Files.deleteIfExists(img2);
+        }
+    }
+
+    static void renderTests() throws Exception {
+        var oldConfig = RenderTool.config;
+        try {
+            RenderTool.config = PluginConfig.load(TOOLS.resolve("tool-render/plugin.json").toString());
+            RenderTool.REQUEST.set(KernelEvent.MAPPER.createObjectNode());
+
+            JsonNode pdfIn = KernelEvent.MAPPER.readTree(
+                    "{\"content\":\"# Report\\n\\n| a | b |\\n|---|---|\\n| 1 | 2 |\",\"kind\":\"markdown\",\"format\":\"pdf\",\"output\":\"_test_rep.pdf\",\"pageFormat\":\"Letter\",\"landscape\":true,\"marginMm\":20,\"headerFooter\":true}");
+            RenderTool.Job job = RenderTool.job(pdfIn, null);
+            check("pdf".equals(job.format()) && "_test_rep.pdf".equals(job.outputRel()), "job output: " + job);
+            var po = RenderTool.CURRENT_PDF_OPTS.get();
+            check(po != null && "Letter".equals(po.pageFormat()) && po.landscape() && po.marginMm() == 20 && po.headerFooter(), "PdfOpts: " + po);
+
+            String mdHtml = RenderTool.page("markdown", "# Hi");
+            check(mdHtml.contains("@media print") && mdHtml.contains("break-inside:avoid"), "print pagination CSS present");
+
+            expect(SecurityException.class, () -> RenderTool.inWorkspace("../escape.pdf"), "escape blocked");
+        } finally {
+            RenderTool.REQUEST.remove();
+            RenderTool.CURRENT_PDF_OPTS.remove();
+            RenderTool.config = oldConfig;
         }
     }
 

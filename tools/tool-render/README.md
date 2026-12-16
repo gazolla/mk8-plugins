@@ -7,7 +7,7 @@ headless, through Playwright, so no browser is downloaded.
 
 | Capability | Input | Result |
 |---|---|---|
-| `tool.render` | `source` (a workspace file) **or** `content` + `kind`; `format`: `png` (default) or `pdf`; `output`; `width`; `preview` | The file written in the workspace (sent to the owner's chat unless `preview`) |
+| `tool.render` | `source` (a workspace file) **or** `content` + `kind`; `format`: `png` (default) or `pdf`; `output`; `width`; `preview`; `pageFormat?` (`A4\|Letter\|Legal`), `landscape?`, `marginMm?`, `headerFooter?` | The file written in the workspace (sent to the owner's chat unless `preview`) |
 
 | Kind | Extension | Drawn with |
 |---|---|---|

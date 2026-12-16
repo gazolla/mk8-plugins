@@ -2,13 +2,17 @@
   "cases": [
     {
       "capability": "tool.vision.describe",
-      "input": {
-        "file": "nao-existe.jpg"
-      },
+      "input": { "file": "missing.jpg" },
       "error": true,
-      "contains": [
-        "not found"
-      ]
+      "contains": ["not found"],
+      "timeoutSec": 20
+    },
+    {
+      "capability": "tool.vision.extract",
+      "input": { "files": ["missing.png"], "prompt": "extract fields" },
+      "error": true,
+      "contains": ["not found"],
+      "timeoutSec": 20
     }
   ]
 }

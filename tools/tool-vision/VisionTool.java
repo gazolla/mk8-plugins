@@ -7,76 +7,125 @@
 //SOURCES ../../../../kernel/interceptors/plugin/PluginBase.java
 //SOURCES ../../helpers/SecretClient.java
 //SOURCES ../../helpers/Workspace.java
+//SOURCES ../../helpers/Net.java
+//SOURCES ../../helpers/ToolKit.java
+//SOURCES ../../helpers/ApiClient.java
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.OutputStream;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
-import java.util.Base64;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 
 /**
- * VisionTool — what is in a picture, through an OpenRouter model that reads images and the owner's
- * OPENROUTER_API_KEY (environment, else the vault).
+ * VisionTool — native OpenRouter vision reader & structured multi-image extractor.
  *
- * tool.vision.describe {file, question?} → {result: the description}
- *   file: jpg, png, webp or gif in the workspace (the request's area), at most 20 MB; question: what
- *   to look for (default: describe it, and list the groceries one sees, one per line, with amounts).
- *   Model: MK8_VISION_MODEL, default openai/gpt-6-luna.
+ * Keeps tool.vision.describe {file, question?} returning a String for full compatibility with
+ * Channel/ChatRender, while adding tool.vision.extract {files[], prompt?, schemaJson?, model?,
+ * maxTokens?} for multi-page invoices, receipts, and forms rendered from tool-pdf.
  */
 public class VisionTool {
 
-    static final String API = env("MK8_VISION_API", "https://openrouter.ai/api/v1/chat/completions");
-    static final String MODEL = env("MK8_VISION_MODEL", "openai/gpt-6-luna");
-    static final long MAX_BYTES = 20L * 1024 * 1024;
-    static final String DEFAULT_QUESTION = "Descreva a imagem em poucas frases, em português. Se houver alimentos, "
-            + "produtos de limpeza ou itens de despensa/geladeira, liste cada item numa linha começando com \"- \", "
-            + "com a quantidade aproximada (ex.: \"- leite: 2 caixas\"). Se houver texto (nota fiscal, bilhete, "
-            + "lista escrita à mão), transcreva-o. Não invente o que não dá para ver.";
-    static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
+    static final String PREFIX = "capability.tool.vision.";
+    static final String SECRET_KEY = "OPENROUTER_API_KEY";
+    static final String TOKEN_HINT = "create a key at https://openrouter.ai/keys and store it in the vault";
+    static final String MODEL = "openai/gpt-6-luna";
+    static final String DEFAULT_PROMPT = "Describe the image concisely. If groceries, pantry items, or household supplies appear, "
+            + "list each item on its own line starting with \"- \" and approximate quantities. "
+            + "If text (receipt, invoice, handwritten note, label) appears, transcribe it accurately without inventing unreadable parts.";
+    static volatile PluginConfig config;
 
-    /** The model call: a chat-completions request → the response body (tests replace it). */
+    /** Model call hook preserved for unit tests; null uses ApiClient directly. */
+    @FunctionalInterface
     interface Http { JsonNode post(ObjectNode request) throws Exception; }
-    static Http http = VisionTool::send;
+    static volatile Http http = null;
+
+    static final Map<String, ToolKit.CapHandler> ROUTES = Map.of(
+            PREFIX + "describe", VisionTool::handleDescribe,
+            PREFIX + "extract",  VisionTool::handleExtract
+    );
 
     public static void main(String[] args) throws Exception {
-        System.out.println("[TOOL-VISION] Starting. Model: " + MODEL + " · workspace: " + Workspace.ROOT);
+        config = PluginConfig.load("plugin.json");
+        System.out.println("[TOOL-VISION] Starting. Model: " + effectiveModel("") + " · workspace: " + Workspace.ROOT);
         PluginBase.run("plugin.json", KernelEvent.DEFAULT_SOCKET, VisionTool::handle);
     }
 
     static void handle(String json, OutputStream out) throws Exception {
-        KernelEvent event = KernelEvent.MAPPER.readValue(json, KernelEvent.class);
-        if (!"capability.tool.vision.describe".equals(event.type())) return;
-        String type, body;
-        try {
-            JsonNode payload = KernelEvent.MAPPER.readTree(event.payload());
-            JsonNode in = payload.has("input") ? payload.get("input") : payload;
-            String result = describe(image(payload, in.path("file").asText("")), in.path("question").asText(""));
-            type = "capability.result";
-            body = KernelEvent.MAPPER.writeValueAsString(Map.of("result", result));
-        } catch (Exception e) {
-            type = "capability.error";
-            body = KernelEvent.MAPPER.writeValueAsString(Map.of("reason", String.valueOf(e.getMessage())));
-            System.out.println("[TOOL-VISION] ERROR: " + e.getMessage());
-        }
-        PluginBase.publish(KernelEvent.withCorrelation(type, body, "tool-vision", event.correlationId(), event.sessionId()), out);
+        config = ToolKit.ensureConfig(config);
+        ToolKit.dispatch(json, out, config, ROUTES);
     }
 
-    /** The picture {@code file} names, inside the request's area (Workspace.resolve). */
+    // ── Capabilities ──────────────────────────────────────────────────────────
+
+    /** Backward-compatible capability returning a plain String description. */
+    static Object handleDescribe(JsonNode in, KernelEvent ev, OutputStream out) throws Exception {
+        String file = ToolKit.reqStr(in, "file");
+        String question = ToolKit.optStr(in, "question", "");
+        Path img = image(ToolKit.CURRENT_PAYLOAD.get(), file);
+        return describeInternal(List.of(img), question, "", "", 0, ev).path("text").asText();
+    }
+
+    /** Multi-image structured extraction returning ToolKit envelope (+ optional parsed JSON data). */
+    static Object handleExtract(JsonNode in, KernelEvent ev, OutputStream out) throws Exception {
+        List<String> rawFiles = new ArrayList<>(ToolKit.optStrList(in, "files"));
+        String singleFile = ToolKit.optStr(in, "file", "");
+        if (rawFiles.isEmpty() && !singleFile.isEmpty()) rawFiles.add(singleFile);
+        if (rawFiles.isEmpty()) throw new IllegalArgumentException("files array (or file) is required");
+
+        int maxFiles = ToolKit.cfgInt(config, "maxFilesPerCall", 6, 1, 20);
+        if (rawFiles.size() > maxFiles) {
+            throw new IllegalArgumentException("too many images (" + rawFiles.size() + " > maxFilesPerCall " + maxFiles + ")");
+        }
+
+        JsonNode payload = ToolKit.CURRENT_PAYLOAD.get();
+        List<Path> paths = new ArrayList<>(rawFiles.size());
+        for (String f : rawFiles) paths.add(image(payload, f));
+
+        String prompt = ToolKit.optStr(in, "prompt", "");
+        String schemaJson = "";
+        if (in.hasNonNull("schemaJson")) {
+            JsonNode sn = in.get("schemaJson");
+            schemaJson = sn.isTextual() ? sn.asText("").strip() : sn.toString();
+        }
+        String model = ToolKit.optStr(in, "model", "");
+        int maxTokCap = ToolKit.cfgInt(config, "maxTokensLimit", 4096, 100, 16_384);
+        int defMaxTok = ToolKit.cfgInt(config, "defaultMaxTokens", 2048, 100, maxTokCap);
+        int maxTokens = in.hasNonNull("maxTokens") ? ToolKit.optInt(in, "maxTokens", defMaxTok, 100, maxTokCap) : defMaxTok;
+
+        ObjectNode rawRes = describeInternal(paths, prompt, schemaJson, model, maxTokens, ev);
+        ObjectNode outRes = ToolKit.resultEnvelope("tool-vision", ToolKit.UNTRUSTED_DATA_NOTE);
+        outRes.put("filesProcessed", paths.size());
+        ArrayNode fileNames = outRes.putArray("files");
+        for (String f : rawFiles) fileNames.add(f);
+        outRes.put("model", rawRes.path("model").asText(""));
+        String txt = rawRes.path("text").asText("");
+        outRes.put("text", txt);
+        if (rawRes.has("costUsd")) outRes.put("costUsd", rawRes.path("costUsd").asText());
+
+        if (!schemaJson.isEmpty()) {
+            JsonNode parsed = tryParseJsonText(txt);
+            if (parsed != null) outRes.set("data", parsed);
+        }
+        return outRes;
+    }
+
+    // ── Legacy-compatible static helpers ──────────────────────────────────────
+
+    /** Resolves one workspace image path within the caller's authorized area. */
     static Path image(JsonNode payload, String file) {
-        if (file.isBlank()) throw new IllegalArgumentException("file is required: a picture in the workspace");
+        if (file == null || file.isBlank()) throw new IllegalArgumentException("file is required: a picture in the workspace");
         if (Path.of(file).isAbsolute()) throw new SecurityException("use a path relative to the workspace: " + file);
         Path p = Workspace.resolve(payload, file);
         if (!Files.isRegularFile(p)) throw new IllegalArgumentException("picture not found in the workspace: " + file);
         return p;
+    }
+
+    static String describe(Path p, String question) throws Exception {
+        return describeInternal(List.of(p), question, "", "", 0, null).path("text").asText();
     }
 
     static String mime(Path p) {
@@ -91,49 +140,89 @@ public class VisionTool {
         };
     }
 
-    static String describe(Path p, String question) throws Exception {
-        String mime = mime(p);
-        long size = Files.size(p);
-        if (size == 0) throw new IllegalArgumentException("the picture is empty: " + p.getFileName());
-        if (size > MAX_BYTES) throw new IllegalArgumentException("picture too large: " + size / (1024 * 1024) + " MB (at most 20 MB)");
-        ObjectNode req = KernelEvent.MAPPER.createObjectNode().put("model", MODEL).put("max_tokens", 1200);
+    // ── Core vision request ───────────────────────────────────────────────────
+
+    static ObjectNode describeInternal(List<Path> images, String prompt, String schemaJson,
+                                       String modelOverride, int maxTokensOverride, KernelEvent ev) throws Exception {
+        config = ToolKit.ensureConfig(config);
+        long maxFileBytes = ToolKit.cfgLong(config, "maxFileBytes", 20L * 1024 * 1024, 1024L, 50L * 1024 * 1024);
+        String chosenModel = effectiveModel(modelOverride);
+        int maxTokCap = ToolKit.cfgInt(config, "maxTokensLimit", 4096, 100, 16_384);
+        int defTokens = ToolKit.cfgInt(config, "defaultMaxTokens", 1200, 100, maxTokCap);
+        int maxTokens = maxTokensOverride > 0 ? Math.clamp(maxTokensOverride, 100, maxTokCap) : defTokens;
+
+        String defPrompt = ToolKit.cfgStr(config, "defaultPrompt", null, DEFAULT_PROMPT);
+        StringBuilder userText = new StringBuilder(prompt == null || prompt.isBlank() ? defPrompt : prompt.strip());
+        if (schemaJson != null && !schemaJson.isBlank()) {
+            userText.append("\n\nRespond ONLY with valid JSON matching this schema/fields specification (no extra prose):\n")
+                    .append(schemaJson);
+        }
+
+        ObjectNode req = KernelEvent.MAPPER.createObjectNode()
+                .put("model", chosenModel)
+                .put("max_tokens", maxTokens);
+        if (schemaJson != null && !schemaJson.isBlank()) {
+            req.putObject("response_format").put("type", "json_object");
+        }
         ObjectNode msg = req.putArray("messages").addObject().put("role", "user");
-        var content = msg.putArray("content");
-        content.addObject().put("type", "text").put("text", question.isBlank() ? DEFAULT_QUESTION : question.strip());
-        content.addObject().put("type", "image_url").putObject("image_url")
-                .put("url", "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(Files.readAllBytes(p)));
-        JsonNode body = http.post(req);
+        ArrayNode content = msg.putArray("content");
+        content.addObject().put("type", "text").put("text", userText.toString());
+
+        long totalBytes = 0;
+        for (Path p : images) {
+            String mime = mime(p);
+            long size = Files.size(p);
+            if (size == 0) throw new IllegalArgumentException("the picture is empty: " + p.getFileName());
+            if (size > maxFileBytes) {
+                throw new IllegalArgumentException("picture too large: " + size + " bytes (limit " + maxFileBytes + ")");
+            }
+            totalBytes += size;
+            content.addObject().put("type", "image_url").putObject("image_url")
+                    .put("url", "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(Files.readAllBytes(p)));
+        }
+
+        JsonNode body = http != null ? http.post(req) : sendViaApiClient(req, ev);
         String text = body.path("choices").path(0).path("message").path("content").asText("").strip();
-        if (text.isEmpty()) throw new IllegalStateException("the model gave no description");
-        System.out.println("[TOOL-VISION] saw " + p.getFileName() + " (" + size / 1024 + " KB) → " + text.length() + " chars"
-                + (body.path("usage").has("cost") ? " · US$ " + body.path("usage").path("cost").asText() : ""));
-        return text;
+        if (text.isEmpty()) throw new IllegalStateException("the vision model returned an empty response");
+
+        ObjectNode out = KernelEvent.MAPPER.createObjectNode();
+        out.put("model", chosenModel);
+        out.put("text", text);
+        if (body.path("usage").has("cost")) out.put("costUsd", body.path("usage").path("cost").asText());
+        System.out.println("[TOOL-VISION] processed " + images.size() + " image(s) (" + totalBytes / 1024 + " KB) -> " + text.length() + " chars");
+        return out;
     }
 
-    static JsonNode send(ObjectNode req) throws Exception {
-        HttpResponse<byte[]> r = HTTP.send(HttpRequest.newBuilder(URI.create(API))
-                .header("Authorization", "Bearer " + key())
-                .header("Content-Type", "application/json")
-                .timeout(Duration.ofMinutes(2))
-                .POST(HttpRequest.BodyPublishers.ofString(KernelEvent.MAPPER.writeValueAsString(req)))
-                .build(), HttpResponse.BodyHandlers.ofByteArray());
-        JsonNode body;
-        try { body = KernelEvent.MAPPER.readTree(r.body()); } catch (Exception e) { body = KernelEvent.MAPPER.createObjectNode(); }
-        if (r.statusCode() != 200)
-            throw new RuntimeException("vision service returned HTTP " + r.statusCode()
-                    + (body.path("error").path("message").asText("").isBlank() ? "" : ": " + body.path("error").path("message").asText()));
-        return body;
+    static JsonNode sendViaApiClient(ObjectNode req, KernelEvent ev) throws Exception {
+        String apiUrl = ApiClient.resolveBaseUrl(config, "apiBaseUrl", "MK8_VISION_API",
+                "https://openrouter.ai/api/v1/chat/completions");
+        String sessionId = ev != null ? ev.sessionId() : null;
+        String token = ApiClient.requireSecret(SECRET_KEY, sessionId, TOKEN_HINT);
+        Map<String, String> headers = Map.of(
+                "Authorization", "Bearer " + token,
+                "Content-Type", "application/json",
+                "Accept", "application/json",
+                "User-Agent", ToolKit.cfgStr(config, "userAgent", null, "MK8-VisionTool"));
+        int timeout = ToolKit.cfgInt(config, "timeoutSeconds", 120, 5, 300);
+        long maxResp = ToolKit.cfgLong(config, "maxResponseBytes", 2_097_152L, 4096L, 20_971_520L);
+        ApiClient.HttpResult r = ApiClient.request("POST", URI.create(apiUrl), headers,
+                KernelEvent.MAPPER.writeValueAsString(req), timeout, maxResp);
+        return ApiClient.parseJsonOrError(r, "OpenRouter Vision", SECRET_KEY, 400);
     }
 
-    static String key() {
-        String k = System.getenv("OPENROUTER_API_KEY");
-        if (k == null || k.isBlank()) k = SecretClient.get("OPENROUTER_API_KEY");
-        if (k == null || k.isBlank())
-            throw new IllegalStateException("OPENROUTER_API_KEY is not set: ask the owner to provide it (it is kept in the vault)");
-        return k;
+    static String effectiveModel(String override) {
+        if (override != null && !override.isBlank()) return override.strip();
+        return ToolKit.cfgStr(config, "defaultModel", "MK8_VISION_MODEL", MODEL);
     }
 
-    static String env(String name, String fallback) {
-        return Optional.ofNullable(System.getenv(name)).filter(v -> !v.isBlank()).orElse(fallback);
+    static JsonNode tryParseJsonText(String txt) {
+        String s = txt.strip();
+        if (s.startsWith("```")) {
+            int nl = s.indexOf('\n');
+            if (nl >= 0) s = s.substring(nl + 1);
+            if (s.endsWith("```")) s = s.substring(0, s.length() - 3);
+            s = s.strip();
+        }
+        try { return KernelEvent.MAPPER.readTree(s); } catch (Exception e) { return null; }
     }
 }

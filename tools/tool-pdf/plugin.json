@@ -1,0 +1,208 @@
+{
+  "id": "tool-pdf",
+  "type": "tool",
+  "version": "1.0.0",
+  "requires": {
+    "platform": ">=1.0.3",
+    "capabilities": ["secret.get"]
+  },
+  "description": "Native Apache PDFBox + BouncyCastle PDF utility: inspect PDFs, AcroForms and signatures, extract text or render scanned pages to PNG for tool-vision, merge/split/fill forms/stamp, and sign/verify PDFs with PKCS#12 PAdES signatures.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "config": {
+    "defaultDpi": 150,
+    "maxDpi": 300,
+    "maxPagesPerExtract": 50,
+    "maxPagesPerRender": 10,
+    "maxChars": 20000,
+    "scannedCharThreshold": 30,
+    "maxPdfBytes": 52428800,
+    "defaultKeystorePath": "",
+    "defaultSignatureReason": "Approved via Kiwi",
+    "defaultSignatureLocation": "",
+    "tsaUrl": "",
+    "timeoutSeconds": 30
+  },
+  "envFrom": ["PDF_KEYSTORE_PATH", "PDF_TSA_URL"],
+  "envMeta": {
+    "PDF_KEYSTORE_PATH": {
+      "prompt": "Optional filesystem path to a PKCS#12 (.p12/.pfx) signing certificate (alternatively store PDF_KEYSTORE_B64 in the vault)",
+      "secret": false,
+      "optional": true
+    },
+    "PDF_TSA_URL": {
+      "prompt": "Optional RFC 3161 Timestamp Authority URL for signatures",
+      "secret": false,
+      "optional": true
+    }
+  },
+  "secrets": [
+    {
+      "key": "PDF_KEYSTORE_B64",
+      "optional": true,
+      "prompt": "Base64-encoded PKCS#12 (.p12/.pfx) certificate for PAdES signing (optional)",
+      "help": "Required only for tool.pdf.sign op=sign unless keystoreFile or PDF_KEYSTORE_PATH is configured."
+    },
+    {
+      "key": "PDF_KEYSTORE_PASSWORD",
+      "optional": true,
+      "prompt": "Passphrase for the PKCS#12 signing certificate (optional)",
+      "help": "Required only when digitally signing PDFs with tool.pdf.sign."
+    },
+    {
+      "key": "PDF_KEY_PASSWORD",
+      "optional": true,
+      "prompt": "Optional private key password when different from PDF_KEYSTORE_PASSWORD",
+      "help": "Leave unset when key password matches keystore password."
+    },
+    {
+      "key": "PDF_DOCUMENT_PASSWORD",
+      "optional": true,
+      "prompt": "Optional default password for encrypted input PDFs (e.g. bank/utility statements)",
+      "help": "Used when reading encrypted PDFs without passing a password parameter."
+    }
+  ],
+  "capabilities": [
+    {
+      "name": "tool.pdf.inspect",
+      "description": "Inspect a workspace PDF: page count, metadata, encryption, AcroForm field names, digital signature integrity summary, and scanned-document detection.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.pdf.inspect",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 300,
+      "tags": ["tool", "pdf", "document", "filesystem"],
+      "inputSchema": {
+        "required": ["file"],
+        "optional": ["password"],
+        "properties": {
+          "file": { "type": "string", "description": "Workspace-relative .pdf path" },
+          "password": { "type": "string", "description": "Optional password for encrypted PDFs" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.pdf.extract",
+      "description": "Extract selectable text from PDF pages (detecting scanned PDFs) or render pages to workspace PNGs so tool-vision can read scanned invoices or handwritten forms.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.pdf.extract",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 180,
+      "tags": ["tool", "pdf", "document", "filesystem"],
+      "inputSchema": {
+        "required": ["op", "file"],
+        "optional": ["startPage", "endPage", "dpi", "outputDir", "maxChars", "password", "announce"],
+        "properties": {
+          "op": { "type": "string", "enum": ["text", "render_pages"], "description": "Extract selectable text or render pages to PNGs" },
+          "file": { "type": "string", "description": "Workspace-relative .pdf path" },
+          "startPage": { "type": "integer", "description": "1-based start page (default 1)" },
+          "endPage": { "type": "integer", "description": "1-based end page (capped by config maxPagesPerExtract/maxPagesPerRender)" },
+          "dpi": { "type": "integer", "description": "Render DPI for render_pages (72-300, default 150)" },
+          "outputDir": { "type": "string", "description": "Workspace folder for rendered PNGs (default _pdf_pages/<basename>)" },
+          "maxChars": { "type": "integer", "description": "Maximum text characters returned" },
+          "password": { "type": "string", "description": "Optional password for encrypted PDFs" },
+          "announce": { "type": "boolean", "description": "If true on render_pages, announce intermediate PNGs to chat (default false)" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.pdf.edit",
+      "description": "Assemble or edit workspace PDFs: merge multiple PDFs, split a page range, fill AcroForm fields, or stamp footer text. Guarded workspace write capability.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.pdf.edit",
+      "replyEvent": "capability.result",
+      "sensitive": true,
+      "guarded": true,
+      "tags": ["tool", "pdf", "document", "filesystem"],
+      "inputSchema": {
+        "required": ["op", "output"],
+        "optional": ["file", "files", "startPage", "endPage", "fields", "flatten", "stampText", "password", "announce"],
+        "properties": {
+          "op": { "type": "string", "enum": ["merge", "split", "fill_form", "stamp"], "description": "PDF editing operation" },
+          "output": { "type": "string", "description": "Workspace-relative output .pdf path" },
+          "file": { "type": "string", "description": "Source workspace .pdf path (required for split, fill_form, stamp)" },
+          "files": { "type": "array", "items": { "type": "string" }, "description": "Ordered source workspace .pdf paths (required for merge)" },
+          "startPage": { "type": "integer", "description": "1-based start page for split" },
+          "endPage": { "type": "integer", "description": "1-based end page for split" },
+          "fields": { "type": "object", "description": "AcroForm field name/value map for fill_form" },
+          "flatten": { "type": "boolean", "description": "Flatten form fields after filling (default false)" },
+          "stampText": { "type": "string", "description": "Footer/stamp text applied to pages in stamp op" },
+          "password": { "type": "string", "description": "Optional password for encrypted input PDFs" },
+          "announce": { "type": "boolean", "description": "Announce output PDF to chat (default true)" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.pdf.sign",
+      "description": "Sign a workspace PDF using a PKCS#12 (.p12/.pfx) certificate (PAdES ETSI.CAdES.detached, incremental save) or verify existing CMS/ByteRange signature integrity. Guarded cryptographic capability.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.pdf.sign",
+      "replyEvent": "capability.result",
+      "sensitive": true,
+      "guarded": true,
+      "tags": ["tool", "pdf", "document", "external"],
+      "inputSchema": {
+        "required": ["op", "file"],
+        "optional": ["output", "keystoreFile", "alias", "reason", "location", "contact", "tsaUrl", "password", "announce"],
+        "properties": {
+          "op": { "type": "string", "enum": ["sign", "verify"], "description": "Cryptographically sign or verify PDF signatures" },
+          "file": { "type": "string", "description": "Workspace-relative .pdf path" },
+          "output": { "type": "string", "description": "Output signed .pdf path (defaults to <base>-signed.pdf)" },
+          "keystoreFile": { "type": "string", "description": "Optional workspace .p12/.pfx keystore path (when not using PDF_KEYSTORE_B64/PDF_KEYSTORE_PATH)" },
+          "alias": { "type": "string", "description": "Optional certificate alias inside keystore" },
+          "reason": { "type": "string", "description": "Signature reason text" },
+          "location": { "type": "string", "description": "Signature location metadata" },
+          "contact": { "type": "string", "description": "Signer contact metadata" },
+          "tsaUrl": { "type": "string", "description": "Optional public TSA URL" },
+          "password": { "type": "string", "description": "Optional password for encrypted input PDFs" },
+          "announce": { "type": "boolean", "description": "Announce signed PDF to chat (default true)" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    }
+  ],
+  "subscribes": [
+    "capability.tool.pdf.inspect",
+    "capability.tool.pdf.extract",
+    "capability.tool.pdf.edit",
+    "capability.tool.pdf.sign",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "workspace.file.updated",
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "PDF",
+    "command": ["jbang", "PdfTool.java"],
+    "order": 30,
+    "delayAfterMs": 0
+  }
+}

@@ -1,34 +1,22 @@
-# Vision — what is in a picture
+# tool-vision — Vision Description & Multi-Page Extraction
 
-Describe a picture: a pantry or fridge (with the groceries listed, one per line, with amounts), a
-receipt or a handwritten note (transcribed). Kiwi's channels use it for the photos you send, the
-same way they use the audio tool for voice messages: the photo becomes text for the assistant.
+Describes workspace photos (`jpg`, `png`, `webp`, `gif`) cleanly for MK8 channels and performs structured multi-image extraction (for invoices, receipts, and scanned PDFs rendered via `tool-pdf`) over OpenRouter HTTPS APIs.
 
-| Capability | Input | Result |
-|---|---|---|
-| `tool.vision.describe` | `file` (in the workspace: jpg, png, webp, gif; at most 20 MB); `question` (optional: what to look for) | The description |
+## Setup & Onboarding
 
-Model: `openai/gpt-6-luna` by default, any OpenRouter model that reads images with `MK8_VISION_MODEL`.
+- **Secret (`OPENROUTER_API_KEY`)**: stored in the encrypted Vault (shared with LLM agents).
+- **Optional environment variables (`envFrom`)**:
+  - `MK8_VISION_API`: OpenRouter-compatible chat completions URL override.
+  - `MK8_VISION_MODEL`: Vision model ID override (defaults to `config.defaultModel`).
+- **Dynamic settings (`plugin.json` -> `config`)**:
+  - `apiBaseUrl`, `defaultModel`, `userAgent`, `defaultMaxTokens`, `maxTokensLimit`, `timeoutSeconds`, `maxFileBytes`, `maxFilesPerCall`, `maxResponseBytes`, `defaultPrompt`.
 
-## Setup: from the chat
+## Capabilities
 
-You need an OpenRouter key, `OPENROUTER_API_KEY` — the same key Kiwi's agents may already use.
-Without it, the tool answers that `OPENROUTER_API_KEY is not set`; Kiwi asks you for it and it
-goes straight into the vault. Pictures are billed by OpenRouter on your key.
+- `tool.vision.describe` `{file, question?}` — backward-compatible single-image description returning plain text for channels (`telegram`, `discord`, `console`).
+- `tool.vision.extract` `{files?, file?, prompt?, schemaJson?, model?, maxTokens?}` — multi-image vision extraction returning `{filesProcessed, model, text, data?}` (parses JSON when `schemaJson` is provided) with MK8's untrusted-data `notice`.
 
-## Install
+## Safety
 
-Ask Kiwi: *"install the tool-vision plugin from the registry"*. The `mk8-registry` tool fetches it from
-[mk8.tools](https://mk8.tools/plugins/tool-vision), checks its sha256, and the plugin installer builds it
-on an isolated kernel before it goes live.
-
-## Access
-
-Optional and generic: a request the kernel stamped with a `principal` reads pictures in that
-principal's areas (`helpers/Workspace.java`); no stamp: the workspace. A channel describing a photo
-it received keeps it in the workspace's `.chat/photos/` only until it is described.
-
-## Source and tests
-
-The source lives in the [MK8 repository](https://github.com/gazolla/MK8) under
-`projects/Kiwi/tools/tool-vision`; it is tested by its `regression.json` (on an isolated kernel, at install) and the `VisionTests` suite.
+- Endpoints are validated with `Net.requirePublic`; image paths stay strictly inside the caller's authorized `Workspace` area (`maxFileBytes`, `maxFilesPerCall`).
+- Extracted document text carries the untrusted external-data `notice`.

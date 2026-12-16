@@ -30,7 +30,8 @@ public class Test {
                 "tool-github", "tool-firecrawl", "tool-postgres",
                 "tool-obsidian", "tool-cloudflare", "tool-railway",
                 "tool-context7", "tool-sqlite", "tool-linear",
-                "tool-todoist", "tool-sentry", "tool-notion");
+                "tool-todoist", "tool-sentry", "tool-notion",
+                "tool-pdf", "tool-vision", "tool-render");
         boolean runNative = filter.isEmpty() || filter.stream().anyMatch(nativeTools::contains);
         Set<String> stageFilter = new LinkedHashSet<>(filter);
         if (!stageFilter.isEmpty() && runNative) stageFilter.addAll(nativeTools);

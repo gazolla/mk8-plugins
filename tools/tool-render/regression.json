@@ -2,17 +2,17 @@
   "cases": [
     {
       "capability": "tool.render",
-      "input": { "content": "flowchart LR\n  A[Pedido] --> B{Aprovado?}\n  B -->|sim| C[Entrega]\n  B -->|não| D[Revisão]", "kind": "mermaid", "output": "_regression/fluxo.png" },
-      "contains": ["rendered _regression/fluxo.png"]
+      "input": { "content": "flowchart LR\n  A[Order] --> B{Approved?}\n  B -->|yes| C[Ship]\n  B -->|no| D[Review]", "kind": "mermaid", "output": "_regression/flow.png" },
+      "contains": ["rendered _regression/flow.png"]
     },
     {
       "capability": "tool.render",
-      "input": { "content": "{\"data\":{\"values\":[{\"d\":\"seg\",\"v\":3},{\"d\":\"ter\",\"v\":5}]},\"mark\":\"bar\",\"encoding\":{\"x\":{\"field\":\"d\"},\"y\":{\"field\":\"v\",\"type\":\"quantitative\"}}}", "kind": "vega-lite", "output": "_regression/barras.png" },
-      "contains": ["rendered _regression/barras.png"]
+      "input": { "content": "{\"data\":{\"values\":[{\"d\":\"mon\",\"v\":3},{\"d\":\"tue\",\"v\":5}]},\"mark\":\"bar\",\"encoding\":{\"x\":{\"field\":\"d\"},\"y\":{\"field\":\"v\",\"type\":\"quantitative\"}}}", "kind": "vega-lite", "output": "_regression/bars.png" },
+      "contains": ["rendered _regression/bars.png"]
     },
     {
       "capability": "tool.render",
-      "input": { "content": "# Título\n\n| a | b |\n|---|---|\n| 1 | 2 |", "kind": "markdown", "format": "pdf", "output": "_regression/doc.pdf" },
+      "input": { "content": "# Title\n\n| a | b |\n|---|---|\n| 1 | 2 |", "kind": "markdown", "format": "pdf", "output": "_regression/doc.pdf" },
       "contains": ["rendered _regression/doc.pdf"]
     }
   ]

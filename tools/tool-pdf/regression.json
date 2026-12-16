@@ -1,0 +1,18 @@
+{
+  "cases": [
+    {
+      "capability": "tool.pdf.inspect",
+      "input": { "file": "../outside.pdf" },
+      "error": true,
+      "contains": ["outside"],
+      "timeoutSec": 25
+    },
+    {
+      "capability": "tool.pdf.extract",
+      "input": { "op": "text", "file": "missing.pdf" },
+      "error": true,
+      "contains": ["not found"],
+      "timeoutSec": 25
+    }
+  ]
+}
