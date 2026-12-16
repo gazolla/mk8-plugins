@@ -27,7 +27,7 @@ jobs:
           java-version: 21
 
       - name: Install JBang
-        uses: jbangdev/setup-jbang@v1
+        uses: jbangdev/setup-jbang@v0.1.1
 
       - name: Verify recipes, native tests, builds, and offline smoke gates
         working-directory: mk8-plugins
