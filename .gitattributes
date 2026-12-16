@@ -1,0 +1,5 @@
+# Plugins are packed byte for byte (sha256 on mk8.tools): the same LF bytes on every OS.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.zip binary

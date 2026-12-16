@@ -18,6 +18,15 @@ only they write it; a save carries the version it read, so a changed file is nev
 
 **Setup**: none. New files start from `templates/`.
 
+## Counted lessons
+
+`context.save {scope: lessons, counted: true}` keeps one line per theme (the text before `:`):
+saved again, the line is replaced by the newest and its count goes up (shown as `(×N)` at its end).
+The answer is `{saved, seen, recurring}`; `recurring` is true once, when `seen` reaches
+`context.lessonsRecurringAfter` in `plugin.json`, so whoever saves it can act on a repetition
+(for example, offer the owner a capability of its own). Without `counted`, a lesson is appended as
+before.
+
 ## Install
 
 Ask Kiwi: *"install the context plugin from the registry"*. The `mk8-registry` tool fetches it from
@@ -37,5 +46,5 @@ nothing of anyone's. No stamp: one owner, as before. In a shared conversation (a
 
 ## Source and tests
 
-The source lives in the [MK8 repository](https://github.com/gazolla/MK8) under
-`projects/Kiwi/system/context`; it is tested by the `AgentTests` and `SecurityTests` suites.
+The source lives in the [mk8-plugins repository](https://github.com/gazolla/mk8-plugins) under
+`system/context`; it is tested by MK8's `ContextTests`, `AgentTests` and `SecurityTests` suites.

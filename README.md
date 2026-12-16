@@ -40,6 +40,19 @@ jbang scripts/Test.java --plugin tool-github,tool-postgres
 jbang scripts/Test.java --mk8 ../MK8
 ```
 
+## Trying Plugins Live (the lab)
+
+Put plugins of this repository into an MK8 application, packed exactly as they would be published
+(shared helpers embedded, registry rules checked); each plugin's folder there is replaced, its data
+and secrets stay. A small application from the `kiwi-base` recipe is a good bench:
+
+```bash
+jbang mk8 new kiwi-base lab                                  # once, inside the MK8 checkout
+jbang scripts/Lab.java --app lab --plugin context,troubleshooter
+jbang mk8 dev lab                                            # restart it to load them
+```
+
+Change the plugin here, never in the application: the lab only runs what this repository packs.
 ## Packaging & Publishing to `mk8.tools`
 
 Every plugin version on `mk8.tools` is immutable. Bump `"version"` in `plugin.json` (or `recipes/<name>.json`) before publishing.

@@ -35,7 +35,9 @@ import java.util.*;
  *                                                made in between is never overwritten);
  *                                                journal: append one dated entry (append-only;
  *                                                with ref, one kind+ref is recorded once);
- *                                                lessons: append one line (the same line once)
+ *                                                lessons: append one line (the same line once);
+ *                                                counted:true, one line per theme: saved again,
+ *                                                replaced and counted → {saved, seen, recurring}
  *   context.search {query, k?, kind?}          → the k journal entries most relevant to query
  *                                                (FTS5 index, see MemoryIndex); with kind, only
  *                                                that kind, topped up with its latest entries
@@ -90,6 +92,7 @@ public class ContextPlugin {
     static volatile int  journalTail  = 20;
     static volatile int  summaryMaxChars = 4000;
     static volatile int  searchK      = 5;
+    static volatile int  lessonsRecurringAfter = 3;
     static volatile Set<String> statusOwners = Set.of();
     static final List<String> SWITCH_STATES = List.of("ativo", "pausado", "concluido");
     static final java.util.regex.Pattern STATUS_LINE = java.util.regex.Pattern.compile("(?im)^[ \\t]*status:[ \\t]*(.*)$");
@@ -120,6 +123,7 @@ public class ContextPlugin {
         journalTail = cfg.path("journalTail").asInt(20);
         summaryMaxChars = cfg.path("summaryMaxChars").asInt(4000);
         searchK = cfg.path("searchK").asInt(5);
+        lessonsRecurringAfter = Math.max(1, cfg.path("lessonsRecurringAfter").asInt(3));
         Set<String> so = new HashSet<>();
         cfg.path("statusOwners").forEach(v -> so.add(v.asText()));
         statusOwners = Set.copyOf(so);
@@ -354,7 +358,45 @@ public class ContextPlugin {
         }
     }
 
-    static String save(String caller, JsonNode in) throws Exception {
+    /** How many times a counted lesson was saved, kept at the end of its line: " (×N)" (none: once). */
+    static final java.util.regex.Pattern SEEN = java.util.regex.Pattern.compile("\\s*\\(×(\\d+)\\)\\s*$");
+
+    /**
+     * A counted lesson: its theme (before ':') names it. Saved again, its line is replaced by the
+     * newest and its count goes up; recurring is true once, when the count reaches the configured
+     * lessonsRecurringAfter. Called under LOCK.
+     */
+    static Map<String, Object> counted(Path f, String current, String line) throws Exception {
+        line = SEEN.matcher(line).replaceFirst("");          // a line copied from a briefing keeps no count
+        String theme = theme(line);
+        if (theme.isEmpty()) throw new IllegalArgumentException("a counted lesson needs a theme: \"<theme>: …\"");
+        List<String> lines = new ArrayList<>(List.of(current.stripTrailing().split("\n", -1)));
+        int seen = 1;
+        int at = -1;
+        for (int i = 0; i < lines.size(); i++) {
+            String l = lines.get(i).strip();
+            if (l.startsWith("- ") && theme(SEEN.matcher(l).replaceFirst("")).equals(theme)) {
+                var m = SEEN.matcher(l);
+                seen = (m.find() ? Integer.parseInt(m.group(1)) : 1) + 1;
+                at = i;
+                break;
+            }
+        }
+        String stored = seen == 1 ? line : line + " (×" + seen + ")";
+        if (at >= 0) lines.set(at, stored); else lines.add(stored);
+        write(f, String.join("\n", lines) + "\n");
+        Log.rawInfo("[CONTEXT] counted lesson '" + theme + "' seen " + seen);
+        return Map.of("saved", "lessons", "seen", seen, "recurring", seen == lessonsRecurringAfter);
+    }
+
+    /** A lesson line's theme, accents, case and spacing aside: "- Tema X: …" → "tema-x"; none → "". */
+    static String theme(String line) {
+        String l = line.strip().replaceFirst("^[-*]\\s*", "");
+        int colon = l.indexOf(':');
+        return colon > 0 ? slug(l.substring(0, colon)) : "";
+    }
+
+    static Object save(String caller, JsonNode in) throws Exception {
         String scope = scope(in);
         Set<String> allowed = owners.getOrDefault(scope, Set.of());
         if (!allowed.contains(caller))
@@ -432,6 +474,7 @@ public class ContextPlugin {
                     // Append-only, one line per lesson; the same lesson (case and spacing aside) is kept once.
                     String line = "- " + content.replaceFirst("^[-*]\\s*", "").replaceAll("\\s+", " ");
                     String current = Files.exists(f) ? read(f) : template("lessons");
+                    if (in.path("counted").asBoolean(false)) return counted(f, current, line);
                     String key = line.toLowerCase(Locale.ROOT);
                     for (String l : current.split("\n"))
                         if (l.strip().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT).equals(key)) return "already recorded";

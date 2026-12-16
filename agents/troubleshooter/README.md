@@ -26,7 +26,9 @@ Java code. Agents call it as a tool; the owner talks to the assistant, which del
   see it. In a Kiwi it also gets the lessons the team has learned (`context.load`). Every request
   it serves with no capability made for it is saved as a **gap lesson**
   (`gap <the need>: no capability for it → <capabilities, in order>`): the next similar request,
-  by any agent, starts from that way instead of searching again.
+  by any agent, starts from that way instead of searching again. A gap is counted each time it
+  comes back (`context.save` with `counted`); when the context plugin says it recurs (its
+  configured number of times), the answer also offers the owner a capability of its own for it.
 
 `plugin.json` → `requires` lists what must be installed first: `{"plugins": ["workflow"]}`. The
 installer checks it and refuses with the reason when something is missing.

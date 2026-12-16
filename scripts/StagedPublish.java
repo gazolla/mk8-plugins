@@ -99,15 +99,23 @@ public class StagedPublish {
             System.out.println("  RECIPE  " + name + "@" + ver + " validated (" + recipe.path("plugins").size() + " plugins)");
             if (dryRun) continue;
 
-            var body = KernelEvent.MAPPER.createObjectNode();
-            body.set("recipe", recipe);
-            body.put("readme", Files.readString(mf));
+            // multipart/form-data, as the registry expects: the recipe file and its manual, as they are.
+            String boundary = "----mk8p" + java.util.UUID.randomUUID().toString().replace("-", "");
+            var body = new java.io.ByteArrayOutputStream();
+            for (Path part : List.of(rf, mf)) {
+                String field = part == rf ? "recipe" : "readme";
+                body.writeBytes(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + field + "\"; filename=\""
+                        + part.getFileName() + "\"\r\nContent-Type: application/octet-stream\r\n\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                body.writeBytes(Files.readAllBytes(part));
+                body.writeBytes("\r\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            body.writeBytes(("--" + boundary + "--\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
             HttpRequest req = HttpRequest.newBuilder(URI.create(RegistryClient.base + "/api/recipes"))
                     .timeout(Duration.ofSeconds(30))
                     .header("Authorization", "Bearer " + token)
-                    .header("Content-Type", "application/json")
+                    .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                     .header("User-Agent", "mk8-plugins/Publish")
-                    .POST(HttpRequest.BodyPublishers.ofString(KernelEvent.MAPPER.writeValueAsString(body)))
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()))
                     .build();
             HttpResponse<String> resp = Net.CLIENT.send(req, HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() != 200 && resp.statusCode() != 201) {
