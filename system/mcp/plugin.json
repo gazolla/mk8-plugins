@@ -1,0 +1,52 @@
+{
+  "id": "mcp",
+  "type": "system",
+  "version": "1.0.0",
+  "requires": { "platform": ">=1.0.0" },
+  "description": "Bridges external MCP servers (stdio) onto the bus: each tool of a server listed in data/mcp.json becomes capability mcp.<server>.<tool>. Servers run as child processes with a minimal environment (no kernel socket, no vault).",
+  "lifecycle": { "mode": "persistent" },
+
+  "mcp": {
+    "configFile": "data/mcp.json",
+    "callTimeoutSeconds": 60,
+    "startTimeoutSeconds": 30,
+    "maxRestarts": 3
+  },
+
+  "capabilities": [
+    {
+      "name": "system.mcp.status",
+      "description": "External MCP servers bridged into Kiwi: for each, its state (starting, running, failed), the capabilities it provides (mcp.<server>.<tool>) and the last error.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.system.mcp.status",
+      "replyEvent": "capability.result",
+      "inputSchema": { "properties": {} },
+      "outputSchema": { "properties": { "result": { "type": "array" } } },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["mcp", "awareness"]
+    }
+  ],
+
+  "subscribes": [
+    "message.mcp",
+    "capability.system.mcp.status",
+    "capability.bid.request"
+  ],
+
+  "publishes": [
+    "capability.register",
+    "capability.unregister",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response",
+    "system.catalog.refresh"
+  ],
+
+  "launch": {
+    "name":         "MCP",
+    "command":      ["jbang", "McpBridge.java"],
+    "order":        22,
+    "delayAfterMs": 0
+  }
+}

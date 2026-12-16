@@ -1,0 +1,28 @@
+{
+  "cases": [
+    {
+      "capability": "tool.gmail.search",
+      "input": { "query": "is:unread", "max": 3 },
+      "error": true,
+      "contains": ["EMAIL_SMTP_", "is not set"]
+    },
+    {
+      "capability": "tool.gmail.read",
+      "input": { "id": "not-an-id" },
+      "error": true,
+      "contains": ["invalid message id"]
+    },
+    {
+      "capability": "tool.gmail.organize",
+      "input": { "query": "in:inbox", "action": "obliterate" },
+      "error": true,
+      "contains": ["unknown action"]
+    },
+    {
+      "capability": "tool.gmail.send",
+      "input": { "subject": "regression", "body": "no recipient" },
+      "error": true,
+      "contains": ["'to' is required"]
+    }
+  ]
+}

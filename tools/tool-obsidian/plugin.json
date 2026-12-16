@@ -1,0 +1,154 @@
+{
+  "id": "tool-obsidian",
+  "type": "tool",
+  "version": "1.0.0",
+  "requires": {
+    "platform": ">=1.0.3"
+  },
+  "description": "Native Obsidian Markdown vault tool: list notes, search titles/content/tags/frontmatter, read notes with YAML frontmatter, wikilinks and backlinks, and safely create/update/append notes and daily notes.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "config": {
+    "vaultPath": "",
+    "vaultEnvVar": "OBSIDIAN_VAULT_PATH",
+    "dailyFolder": "Daily",
+    "dailyDateFormat": "yyyy-MM-dd",
+    "maxListResults": 100,
+    "maxSearchResults": 25,
+    "maxNoteChars": 20000,
+    "ignoredDirs": [".git", ".obsidian", ".trash"]
+  },
+  "envFrom": ["OBSIDIAN_VAULT_PATH"],
+  "envMeta": {
+    "OBSIDIAN_VAULT_PATH": {
+      "prompt": "Absolute path to your Obsidian vault folder (optional until used)",
+      "secret": false,
+      "optional": true
+    }
+  },
+  "capabilities": [
+    {
+      "name": "tool.obsidian.list",
+      "description": "List Markdown notes in the Obsidian vault, optionally filtered by folder or #tag/frontmatter tag.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.obsidian.list",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "global",
+      "idempotentTtlSeconds": 120,
+      "tags": ["tool", "obsidian", "notes", "knowledge"],
+      "inputSchema": {
+        "optional": ["folder", "tag", "limit"],
+        "properties": {
+          "folder": { "type": "string", "description": "Optional subfolder inside the vault" },
+          "tag": { "type": "string", "description": "Optional tag filter (with or without leading #)" },
+          "limit": { "type": "integer", "description": "Maximum notes to return" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.obsidian.search",
+      "description": "Search Obsidian notes by text across filename, YAML frontmatter, tags and Markdown body, returning matching snippets and line numbers.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.obsidian.search",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "global",
+      "idempotentTtlSeconds": 120,
+      "tags": ["tool", "obsidian", "notes", "knowledge"],
+      "inputSchema": {
+        "required": ["query"],
+        "optional": ["folder", "tag", "caseSensitive", "limit"],
+        "properties": {
+          "query": { "type": "string", "description": "Search text to look for in note titles, tags, frontmatter or body" },
+          "folder": { "type": "string", "description": "Optional subfolder inside the vault" },
+          "tag": { "type": "string", "description": "Optional tag filter" },
+          "caseSensitive": { "type": "boolean", "description": "Match case exactly (default false)" },
+          "limit": { "type": "integer", "description": "Maximum matching notes to return" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.obsidian.read",
+      "description": "Read an Obsidian Markdown note along with parsed YAML frontmatter, tags, outgoing [[wikilinks]] and incoming backlinks.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.obsidian.read",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "global",
+      "idempotentTtlSeconds": 120,
+      "tags": ["tool", "obsidian", "notes", "knowledge"],
+      "inputSchema": {
+        "required": ["path"],
+        "optional": ["includeLinks", "maxChars"],
+        "properties": {
+          "path": { "type": "string", "description": "Relative path to the note inside the vault (e.g. Projects/MK8.md)" },
+          "includeLinks": { "type": "boolean", "description": "Include [[wikilinks]] and incoming backlinks (default true)" },
+          "maxChars": { "type": "integer", "description": "Maximum body characters to return" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.obsidian.write",
+      "description": "Create, update, append to an Obsidian Markdown note or append to today's daily note using atomic writes.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.obsidian.write",
+      "replyEvent": "capability.result",
+      "sensitive": true,
+      "guarded": true,
+      "tags": ["tool", "obsidian", "notes", "write"],
+      "inputSchema": {
+        "required": ["op", "content"],
+        "optional": ["path", "frontmatter", "overwrite"],
+        "properties": {
+          "op": { "type": "string", "enum": ["create", "update", "append", "daily_append"], "description": "Write operation inside the Obsidian vault" },
+          "path": { "type": "string", "description": "Relative note path inside the vault (required except for daily_append)" },
+          "content": { "type": "string", "description": "Markdown content to write or append" },
+          "frontmatter": { "type": "object", "description": "Optional YAML frontmatter properties for create/update" },
+          "overwrite": { "type": "boolean", "description": "For create: overwrite if the note already exists (default false)" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    }
+  ],
+  "subscribes": [
+    "capability.tool.obsidian.list",
+    "capability.tool.obsidian.search",
+    "capability.tool.obsidian.read",
+    "capability.tool.obsidian.write",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "Obsidian",
+    "command": ["jbang", "ObsidianTool.java"],
+    "order": 30,
+    "delayAfterMs": 0
+  }
+}

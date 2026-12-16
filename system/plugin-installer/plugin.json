@@ -1,0 +1,338 @@
+{
+  "id": "plugin-installer",
+  "type": "system",
+  "version": "1.4.0",
+  "requires": {
+    "platform": ">=1.0.3"
+  },
+  "description": "Installs, checks and removes plugins: an install validates, stages, compiles, checks what the plugin requires and runs a smoke gate on an isolated kernel before replacing the installed version (with rollback); a persistent plugin starts at once. Changes to an installed plugin can go through a reviewed proposal (propose → owner approval → apply). Remove stops a plugin and deletes its folder (core plugins never). Writes into the application tree — not sandboxed to workspace/.",
+  "lifecycle": {
+    "mode": "persistent"
+  },
+  "capabilities": [
+    {
+      "name": "tool.plugin.install",
+      "guarded": true,
+      "description": "Install a generated plugin from its artifacts (plugin.json, Java source, persona.md). Builds it in a staging directory and, for tools, checks on an isolated kernel that it starts, registers and (with smokeTest) answers correctly. Only then does it replace the installed version; on any failure the previous version stays. Replacing an installed tool (overwrite) also runs every case of its regression suite (regression.json) and keeps every capability it declares. A published plugin folder (bundlePath) installs as it is.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.plugin.install",
+      "replyEvent": "capability.result",
+      "internal": true,
+      "allowedCallerTypes": [
+        "system",
+        "agent"
+      ],
+      "inputSchema": {
+        "optional": [
+          "pluginJson",
+          "name",
+          "type",
+          "javaCode",
+          "javaFilePath",
+          "personaMd",
+          "overwrite",
+          "smokeTest",
+          "skipSmokeTest",
+          "skipReason",
+          "bundlePath"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "tool",
+              "agent",
+              "system"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "Plugin directory name, e.g. 'weather-tool'"
+          },
+          "pluginJson": {
+            "type": "string",
+            "description": "Content of plugin.json"
+          },
+          "javaCode": {
+            "type": "string",
+            "description": "The Java source (omit for agent type)"
+          },
+          "javaFilePath": {
+            "type": "string",
+            "description": "Alternative to javaCode: the name of a Java source already in workspace/"
+          },
+          "personaMd": {
+            "type": "string",
+            "description": "Content of persona.md (agent type only)"
+          },
+          "overwrite": {
+            "type": "boolean",
+            "description": "If true, replace an installed plugin. The old version is stopped and kept as a backup until the new one is in place; on failure it is restored. Default: false."
+          },
+          "smokeTest": {
+            "type": "string",
+            "description": "Tools: JSON object {\"capability\": \"<name>\", \"input\": {…}, \"timeoutSec\": 25} — invoked on an isolated kernel; the answer must be a non-empty capability.result. A tool that needs a vault secret (the isolated kernel has none): add \"error\": true and \"contains\": [\"is not set\"] — the case then expects that refusal. Omit to only check that the tool starts and registers (not enough to replace an installed tool)."
+          },
+          "skipSmokeTest": {
+            "type": "boolean",
+            "description": "Dispense even the start-and-register check. Requires skipReason. Default: false."
+          },
+          "skipReason": {
+            "type": "string",
+            "description": "Why the smoke gate is skipped (required with skipSmokeTest)."
+          },
+          "bundlePath": {
+            "type": "string",
+            "description": "Alternative to pluginJson/javaCode/personaMd: a folder in workspace/ holding a whole plugin (plugin.json, every source file, README.md, regression.json), e.g. the bundlePath tool.registry.fetch returns. type and name may be omitted (they come from its plugin.json); its regression cases join the gate."
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "e.g. 'installed tools/weather-tool — smoke gate: passed (tool.weather.get answered …) — available after catalog refresh'"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "tool",
+        "install",
+        "plugin"
+      ]
+    },
+    {
+      "name": "tool.plugin.propose",
+      "description": "Propose a change to an INSTALLED plugin without installing it: same input as tool.plugin.install (the full new version). It is built and checked like an install — the smoke test and every case of the installed tool's regression suite must pass, and no capability may be dropped — then kept as a proposal with a reviewable diff (data/proposals/<id>/diff.txt). Returns the proposalId and a diff summary. Nothing changes until tool.plugin.apply runs, which needs the owner's approval. Also takes a published plugin folder (bundlePath), e.g. a newer version from mk8.tools.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.plugin.propose",
+      "replyEvent": "capability.result",
+      "internal": true,
+      "allowedCallerTypes": [
+        "system",
+        "agent"
+      ],
+      "inputSchema": {
+        "optional": [
+          "pluginJson",
+          "name",
+          "type",
+          "javaCode",
+          "javaFilePath",
+          "personaMd",
+          "smokeTest",
+          "skipSmokeTest",
+          "skipReason",
+          "bundlePath"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "tool",
+              "agent",
+              "system"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "Plugin directory name, e.g. 'weather-tool'"
+          },
+          "pluginJson": {
+            "type": "string",
+            "description": "Content of plugin.json"
+          },
+          "javaCode": {
+            "type": "string",
+            "description": "The Java source (omit for agent type)"
+          },
+          "javaFilePath": {
+            "type": "string",
+            "description": "Alternative to javaCode: the name of a Java source already in workspace/"
+          },
+          "personaMd": {
+            "type": "string",
+            "description": "Content of persona.md (agent type only)"
+          },
+          "smokeTest": {
+            "type": "string",
+            "description": "Tools: JSON object {\"capability\": \"<name>\", \"input\": {…}, \"timeoutSec\": 25} — invoked on an isolated kernel; the answer must be a non-empty capability.result. A tool that needs a vault secret (the isolated kernel has none): add \"error\": true and \"contains\": [\"is not set\"] — the case then expects that refusal. Omit to only check that the tool starts and registers (not enough to replace an installed tool)."
+          },
+          "skipSmokeTest": {
+            "type": "boolean",
+            "description": "Dispense even the start-and-register check. Requires skipReason. Default: false."
+          },
+          "skipReason": {
+            "type": "string",
+            "description": "Why the smoke gate is skipped (required with skipSmokeTest)."
+          },
+          "bundlePath": {
+            "type": "string",
+            "description": "Alternative to pluginJson/javaCode/personaMd: a folder in workspace/ holding a whole plugin (plugin.json, every source file, README.md, regression.json), e.g. the bundlePath tool.registry.fetch returns. type and name may be omitted (they come from its plugin.json); its regression cases join the gate."
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "e.g. 'proposal p-weather-tool-1764… for tools/weather-tool — smoke gate: passed (…) — diff: 1 file(s), +12 -3 lines — review …'"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "tool",
+        "install",
+        "plugin",
+        "proposal"
+      ]
+    },
+    {
+      "name": "tool.plugin.apply",
+      "guarded": true,
+      "description": "Apply and install a reviewed plugin proposal (proposalId) created by the proposal tool. Refused if the installed version changed since the proposal; the build, smoke and regression gates run again, and on any failure the installed version stays. The replaced version is kept in data/proposals/<id>/previous/. Irreversible: run it only with the owner's approval. When the owner says 'aplique / instale a proposta p-…', that message is the approval: if a background agent already has a pending approval for that proposal, decide that approval and let that agent run it; otherwise submit it as a one-task workflow (system.workflow.submit, {\"tasks\":[{\"id\":\"T1\",\"capability\":\"tool.plugin.apply\",\"input\":{\"proposalId\":\"p-…\"}}]}) — no approval request, no plan; the result comes back when the workflow ends.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.plugin.apply",
+      "replyEvent": "capability.result",
+      "internal": true,
+      "allowedCallerTypes": [
+        "system",
+        "agent"
+      ],
+      "inputSchema": {
+        "required": [
+          "proposalId"
+        ],
+        "properties": {
+          "proposalId": {
+            "type": "string"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "plugin",
+        "apply"
+      ]
+    },
+    {
+      "name": "tool.plugin.remove",
+      "guarded": true,
+      "description": "Remove an installed plugin by id: it is stopped, its folder is deleted and its capabilities vanish at once. Secrets stay in the vault; its data in data/ stays unless purgeData is true. Plugins marked core cannot be removed. Irreversible (it can be installed again from the registry): run it only on the owner's own words.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.plugin.remove",
+      "replyEvent": "capability.result",
+      "internal": true,
+      "allowedCallerTypes": [
+        "system",
+        "agent"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The plugin id (from tool.registry.search with installed true)."
+          },
+          "purgeData": {
+            "type": "boolean",
+            "description": "Also delete data/<id>.json and data/<id>/. Default false."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "plugin",
+        "remove"
+      ]
+    },
+    {
+      "name": "tool.plugin.check",
+      "description": "Run the install gates without installing: build the plugin and run its regression suite (regression.json) on an isolated kernel. Give the id of an installed plugin, or bundlePath (a plugin folder in workspace/, e.g. a package prepared for publishing). Fails with the reason when the build or a case fails.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.plugin.check",
+      "replyEvent": "capability.result",
+      "internal": true,
+      "allowedCallerTypes": [
+        "system",
+        "agent",
+        "tool"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "bundlePath": {
+            "type": "string",
+            "description": "A plugin folder inside workspace/."
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "plugin",
+        "check"
+      ]
+    }
+  ],
+  "subscribes": [
+    "capability.tool.plugin.install",
+    "capability.tool.plugin.propose",
+    "capability.tool.plugin.apply",
+    "capability.tool.plugin.remove",
+    "capability.tool.plugin.check",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response",
+    "system.plugin.stop",
+    "system.catalog.refresh",
+    "capability.invoke"
+  ],
+  "launch": {
+    "name": "PluginInst",
+    "command": [
+      "jbang",
+      "PluginInstallerTool.java"
+    ],
+    "order": 30,
+    "delayAfterMs": 0
+  },
+  "core": true
+}

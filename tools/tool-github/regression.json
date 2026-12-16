@@ -1,0 +1,17 @@
+{
+  "cases": [
+    {
+      "capability": "tool.github.repo",
+      "input": { "op": "get", "repo": "gazolla/MK8" },
+      "contains": ["gazolla/MK8"],
+      "timeoutSec": 25
+    },
+    {
+      "capability": "tool.github.issue_write",
+      "input": { "op": "comment", "repo": "gazolla/MK8", "number": 1, "body": "smoke" },
+      "error": true,
+      "contains": ["GITHUB_TOKEN"],
+      "timeoutSec": 20
+    }
+  ]
+}

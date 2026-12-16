@@ -1,0 +1,373 @@
+{
+  "id": "context",
+  "type": "system",
+  "version": "1.1.0",
+  "requires": {
+    "platform": ">=1.0.3"
+  },
+  "core": true,
+  "description": "Owner of Kiwi's identity files (mind/Soul.md, User.md, the goals in mind/goals/<Pasta>.md with their summaries, Journal.md, Lessons.md): agents read and write them only through context.*.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 600
+  },
+  "context": {
+    "owners": {
+      "soul": [
+        "assistant"
+      ],
+      "user": [
+        "assistant"
+      ],
+      "goal": [
+        "steward"
+      ],
+      "journal": [
+        "steward"
+      ],
+      "summary": [
+        "steward"
+      ],
+      "lessons": [
+        "creator",
+        "troubleshooter"
+      ]
+    },
+    "statusOwners": [
+      "assistant"
+    ],
+    "journalTail": 20,
+    "summaryMaxChars": 4000,
+    "searchK": 5
+  },
+  "capabilities": [
+    {
+      "name": "context.status",
+      "description": "Which identity files exist: soul (whether the user ratified it, and templateNewer: the template has rules the ratified Soul has not reviewed; version: the template version the owner ratified), user, goal (the only goal: its pasta, whether it is active — a \"Status: ativo\" line —, status: that line's value, ativo, pausado or concluido; nextCycle: its \"Próximo ciclo:\" time, when set), journal (entries, and unsummarized = entries newer than the last summary), summary, goals (every goal: pasta, status, active, nextCycle, unsummarized — with several goals, goal only says several and whether any is active), bootstrapped (user exists and soul ratified), and userProfile: the owner's profile and preferences (User.md), when it exists. Call it once at the start of every conversation.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.context.status",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "properties": {
+          "area": {
+            "type": "string",
+            "description": "Optional. Another of your areas (e.g. 'familia') for a shared goal or journal; default your own. Without a family, ignored."
+          }
+        },
+        "optional": [
+          "area"
+        ]
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "context"
+      ]
+    },
+    {
+      "name": "context.load",
+      "description": "Read one identity file. scope: soul (who Kiwi is, values, hard rules), user (the owner's profile and preferences), goal (current objective), journal (the last entries only; limit = how many), summary (the steward's condensed reflection over the whole journal), lessons (what the team learned the hard way: one line per lesson, \"- <plugin or theme>: <what failed> → <what worked>\"). A missing file returns its template with template:true; template:true returns the template even when the file exists (to review rules a newer template adds).",
+      "version": "1.0.0",
+      "triggerEvent": "capability.context.load",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "scope"
+        ],
+        "optional": [
+          "limit",
+          "template",
+          "pasta",
+          "about",
+          "area"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "soul",
+              "user",
+              "goal",
+              "journal",
+              "summary",
+              "lessons"
+            ],
+            "description": "Which file"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "journal only: how many recent entries (default 20)"
+          },
+          "template": {
+            "type": "boolean",
+            "description": "true: the file's template instead of the file"
+          },
+          "pasta": {
+            "type": "string",
+            "description": "Which goal (its Pasta). goal/summary: needed only when there are several goals; journal: only that goal's entries"
+          },
+          "about": {
+            "type": "string",
+            "description": "lessons only: a task's text; returns only the lessons that share a word with it, best first (none: empty content)"
+          },
+          "area": {
+            "type": "string",
+            "description": "Optional. Another of your areas (e.g. 'familia') for a shared goal or journal; default your own. Without a family, ignored."
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "context",
+        "lessons"
+      ]
+    },
+    {
+      "name": "context.save",
+      "description": "Write one identity file. soul/user/goal/summary: replaces the whole file with content; pass the version that context_load returned (a file changed since then is refused: load again and merge). journal: one dated entry; pass ref (e.g. the workflow id) so the same kind+ref is recorded only once. The goal's Status line (ativo/pausado) never changes through a save once set: use context.goal.status. Journal kinds: decisao, tentativa, resultado, reflexao, bloqueio, proposta, aviso (a note sent to the owner). lessons: content is one line, \"<plugin or theme>: <what failed> → <what worked>\", appended (the same lesson is kept once; no version). Soul needs ratified:true, which is allowed only after the user explicitly approved the exact text. summary is capped at 4000 characters. Each file has its own writers: soul and user by the assistant, goal, journal and summary by the steward, lessons by the creator and the troubleshooter. Several goals: each is named by its Pasta (pass pasta; the Pasta of a goal never changes).",
+      "version": "1.0.0",
+      "triggerEvent": "capability.context.save",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "scope",
+          "content"
+        ],
+        "optional": [
+          "version",
+          "kind",
+          "ref",
+          "ratified",
+          "pasta",
+          "area"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "soul",
+              "user",
+              "goal",
+              "journal",
+              "summary",
+              "lessons"
+            ],
+            "description": "Which file"
+          },
+          "content": {
+            "type": "string",
+            "description": "Full new file content (journal: the entry text)"
+          },
+          "version": {
+            "type": "string",
+            "description": "soul/user/goal/summary: the version from context_load"
+          },
+          "kind": {
+            "type": "string",
+            "description": "journal only: entry kind"
+          },
+          "ref": {
+            "type": "string",
+            "description": "journal only: id the entry is about (e.g. workflow id); recorded once per kind"
+          },
+          "ratified": {
+            "type": "boolean",
+            "description": "soul only: true when the user explicitly approved this text"
+          },
+          "pasta": {
+            "type": "string",
+            "description": "Which goal (its Pasta). goal/summary: needed when there are several goals, or to create another goal; journal: the goal the entry is about (default: the only goal)"
+          },
+          "area": {
+            "type": "string",
+            "description": "Optional. Another of your areas (e.g. 'familia') for a shared goal or journal; default your own. Without a family, ignored."
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "context",
+        "lessons"
+      ]
+    },
+    {
+      "name": "context.goal.status",
+      "description": "Pause, resume or finish the long-term goal: status ativo, pausado or concluido. Only when the owner asks for it in the conversation (concluido: the owner said the goal may be closed). A paused or concluded goal gets no background cycles.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.context.goal.status",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "status"
+        ],
+        "optional": [
+          "pasta",
+          "area"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ativo",
+              "pausado",
+              "concluido"
+            ],
+            "description": "ativo = pursue the goal, pausado = stop for now, concluido = finished (then archived)"
+          },
+          "pasta": {
+            "type": "string",
+            "description": "Which goal (its Pasta). Needed only when there are several goals"
+          },
+          "area": {
+            "type": "string",
+            "description": "Optional. Another of your areas (e.g. 'familia') for a shared goal or journal; default your own. Without a family, ignored."
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "context-owner"
+      ]
+    },
+    {
+      "name": "context.goal.archive",
+      "description": "Archive a concluded goal (Status: concluido, set by the owner): its goal and summary move to mind/arquivo/<date>-<Pasta>/ (as Goal.md and Summary.md); the other goals stay. The journal is not archived: it stays searchable with context.search. Only the goal's writer.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.context.goal.archive",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "optional": [
+          "pasta",
+          "area"
+        ],
+        "properties": {
+          "pasta": {
+            "type": "string",
+            "description": "Which goal (its Pasta). Needed only when there are several goals"
+          },
+          "area": {
+            "type": "string",
+            "description": "Optional. Another of your areas (e.g. 'familia') for a shared goal or journal; default your own. Without a family, ignored."
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "context"
+      ]
+    },
+    {
+      "name": "context.search",
+      "description": "Full-text search over the whole journal (accents ignored, words match as prefixes, best matches first). Use it to recall what was already tried, decided or learned about a topic instead of loading old entries. kind (e.g. reflexao) keeps only that kind of entry: the best matches first, then the latest ones of that kind — the way to find the learnings of earlier goals, whatever words they used.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.context.search",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "optional": [
+          "query",
+          "k",
+          "kind",
+          "pasta",
+          "area"
+        ],
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Words to look for (required unless kind is given)"
+          },
+          "k": {
+            "type": "integer",
+            "description": "How many entries (default 5, max 20)"
+          },
+          "kind": {
+            "type": "string",
+            "description": "Only entries of this kind (decisao, tentativa, resultado, reflexao, bloqueio, proposta, aviso)"
+          },
+          "pasta": {
+            "type": "string",
+            "description": "Only the entries of this goal (its Pasta)"
+          },
+          "area": {
+            "type": "string",
+            "description": "Optional. Another of your areas (e.g. 'familia') for a shared goal or journal; default your own. Without a family, ignored."
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "context"
+      ]
+    }
+  ],
+  "subscribes": [
+    "capability.context.status",
+    "capability.context.goal.archive",
+    "capability.context.load",
+    "capability.context.save",
+    "capability.context.search",
+    "capability.context.goal.status",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "Context",
+    "command": [
+      "jbang",
+      "ContextPlugin.java"
+    ],
+    "order": 20,
+    "delayAfterMs": 0
+  }
+}

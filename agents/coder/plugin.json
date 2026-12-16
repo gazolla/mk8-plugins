@@ -1,0 +1,130 @@
+{
+  "id": "coder",
+  "type": "agent",
+  "version": "1.2.2",
+  "requires": {"platform": ">=1.0.0", "capabilities": ["tool.filesystem.op"]},
+  "description": "On-demand code generation agent. Generates and reviews Java plugin code for the MK8 microkernel.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 1800
+  },
+  "llm": {
+    "model": "openai/gpt-6.2-sol",
+    "fallbacks": [ { "model": "anthropic/claude-sonnet-5.5" } ],
+    "provider": "openrouter",
+    "maxTokens": 16384,
+    "timeoutSeconds": 360,
+    "temperature": 0.1
+  },
+  "agent": {
+    "skillsDir": ".",
+    "include": ["../team.md"],
+    "briefing": { "capability": "context.load", "input": { "scope": "lessons" }, "title": "Team lessons that may apply to this task" },
+    "maxRounds": 10,
+    "maxDelegations": 0,
+    "toolResultMax": 80000,
+    "maxToolCalls": 15,
+    "maxConcurrentMissions": 2,
+    "seeInternalTools": true,
+    "toolTags": ["filesystem", "render"]
+  },
+  "capabilities": [
+    {
+      "name": "agent.code.generate",
+      "description": "Generate a complete MK8 plugin: plugin.json + Java source (+ persona.md if agent type). Returns delimited sections: -- plugin.json --, -- java --, optionally -- persona.md --. Team card — owns: the code; delivers: plugin.json + source (+ assumptions), or a review with only what blocks; ask it for: generating or reviewing MK8 plugin code, as a step of building a plugin; not for: an owner's request to create or change a plugin — that goes to the colleague who creates plugins, which also tests and installs; how to call: generate: spec, type, name, context (reference code, the API facts); review: code, pluginJson, spec; does not: install, run, search the web.",
+      "version": "1.1.0",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": ["spec", "type", "name"],
+        "optional": ["context"],
+        "properties": {
+          "spec": {
+            "type": "string",
+            "description": "Natural language description of what the plugin should do"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["tool", "agent", "system"],
+            "description": "Plugin type"
+          },
+          "name": {
+            "type": "string",
+            "description": "Plugin identifier, e.g. 'weather-tool' or 'translator'"
+          },
+          "context": {
+            "type": "string",
+            "description": "Optional reference code or additional constraints"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "Delimited sections: -- plugin.json --, -- java --, optionally -- persona.md --"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["agent", "code", "generate"],
+      "internal": true
+    },
+    {
+      "name": "agent.code.review",
+      "description": "Review MK8 plugin Java code and plugin.json against the spec and MK8 conventions. Returns approved status, issues list, and optionally a fully corrected Java source.",
+      "version": "1.1.0",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": ["code", "pluginJson", "spec"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Java source code to review"
+          },
+          "pluginJson": {
+            "type": "string",
+            "description": "plugin.json content to review"
+          },
+          "spec": {
+            "type": "string",
+            "description": "Original natural language spec"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "Delimited: -- review -- (approved: yes/no, issues), optionally -- fixedCode --"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["agent", "code", "review"],
+      "internal": true
+    }
+  ],
+  "subscribes": [
+    "message.coder",
+    "capability.bid.request",
+    "capability.result",
+    "system.catalog.ready"
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.invoke",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response",
+    "blackboard.read",
+    "blackboard.write"
+  ],
+  "launch": {
+    "name": "Coder",
+    "command": ["jbang", "../../../../agent/Agent.java", "."],
+    "order": 40,
+    "delayAfterMs": 300
+  }
+}

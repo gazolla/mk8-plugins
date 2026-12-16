@@ -1,0 +1,18 @@
+{
+  "cases": [
+    {
+      "capability": "tool.cloudflare.dns",
+      "input": { "op": "list" },
+      "error": true,
+      "contains": ["zoneId"],
+      "timeoutSec": 20
+    },
+    {
+      "capability": "tool.cloudflare.zones",
+      "input": { "op": "list" },
+      "error": true,
+      "contains": ["CLOUDFLARE_API_TOKEN"],
+      "timeoutSec": 20
+    }
+  ]
+}

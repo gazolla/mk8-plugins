@@ -1,0 +1,7 @@
+{
+  "cases": [
+    { "capability": "tool.registry.fetch", "input": { "id": "../etc" }, "error": true, "contains": ["invalid id"] },
+    { "capability": "tool.registry.inspect", "input": { "id": "gmail", "version": "latest!" }, "error": true, "contains": ["invalid version"] },
+    { "capability": "tool.registry.search", "input": { "type": "plugin" }, "error": true, "contains": ["tool, agent or system"] }
+  ]
+}

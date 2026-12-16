@@ -1,0 +1,1854 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Kiwi · MK8 Telemetry</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('kiwi-theme') || 'auto';
+        if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+        if (localStorage.getItem('kiwi-motion') === 'paused') document.documentElement.setAttribute('data-motion', 'paused');
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/dashboard.css">
+</head>
+<body>
+<div class="app">
+  <!-- ── Top Header & Accessible Tablist ── -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">K8</span>
+      <span>Kiwi</span>
+      <span class="brand-sub">Console</span>
+    </div>
+
+    <nav class="tab-bar" role="tablist" aria-label="Seções do console" focusgroup="tablist nomemory">
+      <button type="button" class="tab" role="tab" id="tab-main" aria-selected="true" aria-controls="panel-main" tabindex="0">Overview</button>
+      <button type="button" class="tab" role="tab" id="tab-trace" aria-selected="false" aria-controls="panel-trace" tabindex="-1">Traces <span class="tab-count" id="tc-traces">0</span></button>
+      <button type="button" class="tab" role="tab" id="tab-logs" aria-selected="false" aria-controls="panel-logs" tabindex="-1">Logs <span class="tab-count" id="tc-logs">0</span></button>
+      <button type="button" class="tab" role="tab" id="tab-bb" aria-selected="false" aria-controls="panel-bb" tabindex="-1">Blackboard</button>
+      <button type="button" class="tab" role="tab" id="tab-analytics" aria-selected="false" aria-controls="panel-analytics" tabindex="-1">Diagnostics</button>
+    </nav>
+
+    <div class="topbar-controls">
+      <button type="button" class="ctrl-chip" id="btn-motion-toggle" aria-pressed="false" title="Pausar ou retomar animações (WCAG 2.2.2)">Pausar animações</button>
+      <button type="button" class="ctrl-chip" id="btn-theme-toggle" title="Alternar tema de cores">Tema: Auto</button>
+      <div class="status-pill offline" id="status-pill" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="status-text">Conectando...</span>
+      </div>
+      <span class="uptime-pill" id="uptime" title="Uptime do dashboard">0m 0s</span>
+    </div>
+  </header>
+
+  <!-- ── KPI Strip ── -->
+  <section class="kpi-bar" aria-label="Indicadores do sistema">
+    <div class="kpi-item tone-accent"><span class="kpi-label">Plugins</span><span class="kpi-value" id="s-plugins">0</span></div>
+    <div class="kpi-item tone-agent"><span class="kpi-label">Agentes Ativos</span><span class="kpi-value" id="s-agents">0</span></div>
+    <div class="kpi-item tone-tool"><span class="kpi-label">Missões</span><span class="kpi-value" id="s-missions">0</span></div>
+    <div class="kpi-item tone-ok"><span class="kpi-label">Eventos</span><span class="kpi-value" id="s-events">0</span></div>
+    <div class="kpi-item tone-warn"><span class="kpi-label">Latência</span><span class="kpi-value" id="s-latency">—</span></div>
+    <div class="kpi-item tone-err"><span class="kpi-label">Erros</span><span class="kpi-value" id="s-errors">0</span></div>
+  </section>
+
+  <!-- ── Tab Panels ── -->
+  <main class="main-area">
+    <!-- Panel 1: Overview -->
+    <section class="panel" id="panel-main" role="tabpanel" aria-labelledby="tab-main" tabindex="-1">
+      <div class="panel-inner">
+        <h1 class="panel-heading">Visão geral do sistema Kiwi</h1>
+
+        <div class="overview-top-grid">
+          <!-- Layered Topology -->
+          <article class="card topology-wrap">
+            <div class="card-head">
+              <div class="card-title">Topologia de Fluxo (UDS Bus)</div>
+              <div id="filter-status-wrap" style="display:flex;align-items:center;gap:6px">
+                <span class="badge b-sys" id="topo-filter-badge" hidden></span>
+                <button type="button" class="btn-subtle" id="btn-clear-filter" hidden>Limpar filtro</button>
+              </div>
+            </div>
+            <div class="topology-stage" id="topology-stage">
+              <svg id="topology-svg" role="img" aria-label="Mapa de topologia entre canais, agentes, kernel bus e ferramentas"></svg>
+              <div id="topo-pulse-layer" style="position:absolute;top:0;left:0;right:0;height:100%;pointer-events:none;overflow:hidden" aria-hidden="true"></div>
+            </div>
+            <div class="topology-footer">
+              <span class="ticker-text" id="canvas-ticker">Aguardando eventos do kernel...</span>
+              <span class="mono" style="color:var(--text-subtle);font-size:11px">Clique em um nó para filtrar</span>
+            </div>
+          </article>
+
+          <!-- Clickable Event Stream -->
+          <article class="card stream-card">
+            <div class="card-head">
+              <div class="card-title">Event Stream</div>
+              <input type="search" class="input" id="stream-search" placeholder="Filtrar eventos..." style="min-width:130px;height:24px" aria-label="Filtrar stream de eventos">
+            </div>
+            <div class="stream-list scroll-fade" id="stream-list">
+              <div class="empty-state">Aguardando eventos...</div>
+            </div>
+          </article>
+        </div>
+
+        <!-- Telemetry Charts (Inline SVG) -->
+        <div class="charts-pair">
+          <article class="card">
+            <div class="card-head">
+              <div class="card-title">Throughput · Eventos/s (60s)</div>
+              <span class="mono" id="eps-now" style="color:var(--accent);font-weight:700">0/s</span>
+            </div>
+            <div class="card-body">
+              <svg class="svg-chart-box" id="svg-eps" viewBox="0 0 480 112" preserveAspectRatio="none" role="img" aria-labelledby="eps-summary"></svg>
+              <div class="chart-summary" id="eps-summary">Atual: 0 ev/s · Pico: 0 ev/s · Média: 0.0 ev/s</div>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <div class="card-title">Latência de Resposta (ms)</div>
+              <span class="mono" id="lat-avg-badge" style="color:var(--warn);font-weight:700">—</span>
+            </div>
+            <div class="card-body">
+              <svg class="svg-chart-box" id="svg-lat" viewBox="0 0 480 112" preserveAspectRatio="none" role="img" aria-labelledby="lat-summary"></svg>
+              <div class="chart-summary" id="lat-summary">Sem amostras de resposta ainda.</div>
+            </div>
+          </article>
+        </div>
+
+        <!-- Bento Grid: Agents & Tools -->
+        <article class="card">
+          <div class="card-head">
+            <div class="card-title">Agentes, Sequência de Chamadas &amp; Plugins</div>
+            <span class="mono" id="agents-count-meta" style="color:var(--text-muted);font-size:11px">0 agentes · 0 plugins</span>
+          </div>
+          <div class="card-body">
+            <div class="call-chain-wrap" id="call-chain-nodes" aria-label="Sequência recente de chamadas">
+              <span class="mono" style="color:var(--text-subtle);font-size:11px">Nenhuma chamada ativa no momento.</span>
+            </div>
+            <div class="bento-agents" id="bento-agents">
+              <div class="empty-state">Aguardando catálogo de agentes...</div>
+            </div>
+            <div class="tools-strip" id="tools-strip" aria-label="Tools e plugins de sistema"></div>
+          </div>
+        </article>
+
+        <!-- Connected Workflow DAGs -->
+        <article class="card" id="workflow-section" hidden>
+          <div class="card-head">
+            <div class="card-title">Workflows DAG (Ativos &amp; Recentes)</div>
+          </div>
+          <div class="card-body">
+            <div class="dag-list" id="dag-container"></div>
+          </div>
+        </article>
+
+        <!-- Registered Capabilities & Plugins Tables -->
+        <div class="overview-mid-grid">
+          <article class="card">
+            <div class="card-head">
+              <div class="card-title" id="cap-table-title">Capabilities Registradas</div>
+            </div>
+            <div class="table-region scroll-fade" role="region" tabindex="0" aria-labelledby="cap-table-title">
+              <table>
+                <thead>
+                  <tr><th>Capability</th><th>Provider</th><th>Chamadas</th><th>Sessão</th><th>Ativa</th></tr>
+                </thead>
+                <tbody id="cap-tbody">
+                  <tr><td colspan="5" class="empty-state">Aguardando capabilities...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <div class="card-title" id="plug-table-title">Registro de Plugins</div>
+            </div>
+            <div class="table-region scroll-fade" role="region" tabindex="0" aria-labelledby="plug-table-title">
+              <table>
+                <thead>
+                  <tr><th>ID</th><th>Tipo</th><th>Status</th><th>Eventos</th><th>Idade</th></tr>
+                </thead>
+                <tbody id="plugin-tbody">
+                  <tr><td colspan="5" class="empty-state">Aguardando plugins...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Panel 2: Traces Waterfall -->
+    <section class="panel" id="panel-trace" role="tabpanel" aria-labelledby="tab-trace" tabindex="-1" hidden>
+      <div class="toolbar">
+        <input type="search" class="input" id="trace-filter" placeholder="Filtrar por traceId ou fonte..." aria-label="Filtrar traces">
+        <button type="button" class="btn-subtle" id="btn-trace-refresh">Atualizar</button>
+        <button type="button" class="btn-subtle" id="btn-trace-clear">Limpar filtro</button>
+      </div>
+      <div class="panel-inner" style="flex:1;min-height:0">
+        <h2 class="panel-heading">Traces e Waterfall de Spans</h2>
+        <div class="trace-split">
+          <div class="trace-master scroll-fade" id="trace-list" aria-label="Lista de traces">
+            <div class="empty-state">Nenhum trace capturado ainda.</div>
+          </div>
+          <article class="card" style="display:flex;flex-direction:column;min-height:240px">
+            <div class="card-head">
+              <div class="card-title" id="waterfall-title">Waterfall de Spans</div>
+              <span class="mono" id="waterfall-meta" style="color:var(--text-muted);font-size:11px">Selecione um trace</span>
+            </div>
+            <div class="card-body waterfall-wrap scroll-fade" id="waterfall-body">
+              <div class="empty-state">Selecione um trace à esquerda para visualizar a linha do tempo dos spans.</div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Panel 3: Logs -->
+    <section class="panel" id="panel-logs" role="tabpanel" aria-labelledby="tab-logs" tabindex="-1" hidden>
+      <h2 class="panel-heading">Logs em tempo real</h2>
+      <div class="logs-split">
+        <aside class="logs-sidebar" aria-label="Fontes de log">
+          <button type="button" class="log-src-btn is-active" data-src=""><span>Todas as fontes</span><span class="tab-count" id="log-count-all">0</span></button>
+          <div id="log-plugin-list" style="display:flex;flex-direction:column;gap:4px"></div>
+        </aside>
+        <div class="log-stream-wrap">
+          <div class="toolbar">
+            <select class="select" id="log-level" aria-label="Filtrar nível de log">
+              <option value="">Todos níveis</option>
+              <option value="ERROR">ERROR</option>
+              <option value="WARN">WARN</option>
+              <option value="INFO">INFO</option>
+              <option value="DEBUG">DEBUG</option>
+            </select>
+            <input type="search" class="input" id="log-search" placeholder="Buscar mensagem ou plugin..." aria-label="Buscar nos logs">
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-muted)">
+              <input type="checkbox" id="log-autoscroll" checked> Auto-scroll
+            </label>
+            <button type="button" class="btn-subtle" id="btn-logs-clear">Limpar tela</button>
+          </div>
+          <div class="log-stream scroll-fade" id="log-stream"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Panel 4: Blackboard -->
+    <section class="panel" id="panel-bb" role="tabpanel" aria-labelledby="tab-bb" tabindex="-1" hidden>
+      <div class="toolbar">
+        <select class="select" id="bb-scope" aria-label="Escopo do Blackboard">
+          <option value="">Todos os escopos</option>
+          <option value="global">Global</option>
+          <option value="session">Session</option>
+          <option value="workflow">Workflow</option>
+        </select>
+        <input type="search" class="input" id="bb-search" placeholder="Buscar chave ou valor..." aria-label="Buscar no Blackboard">
+        <button type="button" class="btn-subtle" id="btn-bb-refresh">Atualizar</button>
+      </div>
+      <div class="panel-inner">
+        <h2 class="panel-heading">Estado do Blackboard</h2>
+        <article class="card">
+          <div class="card-head">
+            <div class="card-title" id="bb-table-title">Chaves no Blackboard</div>
+            <span class="mono" id="bb-count-meta" style="color:var(--text-muted);font-size:11px">0 entradas</span>
+          </div>
+          <div class="table-region scroll-fade" style="max-height:calc(100vh - 230px)" role="region" tabindex="0" aria-labelledby="bb-table-title">
+            <table>
+              <thead>
+                <tr><th>Chave</th><th>Escopo</th><th>Valor</th><th>Tags</th><th>TTL</th><th>Atualizado</th></tr>
+              </thead>
+              <tbody id="bb-tbody">
+                <tr><td colspan="6" class="empty-state">Carregando blackboard...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Panel 5: Diagnostics & Analytics -->
+    <section class="panel" id="panel-analytics" role="tabpanel" aria-labelledby="tab-analytics" tabindex="-1" hidden>
+      <div class="panel-inner">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+          <h2 style="font-size:1.05rem;font-weight:700;letter-spacing:-0.01em">Diagnóstico &amp; Análise Operacional</h2>
+          <button type="button" class="btn-primary" id="btn-export">Exportar JSON de Diagnóstico</button>
+        </div>
+
+        <div class="analytics-grid">
+          <article class="card">
+            <div class="card-head"><div class="card-title">Resumo de Execução</div></div>
+            <div class="card-body">
+              <div class="metric-kv"><span style="color:var(--text-muted)">Uptime do Kernel Dashboard</span><span class="mono" id="a-uptime">0m 0s</span></div>
+              <div class="metric-kv"><span style="color:var(--text-muted)">Total de Eventos Capturados</span><span class="mono" id="a-total-events">0</span></div>
+              <div class="metric-kv"><span style="color:var(--text-muted)">Latência Média de Resposta</span><span class="mono" id="a-latency" style="color:var(--warn)">—</span></div>
+              <div class="metric-kv"><span style="color:var(--text-muted)">Erros Globais</span><span class="mono" id="a-errors" style="color:var(--err)">0</span></div>
+              <div class="metric-kv"><span style="color:var(--text-muted)">Média de Tool Calls / Agente</span><span class="mono" id="a-avg-tools" style="color:var(--tool)">0.0</span></div>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head"><div class="card-title">Mix Recente de Eventos</div></div>
+            <div class="card-body" id="a-event-mix">
+              <div class="empty-state">Aguardando eventos para calcular distribuição.</div>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head"><div class="card-title" id="a-cap-title">Top Capabilities</div></div>
+            <div class="table-region" style="max-height:220px" role="region" tabindex="0" aria-labelledby="a-cap-title">
+              <table>
+                <thead><tr><th>Capability</th><th>Invocações</th></tr></thead>
+                <tbody id="a-cap-tbody"><tr><td colspan="2" class="empty-state">Sem dados registrados</td></tr></tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head"><div class="card-title" id="a-err-title">Erros Agrupados</div></div>
+            <div class="table-region" style="max-height:220px" role="region" tabindex="0" aria-labelledby="a-err-title">
+              <table>
+                <thead><tr><th>Plugin</th><th>Última Mensagem</th></tr></thead>
+                <tbody id="a-err-tbody"><tr><td colspan="2" class="empty-state">Nenhum erro registrado nos logs.</td></tr></tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ── Mobile Bottom Nav ── -->
+  <nav class="bottom-nav" aria-label="Navegação móvel">
+    <button type="button" class="bn-btn" id="bn-main" aria-selected="true" data-tab="main">Overview</button>
+    <button type="button" class="bn-btn" id="bn-trace" aria-selected="false" data-tab="trace">Traces</button>
+    <button type="button" class="bn-btn" id="bn-logs" aria-selected="false" data-tab="logs">Logs</button>
+    <button type="button" class="bn-btn" id="bn-bb" aria-selected="false" data-tab="bb">Blackboard</button>
+    <button type="button" class="bn-btn" id="bn-analytics" aria-selected="false" data-tab="analytics">Diagnóstico</button>
+  </nav>
+</div>
+
+<!-- ── Native Inspector <dialog> ── -->
+<dialog id="inspector-dialog" class="inspector" aria-labelledby="inspector-title">
+  <div class="inspector-head">
+    <span class="inspector-title" id="inspector-title">Inspector</span>
+    <div style="display:flex;gap:8px">
+      <button type="button" class="btn-subtle" id="inspector-copy">Copiar JSON</button>
+      <button type="button" class="btn-subtle" id="inspector-close">Fechar</button>
+    </div>
+  </div>
+  <div class="inspector-meta" id="inspector-meta"></div>
+  <pre class="inspector-body" id="inspector-body"></pre>
+</dialog>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════════
+// Kiwi Telemetry Console — Shell, Preferences, View Transitions & State
+// ═══════════════════════════════════════════════════════════════════════════
+const TABS = ['main', 'trace', 'logs', 'bb', 'analytics'];
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+const state = {
+  activeTab: 'main',
+  snapshot: {},
+  plugins: {},
+  agents: {},
+  missions: {},
+  dags: {},
+  capabilities: {},
+  events: [],
+  logs: [],
+  logSources: {},
+  bb: {},
+  traces: {},
+  selectedTraceId: null,
+  activeNodeFilter: null,
+  callChain: [],
+  recentCaps: {},
+  logSrcFilter: '',
+  logSseStarted: false,
+  motionPaused: document.documentElement.getAttribute('data-motion') === 'paused',
+  themeMode: localStorage.getItem('kiwi-theme') || 'auto'
+};
+
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function fmtNum(n) {
+  return n > 9999 ? (n / 1000).toFixed(1) + 'k' : String(n);
+}
+
+function fmtAge(ms) {
+  if (ms == null || ms < 0) return '—';
+  if (ms < 5000) return 'agora';
+  if (ms < 60000) return Math.floor(ms / 1000) + 's';
+  return Math.floor(ms / 60000) + 'm';
+}
+
+function isMotionDisabled() {
+  return state.motionPaused || prefersReducedMotion.matches;
+}
+
+function badgeClass(type) {
+  if (!type) return 'b-sys';
+  if (type.startsWith('chat.')) return 'b-chat';
+  if (type.startsWith('capability.') || type.startsWith('tool.')) return 'b-cap';
+  if (type.startsWith('agent.')) return 'b-agent';
+  if (type.startsWith('workflow.')) return 'b-wf';
+  if (type.startsWith('blackboard.')) return 'b-bb';
+  if (type.toLowerCase().includes('error') || type.toLowerCase().includes('fail')) return 'b-err';
+  if (type.includes('result') || type.includes('done') || type.includes('ready')) return 'b-ok';
+  return 'b-sys';
+}
+
+// ── Theme & Motion Controls ──
+const btnTheme = document.getElementById('btn-theme-toggle');
+const btnMotion = document.getElementById('btn-motion-toggle');
+
+function applyThemeUI() {
+  const labels = { auto: 'Tema: Auto', light: 'Tema: Claro', dark: 'Tema: Escuro' };
+  btnTheme.textContent = labels[state.themeMode] || 'Tema: Auto';
+  if (state.themeMode === 'auto') {
+    document.documentElement.removeAttribute('data-theme');
+  } else {
+    document.documentElement.setAttribute('data-theme', state.themeMode);
+  }
+  try { localStorage.setItem('kiwi-theme', state.themeMode); } catch (e) {}
+}
+
+function applyMotionUI() {
+  btnMotion.setAttribute('aria-pressed', state.motionPaused ? 'true' : 'false');
+  btnMotion.textContent = state.motionPaused ? 'Retomar animações' : 'Pausar animações';
+  if (state.motionPaused) {
+    document.documentElement.setAttribute('data-motion', 'paused');
+    document.getElementById('topo-pulse-layer').innerHTML = '';
+  } else {
+    document.documentElement.removeAttribute('data-motion');
+  }
+  try { localStorage.setItem('kiwi-motion', state.motionPaused ? 'paused' : 'active'); } catch (e) {}
+}
+
+btnTheme.addEventListener('click', () => {
+  const order = ['auto', 'light', 'dark'];
+  state.themeMode = order[(order.indexOf(state.themeMode) + 1) % order.length];
+  applyThemeUI();
+});
+
+btnMotion.addEventListener('click', () => {
+  state.motionPaused = !state.motionPaused;
+  applyMotionUI();
+});
+
+applyThemeUI();
+applyMotionUI();
+
+// ── Accessible Tab Switching with View Transitions & Focus Management ──
+function updateTabDom(id) {
+  state.activeTab = id;
+  TABS.forEach(t => {
+    const selected = t === id;
+    const panel = document.getElementById('panel-' + t);
+    const tab = document.getElementById('tab-' + t);
+    const bn = document.getElementById('bn-' + t);
+    panel.hidden = !selected;
+    tab.setAttribute('aria-selected', selected ? 'true' : 'false');
+    tab.tabIndex = selected ? 0 : -1;
+    if (bn) bn.setAttribute('aria-selected', selected ? 'true' : 'false');
+  });
+}
+
+function switchTab(id, moveFocusToPanel = true) {
+  if (!TABS.includes(id)) return;
+  const finish = () => {
+    if (moveFocusToPanel) {
+      const activePanel = document.getElementById('panel-' + id);
+      if (activePanel) activePanel.focus({ preventScroll: true });
+    }
+    if (id === 'bb') refreshBlackboard();
+    if (id === 'trace') refreshTrace();
+    if (id === 'analytics') refreshAnalytics();
+    if (id === 'logs' && !state.logSseStarted) startLogSSE();
+    if (id === 'main') scheduleTopologyRender();
+  };
+
+  if (state.activeTab === id) {
+    finish();
+    return;
+  }
+
+  if (!document.startViewTransition || isMotionDisabled()) {
+    updateTabDom(id);
+    finish();
+  } else {
+    const vt = document.startViewTransition(() => updateTabDom(id));
+    vt.finished.then(finish, finish);
+  }
+}
+
+document.querySelectorAll('.tab').forEach(btn => {
+  const id = btn.id.replace('tab-', '');
+  btn.addEventListener('click', () => switchTab(id, true));
+  btn.addEventListener('keydown', e => {
+    const idx = TABS.indexOf(id);
+    let nextIdx = -1;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % TABS.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + TABS.length) % TABS.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = TABS.length - 1;
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      const targetTab = document.getElementById('tab-' + TABS[nextIdx]);
+      targetTab.focus();
+      switchTab(TABS[nextIdx], false);
+    }
+  });
+});
+
+document.querySelectorAll('.bn-btn').forEach(btn => {
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab, true));
+});
+
+// ── Native <dialog> Inspector ──
+const inspectorDialog = document.getElementById('inspector-dialog');
+const inspectorTitle = document.getElementById('inspector-title');
+const inspectorMeta = document.getElementById('inspector-meta');
+const inspectorBody = document.getElementById('inspector-body');
+const btnCopyJson = document.getElementById('inspector-copy');
+let lastTriggerEl = null;
+
+function openInspector({ title, badges = [], payload }) {
+  lastTriggerEl = document.activeElement;
+  inspectorTitle.textContent = title || 'Detalhe';
+  inspectorMeta.innerHTML = badges.map(b =>
+    `<span class="badge ${esc(b.cls || 'b-sys')}">${esc(b.text)}</span>`
+  ).join('');
+
+  let formatted = '';
+  if (typeof payload === 'string') {
+    try { formatted = JSON.stringify(JSON.parse(payload), null, 2); }
+    catch (e) { formatted = payload; }
+  } else {
+    try { formatted = JSON.stringify(payload, null, 2); }
+    catch (e) { formatted = String(payload || ''); }
+  }
+  inspectorBody.textContent = formatted || '(vazio)';
+  if (!inspectorDialog.open) inspectorDialog.showModal();
+}
+
+function closeInspector() {
+  if (inspectorDialog.open) inspectorDialog.close();
+}
+
+inspectorDialog.addEventListener('close', () => {
+  if (lastTriggerEl && typeof lastTriggerEl.focus === 'function') {
+    lastTriggerEl.focus({ preventScroll: true });
+  }
+});
+
+inspectorDialog.addEventListener('click', e => {
+  if (e.target === inspectorDialog) closeInspector();
+});
+
+document.getElementById('inspector-close').addEventListener('click', closeInspector);
+btnCopyJson.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(inspectorBody.textContent);
+    btnCopyJson.textContent = 'Copiado!';
+    setTimeout(() => { btnCopyJson.textContent = 'Copiar JSON'; }, 1400);
+  } catch (e) {}
+});
+
+// ── Scroll-Driven Edge Hints Fallback (IntersectionObserver / scroll listener) ──
+if (!CSS.supports('animation-timeline: scroll()')) {
+  document.querySelectorAll('.scroll-fade').forEach(el => {
+    const sync = () => {
+      el.classList.toggle('fade-top-hint', el.scrollTop > 4);
+      el.classList.toggle('fade-bottom-hint', el.scrollTop + el.clientHeight < el.scrollHeight - 4);
+    };
+    el.addEventListener('scroll', sync, { passive: true });
+    sync();
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Wave 3 — SVG Charts, Layered Topology + Motion Path, Bento Grid & Stream
+// ═══════════════════════════════════════════════════════════════════════════
+
+const BUSY_STATES = new Set(['BUSY', 'running', 'PLANNING', 'TASKING', 'DISPATCHING', 'DELEGATING', 'EVALUATING', 'SPAWNING']);
+const TOPO_IGNORE = new Set(['', '?', 'health-check', 'dev-client']);
+
+function safeCssId(id) {
+  return String(id || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+}
+
+function isAgentPlugin(p) {
+  if (!p) return false;
+  const t = (p.type || '').toLowerCase();
+  return t === 'agent' || p.id === 'assistant' || (p.id || '').includes('agent') || !!state.agents[p.id];
+}
+
+// ── Inline SVG Charts (Zero CDN) ──
+function renderEpsChart(series) {
+  const svg = document.getElementById('svg-eps');
+  const sum = document.getElementById('eps-summary');
+  const nowBadge = document.getElementById('eps-now');
+  if (!svg || !Array.isArray(series) || !series.length) return;
+
+  const W = 480, H = 112, padL = 28, padR = 8, padT = 10, padB = 20;
+  const pw = W - padL - padR, ph = H - padT - padB;
+  const peak = Math.max(...series);
+  const maxVal = Math.max(1, peak);
+  const nowVal = series[series.length - 1] || 0;
+  const avgVal = (series.reduce((a, b) => a + b, 0) / series.length).toFixed(1);
+
+  if (nowBadge) nowBadge.textContent = nowVal + '/s';
+  if (sum) sum.textContent = `Atual: ${nowVal} ev/s · Pico (60s): ${peak} ev/s · Média: ${avgVal} ev/s`;
+
+  const pts = series.map((v, i) => {
+    const x = padL + (i / Math.max(1, series.length - 1)) * pw;
+    const y = padT + ph - (v / maxVal) * ph;
+    return [x, y];
+  });
+  const lineD = pts.map((p, i) => (i === 0 ? 'M' : 'L') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+  const areaD = `${lineD} L${pts[pts.length - 1][0].toFixed(1)},${padT + ph} L${pts[0][0].toFixed(1)},${padT + ph} Z`;
+
+  const ticks = [0, Math.ceil(maxVal / 2), maxVal];
+  const gridHtml = ticks.map(v => {
+    const y = padT + ph - (v / maxVal) * ph;
+    return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--border)" stroke-width="1" stroke-dasharray="2 3"/>
+            <text x="${padL - 5}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="9" fill="var(--text-subtle)" font-family="var(--font-mono)">${v}</text>`;
+  }).join('');
+
+  svg.innerHTML = `${gridHtml}
+    <path d="${areaD}" fill="var(--accent)" fill-opacity="0.14"/>
+    <path d="${lineD}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <text x="${padL}" y="${H - 4}" font-size="9" fill="var(--text-subtle)" font-family="var(--font-mono)">-60s</text>
+    <text x="${W - padR}" y="${H - 4}" text-anchor="end" font-size="9" fill="var(--text-subtle)" font-family="var(--font-mono)">agora</text>`;
+}
+
+function renderLatencyChart(samples) {
+  const svg = document.getElementById('svg-lat');
+  const sum = document.getElementById('lat-summary');
+  const avgBadge = document.getElementById('lat-avg-badge');
+  if (!svg) return;
+
+  const list = Array.isArray(samples) ? samples.slice(-24) : [];
+  if (!list.length) {
+    svg.innerHTML = `<text x="240" y="58" text-anchor="middle" font-size="11" fill="var(--text-subtle)">Sem amostras de resposta ainda</text>`;
+    if (sum) sum.textContent = 'Sem amostras de resposta ainda.';
+    if (avgBadge) avgBadge.textContent = '—';
+    return;
+  }
+
+  const W = 480, H = 112, padL = 36, padR = 8, padT = 10, padB = 18;
+  const pw = W - padL - padR, ph = H - padT - padB;
+  const maxVal = Math.max(100, ...list);
+  const minVal = Math.min(...list);
+  const avg = Math.round(list.reduce((a, b) => a + b, 0) / list.length);
+
+  if (avgBadge) avgBadge.textContent = avg + 'ms';
+  if (sum) sum.textContent = `Amostras: ${list.length} · Média: ${avg}ms · Mín: ${minVal}ms · Máx: ${Math.max(...list)}ms`;
+
+  const step = pw / list.length;
+  const bw = Math.max(4, step - 4);
+
+  const bars = list.map((v, i) => {
+    const h = Math.max(3, (v / maxVal) * ph);
+    const x = padL + i * step + (step - bw) / 2;
+    const y = padT + ph - h;
+    const fill = v > 4000 ? 'var(--err)' : v > 1500 ? 'var(--warn)' : 'var(--ok)';
+    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${fill}" fill-opacity="0.82"><title>#${i + 1}: ${v}ms</title></rect>`;
+  }).join('');
+
+  svg.innerHTML = `
+    <line x1="${padL}" y1="${padT + ph}" x2="${W - padR}" y2="${padT + ph}" stroke="var(--border)" stroke-width="1"/>
+    <text x="${padL - 5}" y="${padT + 8}" text-anchor="end" font-size="9" fill="var(--text-subtle)" font-family="var(--font-mono)">${maxVal}</text>
+    <text x="${padL - 5}" y="${padT + ph}" text-anchor="end" font-size="9" fill="var(--text-subtle)" font-family="var(--font-mono)">0</text>
+    ${bars}
+    <text x="${padL}" y="${H - 4}" font-size="9" fill="var(--text-subtle)" font-family="var(--font-mono)">mais antigo</text>
+    <text x="${W - padR}" y="${H - 4}" text-anchor="end" font-size="9" fill="var(--text-subtle)" font-family="var(--font-mono)">último (${list[list.length - 1]}ms)</text>`;
+}
+
+// ── Layered 4-Column SVG Topology & WAAPI Motion Path ──
+const topoEdgePaths = {};
+let topoRenderPending = false;
+let topoLastStructureKey = '';
+
+function classifyNodeLayer(id) {
+  if (id === 'kernel') return 2;
+  const p = state.plugins[id];
+  if (isAgentPlugin(p || { id })) return 1;
+  const t = (p?.type || '').toLowerCase();
+  if (t === 'tool' || t === 'system' || id.includes('tool') || id === 'logger' || id === 'blackboard' || id === 'dashboard' || id === 'supervisor' || id.includes('Mgr') || id.includes('Gateway')) {
+    return 3;
+  }
+  return 0;
+}
+
+function scheduleTopologyRender() {
+  if (topoRenderPending) return;
+  topoRenderPending = true;
+  requestAnimationFrame(() => {
+    topoRenderPending = false;
+    renderTopology();
+  });
+}
+
+function renderTopology() {
+  const stage = document.getElementById('topology-stage');
+  const svg = document.getElementById('topology-svg');
+  const pulseLayer = document.getElementById('topo-pulse-layer');
+  if (!stage || !svg) return;
+
+  const W = Math.max(420, stage.clientWidth || 740);
+  const availH = Math.max(220, stage.clientHeight || 340);
+  const cols = [[], [], ['kernel'], []];
+  const ids = new Set(Object.keys(state.plugins));
+  Object.keys(state.agents).forEach(id => ids.add(id));
+  if (ids.size > 0 && !ids.has('user')) ids.add('user');
+
+  Array.from(ids).sort().forEach(id => {
+    if (TOPO_IGNORE.has(id) || id === 'kernel') return;
+    const layer = classifyNodeLayer(id);
+    cols[layer].push(id);
+  });
+
+  // Choose subcolumns dynamically from stage dimensions so nodes fit without vertical overflow on laptops
+  const tight = availH < 275;
+  const compact = tight || availH < 390 || W < 620;
+  const nodeH = compact ? 25 : 28;
+  const rowStep = tight ? 29 : (compact ? 31 : 38);
+  const headerTop = tight ? 28 : 34;
+  const maxFitRows = Math.max(4, Math.floor((availH - headerTop - 6) / rowStep));
+
+  const rightSubCols = cols[3].length > maxFitRows && W >= 600
+    ? (W >= 800 && cols[3].length > maxFitRows * 2 ? 3 : 2)
+    : 1;
+  const agentSubCols = cols[1].length >= maxFitRows && (W >= 820 || (W >= 680 && rightSubCols <= 2)) ? 2 : 1;
+
+  const rows0 = cols[0].length;
+  const rows1 = Math.ceil(cols[1].length / agentSubCols);
+  const rows3 = Math.ceil(cols[3].length / rightSubCols);
+  const maxPerCol = Math.max(rows0, rows1, rows3, 3);
+
+  const naturalH = headerTop + maxPerCol * rowStep + 6;
+  const H = Math.max(availH, naturalH);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.style.height = H + 'px';
+  if (pulseLayer) pulseLayer.style.height = H + 'px';
+
+  // Compute lane X centers cleanly for current column topology
+  const totalCols = 1 + agentSubCols + 1 + rightSubCols;
+  const laneSlot = i => Math.round(W * ((i + 0.5) / totalCols));
+  const c0X = laneSlot(0);
+  const agentXs = Array.from({ length: agentSubCols }, (_, i) => laneSlot(1 + i));
+  const kx = laneSlot(1 + agentSubCols);
+  const rightXs = Array.from({ length: rightSubCols }, (_, i) => laneSlot(2 + agentSubCols + i));
+  const ky = Math.round(Math.min(H, availH) / 2) + 8;
+
+  const colSpacing = W / totalCols;
+  const nodeW = Math.min(156, Math.max(82, Math.floor(colSpacing - 18)));
+  const kernelW = Math.min(110, Math.max(88, Math.floor(colSpacing - 16)));
+  const kernelH = compact ? 38 : 44;
+
+  const headerLabels = [
+    { x: c0X, label: 'Canais' },
+    { x: agentSubCols > 1 ? Math.round((agentXs[0] + agentXs[agentSubCols - 1]) / 2) : agentXs[0], label: 'Agentes' },
+    { x: kx, label: 'Kernel Bus' },
+    { x: rightSubCols > 1 ? Math.round((rightXs[0] + rightXs[rightSubCols - 1]) / 2) : rightXs[0], label: 'Tools & System' }
+  ];
+  const headerSvg = headerLabels.map(h =>
+    `<text class="topo-lane-title" x="${h.x}" y="17" text-anchor="middle">${h.label}</text>`
+  ).join('');
+
+  Object.keys(topoEdgePaths).forEach(k => delete topoEdgePaths[k]);
+  const nodePositions = { kernel: { x: kx, y: ky, w: kernelW, h: kernelH } };
+
+  const placeColumnGroup = (list, xs, cIdx) => {
+    if (!list.length) return;
+    const perCol = Math.ceil(list.length / xs.length);
+    for (let s = 0; s < xs.length; s++) {
+      const slice = list.slice(s * perCol, (s + 1) * perCol);
+      const totalH = slice.length * rowStep;
+      const startY = Math.max(headerTop + nodeH / 2, Math.round((H + 18 - totalH) / 2) + rowStep / 2);
+      slice.forEach((id, i) => {
+        nodePositions[id] = { x: xs[s], y: startY + i * rowStep, w: nodeW, h: nodeH, layer: cIdx };
+      });
+    }
+  };
+
+  placeColumnGroup(cols[0], [c0X], 0);
+  placeColumnGroup(cols[1], agentXs, 1);
+  placeColumnGroup(cols[3], rightXs, 3);
+
+  const now = Date.now();
+  const sel = state.activeNodeFilter;
+  const maxChars = Math.max(10, Math.floor((nodeW - 18) / 6.3));
+
+  const edgesSvg = [];
+  const nodesSvg = [];
+
+  Object.entries(nodePositions).forEach(([id, pos]) => {
+    if (id === 'kernel') return;
+    const onLeft = pos.x < kx;
+    const sx = onLeft ? pos.x + pos.w / 2 : pos.x - pos.w / 2;
+    const tx = onLeft ? kx - kernelW / 2 : kx + kernelW / 2;
+    const dx = Math.abs(tx - sx) * 0.45;
+    const c1x = onLeft ? sx + dx : sx - dx;
+    const c2x = onLeft ? tx - dx : tx + dx;
+
+    const toKernelD = `M ${sx} ${pos.y} C ${c1x} ${pos.y}, ${c2x} ${ky}, ${tx} ${ky}`;
+    const fromKernelD = `M ${tx} ${ky} C ${c2x} ${ky}, ${c1x} ${pos.y}, ${sx} ${pos.y}`;
+    topoEdgePaths[id] = { toKernel: toKernelD, fromKernel: fromKernelD };
+
+    const hl = sel === id ? ' is-highlighted' : sel ? ' is-dimmed' : '';
+    edgesSvg.push(`<path class="topo-edge${hl}" d="${toKernelD}" data-edge="${esc(id)}"/>`);
+
+    const plug = state.plugins[id] || state.agents[id] || {};
+    const st = plug.status || (id === 'user' ? 'canal' : 'ready');
+    const isBusy = BUSY_STATES.has(st) || (plug.lastTs && now - plug.lastTs < 4000);
+    const shortName = id.length > maxChars ? id.slice(0, maxChars - 1) + '…' : id;
+    const nCls = `topo-node${sel === id ? ' is-selected' : sel ? ' is-dimmed' : ''}${isBusy ? ' is-active' : ''}`;
+    const labelY = compact ? pos.y - 1 : pos.y - 1;
+    const metaY = compact ? pos.y + 9 : pos.y + 10;
+
+    nodesSvg.push(`<g class="${nCls}" data-node="${esc(id)}" tabindex="0" role="button" aria-label="Filtrar por ${esc(id)}">
+      <title>${esc(id)} (${esc(String(st).toLowerCase())})</title>
+      <rect class="topo-node-box" x="${pos.x - pos.w / 2}" y="${pos.y - pos.h / 2}" width="${pos.w}" height="${pos.h}" rx="7"/>
+      <text class="topo-node-label" x="${pos.x - pos.w / 2 + 9}" y="${labelY}">${esc(shortName)}</text>
+      <text class="topo-node-meta" x="${pos.x - pos.w / 2 + 9}" y="${metaY}">${esc(String(st).toLowerCase())}</text>
+    </g>`);
+  });
+
+  // Central Kernel Hub
+  nodesSvg.push(`<g class="topo-node${sel ? '' : ' is-selected'}" data-node="kernel" tabindex="0" role="button" aria-label="Limpar filtro no Kernel Bus">
+    <title>Kernel Bus (UDS Router)</title>
+    <rect class="topo-node-box" x="${kx - kernelW / 2}" y="${ky - kernelH / 2}" width="${kernelW}" height="${kernelH}" rx="9"/>
+    <text class="topo-node-label" x="${kx}" y="${ky - 2}" text-anchor="middle">Kernel Bus</text>
+    <text class="topo-node-meta" x="${kx}" y="${ky + 11}" text-anchor="middle">UDS Router</text>
+  </g>`);
+
+  svg.innerHTML = headerSvg + edgesSvg.join('') + nodesSvg.join('');
+}
+
+// Event delegation for SVG topology clicks & keyboard activation
+const topoSvgEl = document.getElementById('topology-svg');
+topoSvgEl.addEventListener('click', e => {
+  const node = e.target.closest('.topo-node');
+  if (!node) return;
+  const id = node.dataset.node;
+  if (id === 'kernel' || state.activeNodeFilter === id) clearActiveFilter();
+  else setActiveFilter(id);
+});
+topoSvgEl.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    const node = e.target.closest('.topo-node');
+    if (!node) return;
+    e.preventDefault();
+    const id = node.dataset.node;
+    if (id === 'kernel' || state.activeNodeFilter === id) clearActiveFilter();
+    else setActiveFilter(id);
+  }
+});
+
+if (typeof ResizeObserver !== 'undefined') {
+  const ro = new ResizeObserver(() => {
+    if (state.activeTab === 'main') scheduleTopologyRender();
+  });
+  ro.observe(document.getElementById('topology-stage'));
+}
+
+// Motion Path Pulse (WAAPI, zero rAF loop)
+function animatePulsePath(pathD, color) {
+  const layer = document.getElementById('topo-pulse-layer');
+  if (!layer || !pathD || isMotionDisabled() || state.activeTab !== 'main') return;
+  if (layer.childElementCount >= 18) layer.firstElementChild.remove();
+
+  const dot = document.createElement('span');
+  dot.className = 'topo-pulse';
+  dot.style.cssText = `position:absolute;top:0;left:0;width:8px;height:8px;border-radius:50%;background:${color};box-shadow:0 0 0 2px color-mix(in oklab, ${color} 28%, transparent);offset-path:path("${pathD}");offset-distance:0%;`;
+  layer.appendChild(dot);
+
+  if (typeof dot.animate === 'function' && CSS.supports('offset-path', 'path("M 0 0 L 1 1")')) {
+    const anim = dot.animate([
+      { offsetDistance: '0%', opacity: 0.25, transform: 'scale(0.75)' },
+      { opacity: 1, offset: 0.18 },
+      { opacity: 1, offset: 0.82 },
+      { offsetDistance: '100%', opacity: 0.15, transform: 'scale(0.95)' }
+    ], { duration: 560, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+    anim.onfinish = () => dot.remove();
+    anim.oncancel = () => dot.remove();
+  } else {
+    dot.remove();
+  }
+}
+
+function spawnParticle(srcId, dstId, color, label) {
+  if (srcId && !TOPO_IGNORE.has(srcId) && srcId !== 'kernel' && !state.plugins[srcId]) {
+    state.plugins[srcId] = { id: srcId, type: classifyNodeLayer(srcId) === 0 ? 'channel' : 'system', status: 'active', lastTs: Date.now(), eventCount: 0 };
+    scheduleTopologyRender();
+  }
+  addToCallChain(srcId, label);
+  addToCallChain(dstId, label);
+  if (!state.activeNodeFilter && label) {
+    document.getElementById('canvas-ticker').textContent = `${srcId || '?'} -> ${dstId || 'kernel'}: ${label}`;
+  }
+
+  if (isMotionDisabled() || state.activeTab !== 'main') return;
+  const c = color || 'var(--accent)';
+  const edgeSrc = topoEdgePaths[srcId];
+  const edgeDst = topoEdgePaths[dstId];
+
+  if (dstId === 'kernel' && edgeSrc) {
+    animatePulsePath(edgeSrc.toKernel, c);
+  } else if (srcId === 'kernel' && edgeDst) {
+    animatePulsePath(edgeDst.fromKernel, c);
+  } else if (edgeSrc && edgeDst) {
+    animatePulsePath(edgeSrc.toKernel, c);
+    setTimeout(() => animatePulsePath(edgeDst.fromKernel, c), 260);
+  }
+}
+
+// ── Call Sequence Strip ──
+function cleanCallLabel(l) {
+  if (!l) return '';
+  const m = l.match(/\(([^)]+)\)/);
+  return m ? m[1] : l;
+}
+
+function addToCallChain(id, label) {
+  if (!id || TOPO_IGNORE.has(id) || id === 'kernel') return;
+  const lbl = cleanCallLabel(label);
+  const last = state.callChain[state.callChain.length - 1];
+  if (last && last.id === id) {
+    last.ts = Date.now();
+    if (lbl) last.label = lbl;
+  } else {
+    state.callChain.push({ id, label: lbl, ts: Date.now() });
+    if (state.callChain.length > 8) state.callChain.shift();
+  }
+  renderCallChain();
+}
+
+function renderCallChain() {
+  const el = document.getElementById('call-chain-nodes');
+  if (!el) return;
+  if (!state.callChain.length) {
+    el.innerHTML = `<span class="mono" style="color:var(--text-subtle);font-size:11px">Nenhuma chamada ativa no momento.</span>`;
+    return;
+  }
+  el.innerHTML = state.callChain.map((n, i) => {
+    const latest = i === state.callChain.length - 1 ? ' is-latest' : '';
+    const shortLbl = n.label && n.label.length > 22 ? n.label.slice(0, 20) + '…' : n.label;
+    return `<button type="button" class="chain-step${latest}" data-filter-id="${esc(n.id)}">
+      <span>${esc(n.id)}</span>
+      ${shortLbl ? `<span class="mono" style="color:var(--text-muted);font-weight:400">${esc(shortLbl)}</span>` : ''}
+    </button>${i < state.callChain.length - 1 ? '<span class="chain-sep" aria-hidden="true">-&gt;</span>' : ''}`;
+  }).join('');
+}
+
+// ── Persistent Bento Grid (Agents & Tools) ──
+let bentoTimer = null;
+let lastAgentOrderKey = '';
+
+function scheduleBentoRender() {
+  if (bentoTimer) return;
+  bentoTimer = setTimeout(() => {
+    bentoTimer = null;
+    renderAgentsAndTools();
+  }, 120);
+}
+
+function renderAgentsAndTools() {
+  const agentsWrap = document.getElementById('bento-agents');
+  const toolsStrip = document.getElementById('tools-strip');
+  const meta = document.getElementById('agents-count-meta');
+  if (!agentsWrap || !toolsStrip) return;
+
+  const all = new Map();
+  Object.values(state.plugins).forEach(p => { if (p && p.id) all.set(p.id, { ...p }); });
+  Object.values(state.agents).forEach(a => {
+    if (a && a.id) all.set(a.id, { ...all.get(a.id), ...a, type: 'agent' });
+  });
+
+  const agents = [];
+  const others = [];
+  all.forEach(item => {
+    if (isAgentPlugin(item)) agents.push(item);
+    else if (!TOPO_IGNORE.has(item.id) && (item.type || '') !== 'channel') others.push(item);
+  });
+
+  agents.sort((a, b) => {
+    const aBusy = BUSY_STATES.has(a.status) ? 1 : 0;
+    const bBusy = BUSY_STATES.has(b.status) ? 1 : 0;
+    if (aBusy !== bBusy) return bBusy - aBusy;
+    return (b.lastTs || 0) - (a.lastTs || 0) || a.id.localeCompare(b.id);
+  });
+
+  const now = Date.now();
+  others.sort((a, b) => {
+    const aHot = a.lastTs && now - a.lastTs < 15000 ? 1 : 0;
+    const bHot = b.lastTs && now - b.lastTs < 15000 ? 1 : 0;
+    if (aHot !== bHot) return bHot - aHot;
+    return a.id.localeCompare(b.id);
+  });
+
+  if (meta) meta.textContent = `${agents.length} agentes · ${others.length} tools/system`;
+
+  const applyDom = () => {
+    if (!agents.length) {
+      agentsWrap.innerHTML = `<div class="empty-state">Aguardando catálogo de agentes...</div>`;
+    } else {
+      agentsWrap.innerHTML = agents.map(a => {
+        const st = a.status || 'IDLE';
+        const isBusy = BUSY_STATES.has(st);
+        const beaconCls = isBusy ? 'busy' : st === 'ready' || st === 'IDLE' ? 'ok' : '';
+        const caps = (state.recentCaps[a.id] || []).slice(0, 2);
+        const calls = a.toolCalls ?? a.eventCount ?? 0;
+        const vtStyle = `view-transition-name:agent-${safeCssId(a.id)}`;
+        return `<div class="agent-card${isBusy ? ' is-busy' : ''}" style="${vtStyle}">
+          <div class="agent-card-top">
+            <div class="agent-name-wrap">
+              <span class="status-beacon ${beaconCls}" aria-hidden="true"></span>
+              <button type="button" class="link-btn agent-name" style="color:var(--text);text-decoration:none" data-filter-id="${esc(a.id)}">${esc(a.id)}</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px">
+              <span class="badge ${isBusy ? 'b-agent' : 'b-sys'}">${esc(st)}</span>
+              <button type="button" class="btn-subtle" style="height:22px;padding:0 7px;font-size:10.5px" data-trace-id="${esc(a.id)}">Trace</button>
+            </div>
+          </div>
+          <div class="agent-meta">
+            ${a.model ? `<span class="mono">${esc(a.model)}</span>` : ''}
+            <span class="mono">${calls} calls</span>
+            ${a.currentSession ? `<span class="mono">sessão ${esc(a.currentSession.slice(0, 8))}</span>` : ''}
+            <span class="mono">${fmtAge(a.lastTs ? now - a.lastTs : null)}</span>
+          </div>
+          ${caps.length ? `<div style="display:flex;flex-wrap:wrap;gap:4px">${caps.map(c => `<span class="badge b-cap">${esc(c)}</span>`).join('')}</div>` : ''}
+        </div>`;
+      }).join('');
+    }
+
+    toolsStrip.innerHTML = others.map(p => {
+      const hot = p.lastTs && now - p.lastTs < 15000;
+      const evs = p.eventCount || 0;
+      return `<button type="button" class="plugin-chip${hot ? ' is-hot' : ''}" data-filter-id="${esc(p.id)}" title="${esc(p.lastEvent || p.status || '')}">
+        <span class="status-beacon ${hot ? 'ok' : ''}" aria-hidden="true"></span>
+        <span>${esc(p.id)}</span>
+        <span class="mono" style="color:var(--text-subtle)">${evs}</span>
+      </button>`;
+    }).join('');
+  };
+
+  const newKey = agents.map(a => `${a.id}:${BUSY_STATES.has(a.status) ? 1 : 0}`).join('|');
+  if (lastAgentOrderKey && newKey !== lastAgentOrderKey && document.startViewTransition && !isMotionDisabled() && state.activeTab === 'main') {
+    lastAgentOrderKey = newKey;
+    document.startViewTransition(applyDom);
+  } else {
+    lastAgentOrderKey = newKey;
+    applyDom();
+  }
+}
+
+function goTrace(pluginId) {
+  document.getElementById('trace-filter').value = pluginId || '';
+  switchTab('trace', true);
+}
+
+// ── Node Filtering Across Stream & Logs ──
+function setActiveFilter(nodeId) {
+  if (!nodeId || nodeId === 'kernel') { clearActiveFilter(); return; }
+  state.activeNodeFilter = nodeId;
+  const badge = document.getElementById('topo-filter-badge');
+  const btn = document.getElementById('btn-clear-filter');
+  badge.textContent = 'Filtro: ' + nodeId;
+  badge.hidden = false;
+  btn.hidden = false;
+  document.getElementById('canvas-ticker').textContent = `Filtrado por "${nodeId}"`;
+  renderTopology();
+  renderEventStream();
+  const logSearch = document.getElementById('log-search');
+  if (logSearch) { logSearch.value = nodeId; if (window.applyLogFilters) window.applyLogFilters(); }
+}
+
+function clearActiveFilter() {
+  state.activeNodeFilter = null;
+  document.getElementById('topo-filter-badge').hidden = true;
+  document.getElementById('btn-clear-filter').hidden = true;
+  document.getElementById('canvas-ticker').textContent = state.snapshot.lastActivity || 'Aguardando eventos do kernel...';
+  renderTopology();
+  renderEventStream();
+  const logSearch = document.getElementById('log-search');
+  if (logSearch) { logSearch.value = ''; if (window.applyLogFilters) window.applyLogFilters(); }
+}
+
+document.getElementById('btn-clear-filter').addEventListener('click', clearActiveFilter);
+document.getElementById('stream-search').addEventListener('input', () => renderEventStream());
+
+// ── Event Stream & Capabilities / Plugins Tables ──
+function onEventLog(e) {
+  if (!e) return;
+  state.events.unshift(e);
+  if (state.events.length > 150) state.events.pop();
+  renderEventStream();
+}
+
+function renderEventStream() {
+  const list = document.getElementById('stream-list');
+  if (!list) return;
+  const search = (document.getElementById('stream-search')?.value || '').toLowerCase();
+  const nodeF = state.activeNodeFilter;
+
+  const filtered = state.events.filter(e => {
+    if (nodeF && e.source !== nodeF && !(e.payload || '').includes(nodeF)) return false;
+    if (search && !(e.type || '').toLowerCase().includes(search) && !(e.source || '').toLowerCase().includes(search) && !(e.payload || '').toLowerCase().includes(search)) return false;
+    return true;
+  }).slice(0, 60);
+
+  if (!filtered.length) {
+    list.innerHTML = `<div class="empty-state">${state.events.length ? 'Nenhum evento corresponde ao filtro.' : 'Aguardando eventos...'}</div>`;
+    return;
+  }
+
+  list.innerHTML = filtered.map((e, idx) => {
+    const t = new Date(e.ts || Date.now()).toTimeString().slice(0, 8);
+    const preview = (e.payload || '').replace(/\s+/g, ' ').slice(0, 80);
+    return `<button type="button" class="stream-item" data-ev-idx="${idx}">
+      <span class="mono" style="color:var(--text-subtle)">${t}</span>
+      <span class="stream-src-row">
+        <span class="badge ${badgeClass(e.type)}">${esc(e.type)}</span>
+        <span class="stream-pay">${esc(e.source || '?')}${preview ? ' · ' + esc(preview) : ''}</span>
+      </span>
+      <span class="mono" style="color:var(--text-subtle);font-size:10.5px">${e.session ? esc(e.session) : ''}</span>
+    </button>`;
+  }).join('');
+
+  list._renderedEvents = filtered;
+}
+
+document.getElementById('stream-list').addEventListener('click', ev => {
+  const btn = ev.target.closest('.stream-item');
+  if (!btn) return;
+  const list = document.getElementById('stream-list');
+  const item = list._renderedEvents?.[Number(btn.dataset.evIdx)];
+  if (!item) return;
+  openInspector({
+    title: item.type || 'Event',
+    badges: [
+      { text: 'source: ' + (item.source || '?'), cls: 'b-sys' },
+      { text: new Date(item.ts || Date.now()).toLocaleTimeString(), cls: 'b-sys' },
+      ...(item.session ? [{ text: 'session: ' + item.session, cls: 'b-chat' }] : [])
+    ],
+    payload: item.payload || ''
+  });
+});
+
+function renderCapsTable() {
+  const tbody = document.getElementById('cap-tbody');
+  if (!tbody) return;
+  const caps = Object.values(state.capabilities).sort((a, b) => (b.invocations || 0) - (a.invocations || 0));
+  if (!caps.length) {
+    tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Aguardando capabilities...</td></tr>`;
+    return;
+  }
+  const now = Date.now();
+  tbody.innerHTML = caps.map(c => {
+    const ago = c.lastInvokedTs ? fmtAge(now - c.lastInvokedTs) : '—';
+    return `<tr>
+      <td data-label="Capability" class="mono" style="font-weight:600">${esc(c.name)}</td>
+      <td data-label="Provider"><span class="badge b-cap">${esc(c.provider || '?')}</span></td>
+      <td data-label="Chamadas" class="mono">${c.invocations || 0}</td>
+      <td data-label="Sessão" class="mono">${esc(c.lastSession || '—')}</td>
+      <td data-label="Ativa" class="mono">${ago}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderPluginsTable() {
+  const tbody = document.getElementById('plugin-tbody');
+  if (!tbody) return;
+  const list = Object.values(state.plugins).sort((a, b) => (b.eventCount || 0) - (a.eventCount || 0));
+  if (!list.length) {
+    tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Aguardando plugins...</td></tr>`;
+    return;
+  }
+  const now = Date.now();
+  tbody.innerHTML = list.map(p => `<tr>
+    <td data-label="ID" style="font-weight:600">${esc(p.id)}</td>
+    <td data-label="Tipo"><span class="badge ${p.type === 'agent' ? 'b-agent' : p.type === 'tool' ? 'b-cap' : 'b-sys'}">${esc((p.type || 'system').toUpperCase())}</span></td>
+    <td data-label="Status" class="mono">${esc(p.status || 'registered')}</td>
+    <td data-label="Eventos" class="mono">${p.eventCount || 0}</td>
+    <td data-label="Idade" class="mono">${fmtAge(p.lastTs ? now - p.lastTs : null)}</td>
+  </tr>`).join('');
+}
+
+// ── Core State Updaters (Shared with SSE & Snapshot) ──
+window.onPluginUpdate = function (d) {
+  if (!d || !d.id) return;
+  state.plugins[d.id] = { ...state.plugins[d.id], ...d };
+  scheduleTopologyRender();
+  scheduleBentoRender();
+  renderPluginsTable();
+};
+
+window.onAgentUpdate = function (d) {
+  if (!d || !d.id) return;
+  state.agents[d.id] = { ...state.agents[d.id], ...d };
+  state.plugins[d.id] = { ...state.plugins[d.id], id: d.id, type: 'agent', status: d.status, lastTs: d.lastTs };
+  if (d.lastTool) {
+    const arr = state.recentCaps[d.id] || [];
+    state.recentCaps[d.id] = [d.lastTool, ...arr.filter(x => x !== d.lastTool)].slice(0, 3);
+  }
+  scheduleTopologyRender();
+  scheduleBentoRender();
+};
+
+window.onMissionUpdate = function (d) {
+  if (!d || !d.agentId) return;
+  state.missions[d.id] = d;
+  if (d.endTs) {
+    state.callChain.length = 0;
+    state.recentCaps[d.agentId] = [];
+    renderCallChain();
+    scheduleBentoRender();
+  }
+};
+
+window.onCapUpdate = function (d) {
+  if (!d || !d.name) return;
+  state.capabilities[d.name] = d;
+  if (d.invokedBy) {
+    const arr = state.recentCaps[d.invokedBy] || [];
+    state.recentCaps[d.invokedBy] = [d.name, ...arr.filter(x => x !== d.name)].slice(0, 3);
+    scheduleBentoRender();
+  }
+  renderCapsTable();
+};
+
+window.onEventLog = onEventLog;
+
+function applyStats(s) {
+  if (s.uptime != null) {
+    const sec = Math.floor(s.uptime / 1000);
+    const txt = Math.floor(sec / 60) + 'm ' + (sec % 60) + 's';
+    document.getElementById('uptime').textContent = txt;
+    const aUp = document.getElementById('a-uptime');
+    if (aUp) aUp.textContent = txt;
+  }
+  if (s.totalEvents != null) {
+    document.getElementById('s-events').textContent = fmtNum(s.totalEvents);
+    const aTot = document.getElementById('a-total-events');
+    if (aTot) aTot.textContent = s.totalEvents;
+  }
+  if (s.loadedPlugins != null) document.getElementById('s-plugins').textContent = s.loadedPlugins;
+  if (s.activeAgents != null) document.getElementById('s-agents').textContent = s.activeAgents;
+  if (s.activeMissions != null) document.getElementById('s-missions').textContent = s.activeMissions;
+  if (s.errorCount != null) {
+    document.getElementById('s-errors').textContent = s.errorCount;
+    const aErr = document.getElementById('a-errors');
+    if (aErr) aErr.textContent = s.errorCount;
+  }
+  if (s.avgLatency != null && s.avgLatency > 0) {
+    document.getElementById('s-latency').textContent = s.avgLatency + 'ms';
+    const aLat = document.getElementById('a-latency');
+    if (aLat) aLat.textContent = s.avgLatency + 'ms';
+  } else {
+    document.getElementById('s-latency').textContent = '—';
+  }
+  if (s.eventsPerSec) renderEpsChart(s.eventsPerSec);
+  if (s.latencySamples) renderLatencyChart(s.latencySamples);
+  if (s.lastActivity && !state.activeNodeFilter) document.getElementById('canvas-ticker').textContent = s.lastActivity;
+  Object.assign(state.snapshot, { uptime: s.uptime, totalEvents: s.totalEvents, errorCount: s.errorCount, avgLatency: s.avgLatency });
+}
+
+function applySnapshot(s) {
+  state.snapshot = s;
+  applyStats(s);
+  if (Array.isArray(s.plugins)) s.plugins.forEach(p => { state.plugins[p.id] = p; });
+  if (Array.isArray(s.agents)) s.agents.forEach(a => {
+    state.agents[a.id] = a;
+    state.plugins[a.id] = { ...state.plugins[a.id], id: a.id, type: 'agent', status: a.status, lastTs: a.lastTs };
+  });
+  if (Array.isArray(s.missions)) s.missions.forEach(m => { state.missions[m.id] = m; });
+  if (Array.isArray(s.capabilities)) s.capabilities.forEach(c => { state.capabilities[c.name] = c; });
+  if (Array.isArray(s.dags) && window.onDagUpdate) s.dags.forEach(window.onDagUpdate);
+  if (Array.isArray(s.eventLog)) state.events = [...s.eventLog].reverse().slice(0, 150);
+
+  renderTopology();
+  renderAgentsAndTools();
+  renderCapsTable();
+  renderPluginsTable();
+  renderEventStream();
+}
+
+setInterval(() => {
+  if (state.activeTab === 'main') {
+    renderAgentsAndTools();
+    renderPluginsTable();
+    renderCapsTable();
+  }
+}, 5000);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Wave 4 — Connected DAGs, Waterfall Traces, Logs, Blackboard & Diagnostics
+// ═══════════════════════════════════════════════════════════════════════════
+
+// ── Connected Workflow DAGs ──
+function renderDagGraphSvg(tasks) {
+  if (!Array.isArray(tasks) || !tasks.length) {
+    return `<div class="mono" style="color:var(--text-subtle);font-size:11px">Sem tasks declaradas</div>`;
+  }
+  const byId = new Map();
+  tasks.forEach(t => byId.set(t.id || '?', t));
+
+  const layerMemo = new Map();
+  function getLayer(id, visiting = new Set()) {
+    if (layerMemo.has(id)) return layerMemo.get(id);
+    if (visiting.has(id)) return 0;
+    visiting.add(id);
+    const t = byId.get(id);
+    const deps = Array.isArray(t?.dependsOn) ? t.dependsOn : [];
+    const l = deps.length ? Math.max(...deps.map(d => getLayer(d, visiting) + 1)) : 0;
+    visiting.delete(id);
+    layerMemo.set(id, l);
+    return l;
+  }
+
+  const cols = [];
+  tasks.forEach(t => {
+    const l = getLayer(t.id || '?');
+    if (!cols[l]) cols[l] = [];
+    cols[l].push(t);
+  });
+
+  const colW = 190, boxW = 152, boxH = 48, rowGap = 62, padX = 14, padY = 12;
+  const maxRows = Math.max(...cols.map(c => (c ? c.length : 0)), 1);
+  const svgW = Math.max(320, cols.length * colW + padX * 2 - (colW - boxW));
+  const svgH = Math.max(boxH + padY * 2, maxRows * rowGap + padY);
+  const pos = new Map();
+
+  cols.forEach((col, cIdx) => {
+    if (!col) return;
+    const colH = col.length * rowGap;
+    const startY = Math.round((svgH - colH + (rowGap - boxH)) / 2);
+    col.forEach((t, rIdx) => {
+      pos.set(t.id || '?', {
+        x: padX + cIdx * colW,
+        y: startY + rIdx * rowGap,
+        t
+      });
+    });
+  });
+
+  const edges = [];
+  pos.forEach((dst, id) => {
+    const deps = Array.isArray(dst.t.dependsOn) ? dst.t.dependsOn : [];
+    deps.forEach(depId => {
+      const src = pos.get(depId);
+      if (!src) return;
+      const sx = src.x + boxW, sy = src.y + boxH / 2;
+      const tx = dst.x, ty = dst.y + boxH / 2;
+      const dx = Math.max(20, (tx - sx) * 0.5);
+      edges.push(`<path d="M ${sx} ${sy} C ${sx + dx} ${sy}, ${tx - dx} ${ty}, ${tx} ${ty}" fill="none" stroke="var(--border-strong)" stroke-width="1.5"/>`);
+    });
+  });
+
+  const nodes = Array.from(pos.values()).map(({ x, y, t }) => {
+    const st = (t.state || 'PENDING').toUpperCase();
+    const tone = st === 'DONE' ? 'var(--ok)' : st === 'RUNNING' ? 'var(--accent)' : st === 'FAILED' || st === 'ERROR' ? 'var(--err)' : 'var(--border-strong)';
+    const cap = t.capability || t.id || '?';
+    const shortCap = cap.length > 20 ? cap.slice(0, 18) + '…' : cap;
+    const shortId = String(t.id || '?').slice(0, 14);
+    return `<g>
+      <rect x="${x}" y="${y}" width="${boxW}" height="${boxH}" rx="7" fill="var(--surf)" stroke="${tone}" stroke-width="1.5"/>
+      <text x="${x + 10}" y="${y + 17}" font-size="11" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${esc(shortId)}</text>
+      <text x="${x + boxW - 10}" y="${y + 17}" text-anchor="end" font-size="9.5" font-weight="700" fill="${tone}" font-family="var(--font-mono)">${esc(st)}</text>
+      <text x="${x + 10}" y="${y + 34}" font-size="10.5" fill="var(--text-muted)" font-family="var(--font-sans)">${esc(shortCap)}</text>
+    </g>`;
+  });
+
+  return `<div class="dag-graph-scroll"><svg width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}" role="img" aria-label="Grafo de tarefas do workflow">${edges.join('')}${nodes.join('')}</svg></div>`;
+}
+
+window.onDagUpdate = function (d) {
+  if (!d || !d.workflowId) return;
+  state.dags[d.workflowId] = d;
+  renderDags();
+};
+
+function renderDags() {
+  const section = document.getElementById('workflow-section');
+  const container = document.getElementById('dag-container');
+  const list = Object.values(state.dags).sort((a, b) => (b.startTs || 0) - (a.startTs || 0));
+  if (!list.length) {
+    section.hidden = true;
+    container.innerHTML = '';
+    return;
+  }
+  section.hidden = false;
+  container.innerHTML = list.map(d => {
+    const st = d.status || 'RUNNING';
+    const badgeCls = st === 'DONE' ? 'b-ok' : st === 'ERROR' ? 'b-err' : st === 'CANCELLED' ? 'b-sys' : 'b-wf';
+    const dur = d.startTs ? (((d.endTs || Date.now()) - d.startTs) + 'ms') : '—';
+    const holder = st === 'RUNNING' && d.holder
+      ? `<div class="mono" style="font-size:11px;color:var(--text-muted);margin:2px 0 6px">🔄 ${esc(d.holder)} · há ${Math.max(0, Math.round((Date.now() - d.holderTs) / 60000))} min</div>`
+      : '';
+    return `<div class="dag-card">
+      <div class="dag-head">
+        <span class="mono" style="font-weight:700">${esc(d.workflowId)}</span>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span class="mono" style="color:var(--text-muted);font-size:11px">${dur}</span>
+          <span class="badge ${badgeCls}">${esc(st)}</span>
+        </div>
+      </div>
+      ${holder}
+      ${renderDagGraphSvg(d.tasks || [])}
+    </div>`;
+  }).join('');
+}
+
+// ── Traces Waterfall ──
+function refreshTrace() {
+  fetch('/api/trace')
+    .then(r => r.json())
+    .then(arr => {
+      if (Array.isArray(arr)) {
+        arr.forEach(t => { state.traces[t.traceId] = t; });
+        const tc = document.getElementById('tc-traces');
+        if (tc) tc.textContent = Object.keys(state.traces).length;
+        renderTraceList();
+        // Follow the newest trace until one is picked; redraw the shown one when it grows.
+        const newest = arr.reduce((a, t) => (!a || (t.firstTs || 0) > (a.firstTs || 0) ? t : a), null);
+        const shown = state.traces[state.selectedTraceId];
+        if (newest && !state.tracePinned && newest.traceId !== state.selectedTraceId) selectTrace(newest.traceId, true);
+        else if (shown && shown.spanCount !== state.shownSpanCount) selectTrace(shown.traceId, true);
+      }
+    }).catch(() => {});
+}
+
+function renderTraceList() {
+  const filter = (document.getElementById('trace-filter')?.value || '').toLowerCase();
+  const listEl = document.getElementById('trace-list');
+  if (!listEl) return;
+
+  const entries = Object.values(state.traces)
+    .filter(t => !filter || (t.traceId || '').toLowerCase().includes(filter))
+    .sort((a, b) => (b.lastTs || 0) - (a.lastTs || 0))
+    .slice(0, 40);
+
+  if (!entries.length) {
+    listEl.innerHTML = `<div class="empty-state">Nenhum trace encontrado.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = entries.map(t => {
+    const dur = t.firstTs != null && t.lastTs != null ? (t.lastTs - t.firstTs) + 'ms' : '—';
+    const time = t.firstTs ? new Date(t.firstTs).toTimeString().slice(0, 8) : '';
+    const sel = state.selectedTraceId === t.traceId ? ' is-selected' : '';
+    return `<button type="button" class="trace-item${sel}" data-tid="${esc(t.traceId)}">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
+        <span class="mono" style="font-weight:700">${esc((t.traceId || '').slice(0, 18))}</span>
+        <span class="badge b-sys">${t.spanCount || 0} spans</span>
+      </div>
+      <div class="mono" style="font-size:11px;color:var(--text-muted)">Duração: ${dur} · ${time}</div>
+    </button>`;
+  }).join('');
+}
+
+function selectTrace(traceId, quiet) {
+  state.selectedTraceId = traceId;
+  renderTraceList();
+  const titleEl = document.getElementById('waterfall-title');
+  const metaEl = document.getElementById('waterfall-meta');
+  const bodyEl = document.getElementById('waterfall-body');
+  if (titleEl) titleEl.textContent = 'Waterfall · ' + traceId.slice(0, 20);
+  if (bodyEl && !quiet) bodyEl.innerHTML = `<div class="empty-state">Carregando spans...</div>`;
+
+  fetch('/api/trace/' + encodeURIComponent(traceId))
+    .then(r => r.json())
+    .then(spans => {
+      if (!Array.isArray(spans) || !spans.length) {
+        if (bodyEl) bodyEl.innerHTML = `<div class="empty-state">Trace sem spans registrados.</div>`;
+        return;
+      }
+      state.shownSpanCount = spans.length;
+      const firstTs = spans[0].ts || 0;
+      const lastTs = spans[spans.length - 1].ts || firstTs;
+      const total = Math.max(1, lastTs - firstTs);
+      if (metaEl) metaEl.textContent = `${spans.length} spans · ${lastTs - firstTs}ms totais`;
+
+      bodyEl.innerHTML = spans.map((s, i) => {
+        const offset = Math.max(0, (s.ts || firstTs) - firstTs);
+        const nextTs = i < spans.length - 1 ? (spans[i + 1].ts || s.ts) : lastTs;
+        const spanDur = Math.max(1, nextTs - (s.ts || firstTs));
+        const leftPct = Math.min(96, (offset / total) * 100);
+        const widthPct = Math.max(2.5, Math.min(100 - leftPct, (spanDur / total) * 100));
+        const colorVar = s.type?.includes('error') ? 'var(--err)'
+          : s.type?.startsWith('capability') ? 'var(--tool)'
+          : s.type?.startsWith('agent') ? 'var(--agent)'
+          : s.type?.startsWith('workflow') ? 'var(--warn)' : 'var(--accent)';
+
+        return `<button type="button" class="wf-row" data-span-idx="${i}">
+          <span><span class="badge ${badgeClass(s.type)}">${esc(s.type)}</span></span>
+          <span class="mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-muted)">${esc(s.source || '?')}</span>
+          <span class="wf-track" aria-hidden="true">
+            <span class="wf-bar" style="left:${leftPct.toFixed(1)}%;width:${widthPct.toFixed(1)}%;background:${colorVar}"></span>
+          </span>
+          <span class="mono" style="text-align:right;color:var(--text-muted)">+${offset}ms</span>
+        </button>`;
+      }).join('');
+
+      bodyEl._spans = spans;
+      bodyEl._firstTs = firstTs;
+    }).catch(() => {});
+}
+
+document.getElementById('trace-list').addEventListener('click', e => {
+  const btn = e.target.closest('.trace-item');
+  if (btn && btn.dataset.tid) { state.tracePinned = true; selectTrace(btn.dataset.tid); }
+});
+
+document.getElementById('waterfall-body').addEventListener('click', e => {
+  const row = e.target.closest('.wf-row');
+  const bodyEl = document.getElementById('waterfall-body');
+  if (!row || !bodyEl?._spans) return;
+  const s = bodyEl._spans[Number(row.dataset.spanIdx)];
+  if (!s) return;
+  const offset = (s.ts || 0) - (bodyEl._firstTs || 0);
+  openInspector({
+    title: s.type || 'Span',
+    badges: [
+      { text: 'source: ' + (s.source || '?'), cls: 'b-sys' },
+      { text: '+' + offset + 'ms', cls: 'b-wf' },
+      { text: 'spanId: ' + (s.spanId || '—'), cls: 'b-sys' }
+    ],
+    payload: s.payload || s
+  });
+});
+
+document.getElementById('trace-filter').addEventListener('input', () => renderTraceList());
+document.getElementById('btn-trace-refresh').addEventListener('click', refreshTrace);
+document.getElementById('btn-trace-clear').addEventListener('click', () => {
+  document.getElementById('trace-filter').value = '';
+  renderTraceList();
+});
+
+// ── Logs Panel ──
+function startLogSSE() {
+  if (state.logSseStarted) return;
+  state.logSseStarted = true;
+  const les = new EventSource('/log-events');
+  les.onmessage = e => {
+    try {
+      const entry = JSON.parse(e.data);
+      state.logs.push(entry);
+      if (state.logs.length > 500) state.logs.shift();
+      const src = entry.source || '?';
+      state.logSources[src] = (state.logSources[src] || 0) + 1;
+      document.getElementById('log-count-all').textContent = state.logs.length;
+      document.getElementById('tc-logs').textContent = state.logs.length;
+      updateLogPluginList();
+      appendLogLine(entry);
+    } catch (err) {}
+  };
+}
+
+function updateLogPluginList() {
+  const list = document.getElementById('log-plugin-list');
+  if (!list) return;
+  const srcs = Object.keys(state.logSources).sort();
+  list.innerHTML = srcs.map(src => {
+    const active = state.logSrcFilter === src ? ' is-active' : '';
+    return `<button type="button" class="log-src-btn${active}" data-src="${esc(src)}">
+      <span>${esc(src)}</span>
+      <span class="tab-count">${state.logSources[src]}</span>
+    </button>`;
+  }).join('');
+}
+
+function matchLog(e) {
+  const level = document.getElementById('log-level').value;
+  const search = document.getElementById('log-search').value.toLowerCase();
+  if (state.logSrcFilter && e.source !== state.logSrcFilter) return false;
+  if (level && e.level !== level) return false;
+  if (search && !(e.message || '').toLowerCase().includes(search) && !(e.source || '').toLowerCase().includes(search)) return false;
+  return true;
+}
+
+function applyLogFilters() {
+  const stream = document.getElementById('log-stream');
+  if (!stream) return;
+  stream.innerHTML = '';
+  state.logs.filter(matchLog).slice(-250).forEach(e => appendLogLine(e, true));
+}
+window.applyLogFilters = applyLogFilters;
+
+function appendLogLine(e, noScroll) {
+  if (!matchLog(e)) return;
+  const stream = document.getElementById('log-stream');
+  if (!stream) return;
+  const div = document.createElement('div');
+  const lvl = e.level || 'INFO';
+  div.className = 'log-line log-' + lvl;
+  const t = new Date(e.ts || Date.now()).toTimeString().slice(0, 8);
+  div.innerHTML = `<span style="color:var(--text-subtle)">${t}</span>
+    <span style="font-weight:700">${esc(lvl)}</span>
+    <span style="color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(e.source || '?')}</span>
+    <span style="word-break:break-word">${esc(e.message || '')}</span>`;
+  stream.appendChild(div);
+  if (stream.children.length > 300) stream.removeChild(stream.firstChild);
+  if (!noScroll && document.getElementById('log-autoscroll').checked) {
+    stream.scrollTop = stream.scrollHeight;
+  }
+}
+
+document.querySelector('.logs-sidebar').addEventListener('click', e => {
+  const btn = e.target.closest('.log-src-btn');
+  if (!btn) return;
+  state.logSrcFilter = btn.dataset.src || '';
+  document.querySelectorAll('.log-src-btn').forEach(b => b.classList.toggle('is-active', b.dataset.src === state.logSrcFilter));
+  applyLogFilters();
+});
+
+document.getElementById('log-level').addEventListener('change', applyLogFilters);
+document.getElementById('log-search').addEventListener('input', applyLogFilters);
+document.getElementById('btn-logs-clear').addEventListener('click', () => {
+  state.logs.length = 0;
+  state.logSources = {};
+  document.getElementById('log-stream').innerHTML = '';
+  document.getElementById('log-count-all').textContent = '0';
+  document.getElementById('tc-logs').textContent = '0';
+  updateLogPluginList();
+});
+
+// ── Blackboard Panel ──
+function refreshBlackboard() {
+  fetch('/api/blackboard')
+    .then(r => r.json())
+    .then(arr => {
+      if (Array.isArray(arr)) {
+        state.bb = {};                         // the query is the whole board: removed entries go too
+        arr.forEach(e => { state.bb[e.compositeKey || e.key] = e; });
+        renderBbTable();
+      }
+    }).catch(() => {});
+}
+
+// A write anywhere (blackboard.updated.*): query again, at most every 0.5 s, while the tab is open.
+let bbRefreshTimer = null;
+function onBbChanged() {
+  if (state.activeTab !== 'bb' || bbRefreshTimer) return;
+  bbRefreshTimer = setTimeout(() => { bbRefreshTimer = null; refreshBlackboard(); }, 500);
+}
+
+window.onBbUpdate = function (d) {
+  if (!d) return;
+  const ck = d.compositeKey || d.key;
+  state.bb[ck] = d;
+  renderBbTable();
+};
+
+function renderBbTable() {
+  const scope = document.getElementById('bb-scope').value;
+  const search = document.getElementById('bb-search').value.toLowerCase();
+  const tbody = document.getElementById('bb-tbody');
+  const meta = document.getElementById('bb-count-meta');
+  if (!tbody) return;
+
+  const entries = Object.values(state.bb)
+    .filter(e => (!scope || e.scope === scope) && (!search || (e.key || '').toLowerCase().includes(search) || String(e.value || '').toLowerCase().includes(search)))
+    .sort((a, b) => (b.updatedTs || 0) - (a.updatedTs || 0));
+
+  if (meta) meta.textContent = `${entries.length} entradas`;
+  if (!entries.length) {
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-state">Nenhuma entrada encontrada</td></tr>`;
+    return;
+  }
+
+  const now = Date.now();
+  tbody.innerHTML = entries.map(e => {
+    const ck = e.compositeKey || e.key || '';
+    const val = String(e.value || '');
+    const shortVal = val.length > 56 ? val.slice(0, 54) + '…' : val;
+    const ttl = e.ttl > 0 ? e.ttl + 's' : '∞';
+    const ago = e.updatedTs ? fmtAge(now - e.updatedTs) : '—';
+    const tags = e.tags ? (Array.isArray(e.tags) ? e.tags : [e.tags]).map(t => `<span class="badge b-sys">${esc(t)}</span>`).join(' ') : '—';
+    return `<tr>
+      <td data-label="Chave" class="mono" style="font-weight:600">${esc(e.key || '')}</td>
+      <td data-label="Escopo"><span class="badge b-bb">${esc(e.scope || 'global')}</span></td>
+      <td data-label="Valor" class="cell-trunc"><button type="button" class="link-btn" data-bbkey="${esc(ck)}">${esc(shortVal)}</button></td>
+      <td data-label="Tags">${tags}</td>
+      <td data-label="TTL" class="mono">${ttl}</td>
+      <td data-label="Atualizado" class="mono">${ago}</td>
+    </tr>`;
+  }).join('');
+}
+
+document.getElementById('bb-tbody').addEventListener('click', e => {
+  const btn = e.target.closest('[data-bbkey]');
+  if (!btn) return;
+  const entry = state.bb[btn.dataset.bbkey];
+  if (!entry) return;
+  openInspector({
+    title: entry.key || btn.dataset.bbkey,
+    badges: [
+      { text: 'scope: ' + (entry.scope || 'global'), cls: 'b-bb' },
+      { text: 'v' + (entry.version || 1), cls: 'b-sys' }
+    ],
+    payload: entry.value || ''
+  });
+});
+
+document.getElementById('bb-scope').addEventListener('change', renderBbTable);
+document.getElementById('bb-search').addEventListener('input', renderBbTable);
+document.getElementById('btn-bb-refresh').addEventListener('click', refreshBlackboard);
+
+// ── Diagnostics & Export ──
+function refreshAnalytics() {
+  const agents = Object.values(state.agents);
+  const totalCalls = agents.reduce((acc, a) => acc + (a.toolCalls || 0), 0);
+  const avgTools = agents.length ? (totalCalls / agents.length).toFixed(1) : '0.0';
+  document.getElementById('a-avg-tools').textContent = avgTools;
+
+  // Proportional Event Mix Bars
+  const mixEl = document.getElementById('a-event-mix');
+  if (mixEl) {
+    if (!state.events.length) {
+      mixEl.innerHTML = `<div class="empty-state">Aguardando eventos para calcular distribuição.</div>`;
+    } else {
+      const counts = { chat: 0, capability: 0, agent: 0, workflow: 0, blackboard: 0, error: 0, system: 0 };
+      state.events.forEach(ev => {
+        const t = ev.type || '';
+        if (t.includes('error') || t.includes('fail')) counts.error++;
+        else if (t.startsWith('chat.')) counts.chat++;
+        else if (t.startsWith('capability.') || t.startsWith('tool.')) counts.capability++;
+        else if (t.startsWith('agent.')) counts.agent++;
+        else if (t.startsWith('workflow.')) counts.workflow++;
+        else if (t.startsWith('blackboard.')) counts.blackboard++;
+        else counts.system++;
+      });
+      const total = state.events.length;
+      const palette = {
+        chat: 'var(--accent)', capability: 'var(--tool)', agent: 'var(--agent)',
+        workflow: 'var(--warn)', blackboard: 'var(--bb)', error: 'var(--err)', system: 'var(--idle)'
+      };
+      mixEl.innerHTML = Object.entries(counts)
+        .filter(([, v]) => v > 0)
+        .sort((a, b) => b[1] - a[1])
+        .map(([k, v]) => {
+          const pct = Math.round((v / total) * 100);
+          return `<div class="dist-bar-row">
+            <span class="mono" style="text-transform:uppercase">${k}</span>
+            <div class="dist-bar-track"><div class="dist-bar-fill" style="width:${pct}%;background:${palette[k]}"></div></div>
+            <span class="mono" style="text-align:right;color:var(--text-muted)">${v} (${pct}%)</span>
+          </div>`;
+        }).join('') + `<div class="chart-summary">Base: últimos ${total} eventos capturados</div>`;
+    }
+  }
+
+  // Top Capabilities
+  const capBody = document.getElementById('a-cap-tbody');
+  const sortedCaps = Object.values(state.capabilities).sort((a, b) => (b.invocations || 0) - (a.invocations || 0)).slice(0, 8);
+  capBody.innerHTML = sortedCaps.length
+    ? sortedCaps.map(c => `<tr><td data-label="Capability" class="mono">${esc(c.name)}</td><td data-label="Invocações" class="mono" style="font-weight:700">${c.invocations || 0}</td></tr>`).join('')
+    : `<tr><td colspan="2" class="empty-state">Sem dados registrados</td></tr>`;
+
+  // Grouped Errors
+  const errBody = document.getElementById('a-err-tbody');
+  const errs = state.logs.filter(l => l.level === 'ERROR');
+  if (!errs.length) {
+    errBody.innerHTML = `<tr><td colspan="2" class="empty-state" style="color:var(--ok)">Nenhum erro registrado nos logs.</td></tr>`;
+  } else {
+    const grouped = {};
+    errs.forEach(l => { grouped[l.source || '?'] = l.message || ''; });
+    errBody.innerHTML = Object.entries(grouped).map(([src, msg]) =>
+      `<tr><td data-label="Plugin" style="color:var(--err);font-weight:600">${esc(src)}</td><td data-label="Mensagem" class="cell-trunc" title="${esc(msg)}">${esc(msg)}</td></tr>`
+    ).join('');
+  }
+}
+
+document.getElementById('btn-export').addEventListener('click', () => {
+  fetch('/api/export')
+    .then(r => r.json())
+    .then(data => {
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `mk8-kiwi-diagnostic-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    })
+    .catch(err => alert('Falha ao exportar diagnóstico: ' + err.message));
+});
+
+setInterval(() => {
+  if (state.activeTab === 'analytics') refreshAnalytics();
+  if (state.activeTab === 'trace') refreshTrace();
+}, 4000);
+
+setTimeout(refreshTrace, 1200);
+
+// ── SSE Connection ──
+const pill = document.getElementById('status-pill');
+const statusText = document.getElementById('status-text');
+function connect() {
+  const es = new EventSource('/events');
+  es.onopen = () => {
+    pill.className = 'status-pill online';
+    statusText.textContent = 'Live';
+  };
+  es.onmessage = e => {
+    try {
+      const m = JSON.parse(e.data);
+      switch (m.kind) {
+        case 'snapshot':      applySnapshot(m); break;
+        case 'stats':         applyStats(m); break;
+        case 'agentUpdate':   if (window.onAgentUpdate) window.onAgentUpdate(m.data); break;
+        case 'missionUpdate': if (window.onMissionUpdate) window.onMissionUpdate(m.data); break;
+        case 'pluginUpdate':  if (window.onPluginUpdate) window.onPluginUpdate(m.data); break;
+        case 'dagUpdate':     if (window.onDagUpdate) window.onDagUpdate(m.data); break;
+        case 'capUpdate':     if (window.onCapUpdate) window.onCapUpdate(m.data); break;
+        case 'eventLog':      if (window.onEventLog) window.onEventLog(m.data); break;
+        case 'bbUpdate':      if (window.onBbUpdate) window.onBbUpdate(m.data); break;
+        case 'bbChanged':     onBbChanged(); break;
+        case 'particle':      spawnParticle(m.src, m.dst, m.color, m.label); break;
+      }
+    } catch (err) {}
+  };
+  es.onerror = () => {
+    pill.className = 'status-pill offline';
+    statusText.textContent = 'Reconectando...';
+    es.close();
+    setTimeout(connect, 3000);
+  };
+}
+// Delegated actions (replaces inline onclick handlers)
+document.addEventListener('click', ev => {
+  const filterBtn = ev.target.closest('[data-filter-id]');
+  if (filterBtn) {
+    const id = filterBtn.getAttribute('data-filter-id');
+    if (id) setActiveFilter(id);
+    return;
+  }
+  const traceBtn = ev.target.closest('[data-trace-id]');
+  if (traceBtn) {
+    const id = traceBtn.getAttribute('data-trace-id');
+    if (id) goTrace(id);
+  }
+});
+
+connect();
+</script>
+</body>
+</html>

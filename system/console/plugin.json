@@ -1,0 +1,57 @@
+{
+  "id": "console",
+  "type": "system",
+  "version": "2.1.0",
+  "requires": {
+    "platform": ">=1.0.3"
+  },
+  "core": true,
+  "description": "Æsh-powered interactive terminal channel (helpers/Channel.java contract) — Vi/Emacs editing, completion, ghost text, status bar, and Markdown ANSI output.",
+  "lifecycle": {
+    "mode": "persistent"
+  },
+  "subscribes": [
+    "access.policy",
+    "chat.response",
+    "chat.typing",
+    "chat.thinking",
+    "secret.elicit",
+    "owner.notify",
+    "system.error",
+    "triage.alive",
+    "workspace.file.updated",
+    "plugin.ready",
+    "system.catalog.ready",
+    "agent.spawn",
+    "agent.ready",
+    "agent.busy",
+    "agent.idle",
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "workflow.dag",
+    "workflow.dag.task.start",
+    "workflow.dag.task.done",
+    "workflow.dag.task.failed",
+    "workflow.dag.result",
+    "workflow.dag.error",
+    "workflow.dag.cancelled"
+  ],
+  "publishes": [
+    "channel.accounts",
+    "channel.join",
+    "channel.link",
+    "notice.ack",
+    "chat.prompt",
+    "capability.invoke"
+  ],
+  "launch": {
+    "name": "Console",
+    "command": [
+      "jbang",
+      "ConsolePlugin.java"
+    ],
+    "order": 50,
+    "interactive": true
+  }
+}

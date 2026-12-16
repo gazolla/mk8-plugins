@@ -1,0 +1,15 @@
+{
+  "cases": [
+    {
+      "capability": "tool.weather.get",
+      "input": {
+        "city": "Lima"
+      },
+      "contains": [
+        "\"city\":\"Lima\"",
+        "\"daily\""
+      ],
+      "timeoutSec": 40
+    }
+  ]
+}

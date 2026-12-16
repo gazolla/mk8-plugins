@@ -1,0 +1,18 @@
+{
+  "cases": [
+    {
+      "capability": "tool.obsidian.read",
+      "input": { "path": "../../etc/passwd" },
+      "error": true,
+      "contains": ["vault"],
+      "timeoutSec": 20
+    },
+    {
+      "capability": "tool.obsidian.list",
+      "input": {},
+      "error": true,
+      "contains": ["OBSIDIAN_VAULT_PATH"],
+      "timeoutSec": 20
+    }
+  ]
+}

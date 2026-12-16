@@ -1,0 +1,99 @@
+{
+  "id": "tool-browser",
+  "type": "tool",
+  "version": "1.4.0",
+  "requires": {
+    "platform": ">=1.0.3"
+  },
+  "description": "HTTP fetch and binary download of public internet URLs (no localhost or private network). read opens the page in a real (headless) browser and returns Markdown, fetch returns raw text, download saves bytes to workspace/ (max 100 MB).",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "setup": {
+    "command": [
+      "jbang",
+      "BrowserSetup.java"
+    ],
+    "id": "chromium",
+    "title": "Browser for web pages, PDFs and charts"
+  },
+  "capabilities": [
+    {
+      "name": "tool.browser.fetch",
+      "description": "HTTP retrieval tool. op:read — opens the URL in a real browser (runs JavaScript; returns the main content as clean Markdown with absolute links and image URLs — use for modern sites, pages that refuse plain HTTP with 403, and image galleries). op:fetch — raw HTTP GET, returns HTML/JSON (fast, no JS). op:download — saves binary file to workspace/ (use for direct image/PDF/ZIP URLs; max 100 MB). Only public internet URLs are allowed.",
+      "version": "1.2.0",
+      "triggerEvent": "capability.tool.browser.fetch",
+      "replyEvent": "capability.result",
+      "internal": true,
+      "inputSchema": {
+        "required": [
+          "op",
+          "url"
+        ],
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "read",
+              "fetch",
+              "download"
+            ],
+            "description": "read=page in a real browser, as Markdown; fetch=raw HTML; download=save binary to workspace/"
+          },
+          "url": {
+            "type": "string",
+            "description": "URL to fetch or download"
+          },
+          "dest": {
+            "type": "string",
+            "description": "Filename in workspace/ for download op (optional — inferred from URL if omitted)"
+          },
+          "maxChars": {
+            "type": "integer",
+            "description": "Max chars to return for read/fetch op (default 8000, max 100000)"
+          },
+          "preview": {
+            "type": "boolean",
+            "description": "For download op: save to workspace/ without sending to the user chat (default false — use true for raw data downloaded for tool.compute)"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "tool",
+        "browser",
+        "http",
+        "web"
+      ]
+    }
+  ],
+  "subscribes": [
+    "capability.tool.browser.fetch",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "workspace.file.updated",
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "Browser",
+    "command": [
+      "jbang",
+      "BrowserTool.java"
+    ],
+    "order": 30,
+    "delayAfterMs": 0
+  }
+}

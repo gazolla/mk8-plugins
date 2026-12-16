@@ -1,0 +1,81 @@
+{
+  "id": "planner",
+  "type": "agent",
+  "version": "1.2.2",
+  "requires": {"platform": ">=1.0.0", "plugins": ["workflow"]},
+  "description": "On-demand planning agent. Turns a multi-step task into an executable DAG for the WorkflowEngine, using the capabilities of the kernel catalog.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 1800
+  },
+  "llm": {
+    "model": "anthropic/claude-haiku-5.5",
+    "fallbacks": [ { "model": "openai/gpt-6.1-terra" } ],
+    "provider": "openrouter",
+    "maxTokens": 8192,
+    "temperature": 0.1
+  },
+  "agent": {
+    "skillsDir": ".",
+    "include": ["../team.md"],
+    "briefing": { "capability": "context.load", "input": { "scope": "lessons" }, "title": "Team lessons that may apply to this task" },
+    "maxRounds": 5,
+    "maxDelegations": 0,
+    "maxToolCalls": 4,
+    "maxConcurrentMissions": 2,
+    "toolTags": ["filesystem"],
+    "catalogInPrompt": true
+  },
+  "capabilities": [
+    {
+      "name": "agent.plan",
+      "description": "Analyze a complex multi-step task and return an executable DAG. The DAG maps sub-tasks to available capabilities with dependencies and failure policies. Team card — owns: the plan; delivers: a DAG of real capabilities, a missing one named; ask it for: work with clear steps done today — the owner says \"in parallel / em paralelo\", or names two or more independent pieces of real work (research, documents) and then something that combines them; not for: one or two quick lookups and then a file — call those tools, then the colleague who writes; follow-up over weeks or \"until <date>\" — the colleague who keeps long-term goals (when unsure between the two, ask the owner in one sentence); how to call: task = the owner's request in full, context = what is already known; then submit the DAG it returns, unchanged, with the workflow submission tool, tell the owner once that it is running, and stop; when my result comes back: the workflow's result arrives as a new message — summarize it; does not: execute or wait for results.",
+      "version": "1.1.0",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": ["task"],
+        "optional": ["context"],
+        "properties": {
+          "task": {
+            "type": "string"
+          },
+          "context": {
+            "type": "string"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "The DAG as JSON text: {\"tasks\": [...]}, ready for system.workflow.submit"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["agent", "planning"]
+    }
+  ],
+  "subscribes": [
+    "message.planner",
+    "capability.bid.request",
+    "capability.result",
+    "system.catalog.ready"
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.invoke",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response",
+    "blackboard.read",
+    "blackboard.write"
+  ],
+  "launch": {
+    "name": "Planner",
+    "command": ["jbang", "../../../../agent/Agent.java", "."],
+    "order": 40,
+    "delayAfterMs": 300
+  }
+}

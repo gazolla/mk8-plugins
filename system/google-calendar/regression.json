@@ -1,0 +1,7 @@
+{
+  "cases": [
+    { "capability": "tool.calendar.setup", "input": {}, "contains": ["GOOGLE_OAUTH_CLIENT_ID", "console.cloud.google.com/projectcreate"] },
+    { "capability": "tool.calendar.agenda", "input": {}, "error": true, "contains": ["not set up yet", "tool.calendar.setup"] },
+    { "capability": "tool.calendar.setup", "input": { "action": "settings", "briefingTime": "25h" }, "error": true, "contains": ["briefingTime must be HH:MM"] }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "id" : "crypto-quote-tool",
+  "type" : "tool",
+  "version" : "1.1.0",
+  "description" : "Cryptocurrency price quotation tool using DIA API. Returns real-time prices for 3000+ tokens by symbol, name, or currency pair.",
+  "lifecycle" : {
+    "mode" : "on-demand",
+    "idleTimeoutSeconds" : 300
+  },
+  "launch" : {
+    "command" : [ "jbang", "CryptoQuoteTool.java" ],
+    "name" : "CryptoQuoteTool",
+    "order" : 30,
+    "delayAfterMs" : 0
+  },
+  "capabilities" : [ {
+    "name" : "tool.crypto.quote",
+    "description" : "Get current cryptocurrency price quotation. Accepts currency pairs (BTC/USD), coin names (Solana), or symbols (ETH).",
+    "version" : "1.1.0",
+    "triggerEvent" : "capability.tool.crypto.quote",
+    "replyEvent" : "capability.result",
+    "inputSchema" : {
+      "required" : [ "query" ],
+      "properties" : {
+        "query" : {
+          "type" : "string",
+          "description" : "Currency pair (e.g. BTC/USD), coin name (e.g. Solana), or symbol (e.g. ETH)"
+        }
+      }
+    },
+    "outputSchema" : {
+      "properties" : {
+        "result" : { "type" : "string" },
+        "price" : { "type" : "number" },
+        "change24h" : { "type" : "string" }
+      }
+    },
+    "exclusive" : false,
+    "bidWeight" : 1.0,
+    "tags" : [ "tool", "crypto", "finance", "quote" ]
+  } ],
+  "subscribes" : [ "capability.tool.crypto.quote", "capability.bid.request" ],
+  "publishes" : [ "capability.register", "capability.result", "capability.error", "capability.bid.response" ]
+}

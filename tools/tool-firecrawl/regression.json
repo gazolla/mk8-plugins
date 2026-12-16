@@ -1,0 +1,18 @@
+{
+  "cases": [
+    {
+      "capability": "tool.firecrawl.scrape",
+      "input": { "url": "http://127.0.0.1:8080" },
+      "error": true,
+      "contains": ["local or private"],
+      "timeoutSec": 20
+    },
+    {
+      "capability": "tool.firecrawl.map",
+      "input": { "url": "https://example.com" },
+      "error": true,
+      "contains": ["FIRECRAWL_API_KEY"],
+      "timeoutSec": 20
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "cases": [
+    { "capability": "system.telegram.setup", "input": {}, "error": true, "contains": ["TELEGRAM_BOT_TOKEN is not set", "BotFather"] },
+    { "capability": "system.telegram.send", "input": { "message": "hi" }, "error": true, "contains": ["is not set"] }
+  ]
+}

@@ -1,0 +1,586 @@
+///usr/bin/env jbang "$0" "$@" ; exit $?
+//JAVA 21+
+//DEPS com.fasterxml.jackson.core:jackson-databind:2.17.2
+//DEPS com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.17.2
+//SOURCES ../system/plugin-installer/PluginInstallerTool.java
+//SOURCES ../tools/mk8-registry/RegistryTool.java
+//SOURCES ../tools/tool-github/GitHubTool.java
+//SOURCES ../tools/tool-firecrawl/FirecrawlTool.java
+//SOURCES ../tools/tool-postgres/PostgresTool.java
+//SOURCES ../tools/tool-obsidian/ObsidianTool.java
+//SOURCES ../tools/tool-cloudflare/CloudflareTool.java
+//SOURCES ../tools/tool-railway/RailwayTool.java
+
+import com.fasterxml.jackson.databind.JsonNode;
+import java.io.ByteArrayOutputStream;
+import java.lang.reflect.Proxy;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.sql.*;
+import java.util.*;
+import java.util.regex.Pattern;
+
+/**
+ * NativeToolsTests — contract, unit, packaging and isolated-kernel smoke-gate tests for the 6
+ * native tools (executed inside an MK8 staging app directory).
+ */
+public class NativeToolsTests {
+
+    static final Path APP = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
+    static final Path ROOT = APP.getParent().getParent();
+    static final Path TOOLS = APP.resolve("tools");
+    static final List<String> TARGET_TOOLS = List.of(
+            "tool-github", "tool-firecrawl", "tool-postgres",
+            "tool-obsidian", "tool-cloudflare", "tool-railway");
+    static final Pattern SOURCES = Pattern.compile("(?m)^//SOURCES\\s+(\\S+)");
+    static final Pattern NETWORK = Pattern.compile(
+            "(?i)network problem|could not reach|timed out|UnknownHost|connection (refused|reset)");
+
+    static int passed = 0, failed = 0, skipped = 0;
+
+    public static void main(String[] args) throws Exception {
+        boolean offline = List.of(args).contains("--offline");
+
+        for (String name : TARGET_TOOLS) {
+            Path dir = TOOLS.resolve(name);
+            test("contract & package rules: " + name, () -> contractAndPackage(dir));
+        }
+
+        test("ApiClient: vault/env precedence, SSRF guard, HTTP error handling", NativeToolsTests::apiClientTests);
+        test("tool-github: search, repo/tree/file/releases, issues, pulls, actions, write guards", NativeToolsTests::githubTests);
+        test("tool-firecrawl: scrape, map, crawl (+workspace save), extract, SSRF guard", NativeToolsTests::firecrawlTests);
+        test("tool-postgres: DSN parser, SQL read-only guard, schema, query, execute", NativeToolsTests::postgresTests);
+        test("tool-obsidian: list, search, read (frontmatter/wikilinks/backlinks), write, path guards", NativeToolsTests::obsidianTests);
+        test("tool-cloudflare: zones, dns, workers/kv, dns_write, cache_purge, API error handling", NativeToolsTests::cloudflareTests);
+        test("tool-railway: projects, deployments/logs, masked variables, deploy_control", NativeToolsTests::railwayTests);
+
+        if (offline) {
+            skipped++;
+            System.out.println("  SKIP  packed smoke gates (--offline)");
+        } else {
+            for (String name : TARGET_TOOLS) packedSmokeGate(name);
+        }
+
+        System.out.println("\n" + passed + " passed, " + failed + " failed, " + skipped + " skipped");
+        System.exit(failed == 0 ? 0 : 1);
+    }
+
+    static void contractAndPackage(Path dir) throws Exception {
+        JsonNode pj = KernelEvent.MAPPER.readTree(Files.readString(dir.resolve("plugin.json")));
+        PluginInstallerTool.parseAndValidatePluginJson(pj.toString());
+        List<String> problems = new ArrayList<>();
+        String java = null;
+        for (JsonNode c : pj.path("launch").path("command")) if (c.asText().endsWith(".java")) java = c.asText();
+        if (java == null || !Files.isRegularFile(dir.resolve(java))) {
+            throw new AssertionError("launch.command names no .java file in " + dir);
+        }
+        String src = Files.readString(dir.resolve(java));
+        if (!src.startsWith("///usr/bin/env jbang")) problems.add(java + " lacks the JBang header");
+        var m = SOURCES.matcher(src);
+        while (m.find()) {
+            if (!Files.isRegularFile(dir.resolve(m.group(1)).normalize())) problems.add("//SOURCES not found: " + m.group(1));
+        }
+        if (pj.path("description").asText("").isBlank()) problems.add("no description");
+        Set<String> subs = texts(pj.path("subscribes")), pubs = texts(pj.path("publishes"));
+        if (!subs.contains("capability.bid.request")) problems.add("does not subscribe capability.bid.request");
+        for (String e : List.of("capability.register", "capability.result", "capability.error", "capability.bid.response")) {
+            if (!pubs.contains(e)) problems.add("does not publish " + e);
+        }
+        for (JsonNode cap : pj.path("capabilities")) {
+            String name = cap.path("name").asText(), trigger = cap.path("triggerEvent").asText();
+            if (!names(src, trigger)) problems.add(name + ": code never handles " + trigger);
+            if (!subs.contains(trigger)) problems.add(name + ": " + trigger + " is not subscribed");
+            if (cap.path("description").asText("").isBlank()) problems.add(name + ": no description");
+            cap.path("inputSchema").path("properties").fieldNames().forEachRemaining(f -> {
+                if (!src.contains("\"" + f + "\"")) problems.add(name + ": input field " + f + " is never read");
+            });
+        }
+        if (!Files.isRegularFile(dir.resolve("README.md"))) problems.add("README.md missing");
+        if (!Files.isRegularFile(dir.resolve("regression.json"))) problems.add("regression.json missing");
+        if (!problems.isEmpty()) throw new AssertionError(String.join("; ", problems));
+
+        Path tmpOut = Files.createTempDirectory("mk8-pack-test");
+        try {
+            Plugins.Local local = Plugins.find(APP, pj.path("id").asText());
+            check(local != null, "Plugins.find returned null for " + pj.path("id").asText());
+            RegistryTool.Pack pack = RegistryTool.pack(APP, local, tmpOut);
+            check(Files.isRegularFile(pack.zip()), "zip not created");
+            check(pack.files().contains("plugin.json") && pack.files().contains("README.md")
+                    && pack.files().contains("regression.json"), "required files missing in pack: " + pack.files());
+        } finally {
+            RegistryClient.deleteTree(tmpOut);
+        }
+    }
+
+    static boolean names(String src, String event) {
+        if (src.contains("\"" + event + "\"")) return true;
+        for (int i = 1; i < event.length(); i++) {
+            if (src.contains("\"" + event.substring(0, i) + "\"") && src.contains("\"" + event.substring(i) + "\"")) return true;
+        }
+        return false;
+    }
+
+    static Set<String> texts(JsonNode a) { Set<String> s = new HashSet<>(); a.forEach(n -> s.add(n.asText())); return s; }
+
+    static void apiClientTests() throws Exception {
+        expect(SecurityException.class,
+                () -> Net.requirePublic(URI.create("http://127.0.0.1:8080/api")), "loopback blocked");
+        expect(SecurityException.class,
+                () -> Net.requirePublic(URI.create("http://169.254.169.254/latest/meta-data/")), "metadata blocked");
+        expect(IllegalArgumentException.class,
+                () -> Net.requirePublic(URI.create("file:///etc/passwd")), "file scheme blocked");
+
+        var oldLookup = ApiClient.secretLookup;
+        var oldTransport = ApiClient.transport;
+        try {
+            ApiClient.secretLookup = (k, s) -> "TEST_KEY".equals(k) ? "secret-from-vault" : null;
+            check("secret-from-vault".equals(ApiClient.resolveSecret("TEST_KEY", "s-1")), "vault lookup");
+            expect(IllegalStateException.class, () -> ApiClient.requireSecret("MISSING_KEY", null, "add it"), "missing secret");
+
+            ApiClient.HttpResult unauth = new ApiClient.HttpResult(401, Map.of(), "{\"message\":\"Bad credentials\"}".getBytes(StandardCharsets.UTF_8));
+            IllegalStateException e401 = ApiClient.httpFailure(unauth, "GitHub", "GITHUB_TOKEN", 200);
+            check(e401.getMessage().contains("GITHUB_TOKEN") && e401.getMessage().contains("401"), "401 message: " + e401.getMessage());
+
+            ApiClient.HttpResult rl = new ApiClient.HttpResult(429, Map.of("Retry-After", List.of("30")), "slow down".getBytes(StandardCharsets.UTF_8));
+            IllegalStateException e429 = ApiClient.httpFailure(rl, "Firecrawl", "FIRECRAWL_API_KEY", 200);
+            check(e429.getMessage().contains("429") && e429.getMessage().contains("30s"), "429 message: " + e429.getMessage());
+        } finally {
+            ApiClient.secretLookup = oldLookup;
+            ApiClient.transport = oldTransport;
+        }
+    }
+
+    static void githubTests() throws Exception {
+        var oldLookup = ApiClient.secretLookup;
+        var oldTransport = ApiClient.transport;
+        var oldConfig = GitHubTool.config;
+        try {
+            GitHubTool.config = PluginConfig.load(TOOLS.resolve("tool-github/plugin.json").toString());
+            Map<String, String> seenAuth = new HashMap<>();
+
+            ApiClient.secretLookup = (k, s) -> null;
+            JsonNode errNoTok = invoke(GitHubTool::handle, "tool.github.issue_write",
+                    "{\"op\":\"create\",\"repo\":\"gazolla/MK8\",\"title\":\"x\"}");
+            check("capability.error".equals(errNoTok.path("type").asText()), "expected error without token");
+            check(errNoTok.path("reason").asText().contains("GITHUB_TOKEN"), "mentions token: " + errNoTok);
+
+            JsonNode badRepo = invoke(GitHubTool::handle, "tool.github.repo",
+                    "{\"op\":\"get\",\"repo\":\"../bad\"}");
+            check("capability.error".equals(badRepo.path("type").asText()), "bad repo rejected");
+
+            ApiClient.secretLookup = (k, s) -> "GITHUB_TOKEN".equals(k) ? "tok-gh-123" : null;
+            ApiClient.transport = (method, uri, headers, body, timeout, maxBytes) -> {
+                seenAuth.put(uri.getPath(), headers.getOrDefault("Authorization", ""));
+                String path = uri.getPath();
+                if ("GET".equals(method) && path.equals("/repos/gazolla/MK8")) {
+                    return okJson("{\"full_name\":\"gazolla/MK8\",\"description\":\"Microkernel\",\"private\":false,\"default_branch\":\"main\",\"language\":\"Java\",\"stargazers_count\":42,\"forks_count\":5,\"open_issues_count\":1,\"pushed_at\":\"2026-12-01T00:00:00Z\",\"html_url\":\"https://github.com/gazolla/MK8\"}");
+                }
+                if ("GET".equals(method) && path.equals("/repos/gazolla/MK8/contents/README.md")) {
+                    String b64 = Base64.getEncoder().encodeToString("# MK8 Hello".getBytes(StandardCharsets.UTF_8));
+                    return okJson("{\"name\":\"README.md\",\"sha\":\"abc\",\"size\":11,\"html_url\":\"https://github.com/gazolla/MK8/blob/main/README.md\",\"content\":\"" + b64 + "\"}");
+                }
+                if ("GET".equals(method) && path.equals("/search/repositories")) {
+                    return okJson("{\"total_count\":1,\"items\":[{\"full_name\":\"gazolla/MK8\",\"description\":\"Kernel\",\"language\":\"Java\",\"stargazers_count\":42,\"updated_at\":\"2026-12-01\",\"html_url\":\"https://github.com/gazolla/MK8\"}]}");
+                }
+                if ("GET".equals(method) && path.equals("/repos/gazolla/MK8/pulls/7")
+                        && headers.getOrDefault("Accept", "").contains("diff")) {
+                    return new ApiClient.HttpResult(200, Map.of(), "diff --git a/A.java b/A.java\n+ok\n".getBytes(StandardCharsets.UTF_8));
+                }
+                if ("GET".equals(method) && path.equals("/repos/gazolla/MK8/actions/runs")) {
+                    return okJson("{\"workflow_runs\":[{\"id\":99,\"name\":\"CI\",\"status\":\"completed\",\"conclusion\":\"success\",\"head_branch\":\"main\",\"event\":\"push\",\"created_at\":\"2026-12-01\",\"html_url\":\"https://github.com/gazolla/MK8/actions/runs/99\"}]}");
+                }
+                if ("POST".equals(method) && path.equals("/repos/gazolla/MK8/issues")) {
+                    return okJson("{\"number\":12,\"html_url\":\"https://github.com/gazolla/MK8/issues/12\"}");
+                }
+                throw new AssertionError("unexpected GitHub call: " + method + " " + uri);
+            };
+
+            JsonNode repoRes = invoke(GitHubTool::handle, "tool.github.repo", "{\"op\":\"get\",\"repo\":\"gazolla/MK8\"}");
+            check("gazolla/MK8".equals(repoRes.path("result").path("fullName").asText()), "repo get: " + repoRes);
+            check("Bearer tok-gh-123".equals(seenAuth.get("/repos/gazolla/MK8")), "auth header sent");
+
+            JsonNode fileRes = invoke(GitHubTool::handle, "tool.github.repo", "{\"op\":\"file\",\"repo\":\"gazolla/MK8\",\"path\":\"/README.md\"}");
+            check("# MK8 Hello".equals(fileRes.path("result").path("content").asText()), "base64 decoded: " + fileRes);
+
+            JsonNode searchRes = invoke(GitHubTool::handle, "tool.github.search", "{\"kind\":\"repositories\",\"query\":\"mk8\"}");
+            check(searchRes.path("result").path("totalCount").asInt() == 1, "search count");
+
+            JsonNode diffRes = invoke(GitHubTool::handle, "tool.github.pulls", "{\"op\":\"diff\",\"repo\":\"gazolla/MK8\",\"number\":7}");
+            check(diffRes.path("result").path("diff").asText().contains("+ok"), "diff content");
+
+            JsonNode actRes = invoke(GitHubTool::handle, "tool.github.actions", "{\"op\":\"runs\",\"repo\":\"gazolla/MK8\"}");
+            check("success".equals(actRes.path("result").path("runs").get(0).path("conclusion").asText()), "actions runs");
+
+            JsonNode issueRes = invoke(GitHubTool::handle, "tool.github.issue_write",
+                    "{\"op\":\"create\",\"repo\":\"gazolla/MK8\",\"title\":\"Bug\",\"labels\":[\"bug\"]}");
+            check(issueRes.path("result").path("number").asInt() == 12, "issue created: " + issueRes);
+        } finally {
+            ApiClient.secretLookup = oldLookup;
+            ApiClient.transport = oldTransport;
+            GitHubTool.config = oldConfig;
+        }
+    }
+
+    static void firecrawlTests() throws Exception {
+        var oldLookup = ApiClient.secretLookup;
+        var oldTransport = ApiClient.transport;
+        var oldConfig = FirecrawlTool.config;
+        try {
+            FirecrawlTool.config = PluginConfig.load(TOOLS.resolve("tool-firecrawl/plugin.json").toString());
+            ApiClient.secretLookup = (k, s) -> "FIRECRAWL_API_KEY".equals(k) ? "fc-test-key" : null;
+
+            JsonNode ssrf = invoke(FirecrawlTool::handle, "tool.firecrawl.scrape", "{\"url\":\"http://127.0.0.1:8080/secret\"}");
+            check("capability.error".equals(ssrf.path("type").asText()) && ssrf.path("reason").asText().contains("local or private"),
+                    "SSRF blocked: " + ssrf);
+
+            JsonNode badExtract = invoke(FirecrawlTool::handle, "tool.firecrawl.extract",
+                    "{\"urls\":[\"http://10.0.0.1/x\"],\"prompt\":\"extract\"}");
+            check("capability.error".equals(badExtract.path("type").asText()), "SSRF blocked in extract");
+
+            ApiClient.transport = (method, uri, headers, body, timeout, maxBytes) -> {
+                check("Bearer fc-test-key".equals(headers.get("Authorization")), "Firecrawl bearer header");
+                String path = uri.getPath();
+                if ("POST".equals(method) && path.equals("/v1/scrape")) {
+                    return okJson("{\"success\":true,\"data\":{\"markdown\":\"# Public Page\",\"metadata\":{\"sourceURL\":\"https://example.com\",\"title\":\"Example\",\"statusCode\":200}}}");
+                }
+                if ("POST".equals(method) && path.equals("/v1/map")) {
+                    return okJson("{\"success\":true,\"links\":[\"https://example.com/a\",\"https://example.com/b\"]}");
+                }
+                if ("POST".equals(method) && path.equals("/v1/crawl")) {
+                    return okJson("{\"success\":true,\"id\":\"job-123\"}");
+                }
+                if ("GET".equals(method) && path.equals("/v1/crawl/job-123")) {
+                    return okJson("{\"id\":\"job-123\",\"status\":\"completed\",\"total\":1,\"completed\":1,\"data\":[{\"markdown\":\"Crawled body\",\"metadata\":{\"sourceURL\":\"https://example.com\",\"title\":\"Home\"}}]}");
+                }
+                if ("POST".equals(method) && path.equals("/v1/extract")) {
+                    return okJson("{\"success\":true,\"status\":\"completed\",\"data\":{\"price\":99}}");
+                }
+                throw new AssertionError("unexpected Firecrawl call: " + method + " " + uri);
+            };
+
+            JsonNode scrape = invoke(FirecrawlTool::handle, "tool.firecrawl.scrape", "{\"url\":\"https://example.com\"}");
+            check("# Public Page".equals(scrape.path("result").path("markdown").asText()), "scrape: " + scrape);
+
+            JsonNode map = invoke(FirecrawlTool::handle, "tool.firecrawl.map", "{\"url\":\"https://example.com\",\"limit\":5}");
+            check(map.path("result").path("count").asInt() == 2, "map count: " + map);
+
+            JsonNode crawl = invoke(FirecrawlTool::handle, "tool.firecrawl.crawl", "{\"op\":\"wait\",\"url\":\"https://example.com\"}");
+            check("completed".equals(crawl.path("result").path("status").asText()), "crawl wait: " + crawl);
+            check("Crawled body".equals(crawl.path("result").path("pages").get(0).path("markdown").asText()), "crawl body");
+
+            JsonNode extract = invoke(FirecrawlTool::handle, "tool.firecrawl.extract",
+                    "{\"urls\":[\"https://example.com/*\"],\"prompt\":\"price\"}");
+            check(extract.path("result").path("data").path("price").asInt() == 99, "extract data: " + extract);
+        } finally {
+            ApiClient.secretLookup = oldLookup;
+            ApiClient.transport = oldTransport;
+            FirecrawlTool.config = oldConfig;
+        }
+    }
+
+    static void postgresTests() throws Exception {
+        var oldLookup = PostgresTool.secretLookup;
+        var oldOpener = PostgresTool.opener;
+        var oldConfig = PostgresTool.config;
+        try {
+            PostgresTool.config = PluginConfig.load(TOOLS.resolve("tool-postgres/plugin.json").toString());
+
+            PostgresTool.ParsedDsn d1 = PostgresTool.parseDsn("postgresql://alice:s%40cret@db.example.com:5433/mydb", "require");
+            check("jdbc:postgresql://db.example.com:5433/mydb?sslmode=require".equals(d1.jdbcUrl()), "jdbcUrl: " + d1.jdbcUrl());
+            check("alice".equals(d1.user()) && "s@cret".equals(d1.password()), "decoded credentials");
+
+            PostgresTool.requireReadOnlySql("SELECT id, name FROM users WHERE note = 'a;b'");
+            PostgresTool.requireReadOnlySql("/* comment */ WITH cte AS (SELECT 1) SELECT * FROM cte;");
+            PostgresTool.requireReadOnlySql("SELECT $$hello; DELETE FROM x$$ AS val");
+            expect(IllegalArgumentException.class, () -> PostgresTool.requireReadOnlySql("DELETE FROM users"), "DELETE blocked");
+            expect(IllegalArgumentException.class, () -> PostgresTool.requireReadOnlySql("SELECT 1; DROP TABLE users"), "multi-stmt blocked");
+            expect(IllegalArgumentException.class, () -> PostgresTool.requireReadOnlySql("EXPLAIN ANALYZE DELETE FROM users"), "EXPLAIN ANALYZE DELETE blocked");
+
+            PostgresTool.secretLookup = (k, s) -> null;
+            JsonNode missingErr = invoke(PostgresTool::handle, "tool.postgres.schema", "{\"op\":\"tables\"}");
+            check("capability.error".equals(missingErr.path("type").asText()) && missingErr.path("reason").asText().contains("POSTGRES_URL"),
+                    "missing secret: " + missingErr);
+
+            PostgresTool.secretLookup = (k, s) -> "POSTGRES_URL".equals(k) ? "postgresql://u:p@db.example.com:5432/app" : null;
+            List<String> recordedSql = new ArrayList<>();
+            PostgresTool.opener = (dsn, timeout) -> fakeConnection(recordedSql);
+
+            JsonNode q = invoke(PostgresTool::handle, "tool.postgres.query", "{\"sql\":\"SELECT id, name FROM items WHERE id = ?\",\"params\":[\"7\"]}");
+            check(q.path("result").path("rowCount").asInt() == 1, "query rowCount: " + q);
+            check("sample".equals(q.path("result").path("rows").get(0).path("name").asText()), "query row value");
+            check(recordedSql.stream().anyMatch(s -> s.equals("SET TRANSACTION READ ONLY")), "READ ONLY enforced");
+
+            JsonNode ex = invoke(PostgresTool::handle, "tool.postgres.execute", "{\"sql\":\"UPDATE items SET name = ? WHERE id = ?\",\"params\":[\"new\",\"7\"]}");
+            check(ex.path("result").path("affectedRows").asInt() == 2, "execute affectedRows: " + ex);
+        } finally {
+            PostgresTool.secretLookup = oldLookup;
+            PostgresTool.opener = oldOpener;
+            PostgresTool.config = oldConfig;
+        }
+    }
+
+    static void obsidianTests() throws Exception {
+        var oldOverride = ObsidianTool.vaultOverride;
+        var oldConfig = ObsidianTool.config;
+        Path vault = Files.createTempDirectory("obsidian-vault");
+        try {
+            ObsidianTool.config = PluginConfig.load(TOOLS.resolve("tool-obsidian/plugin.json").toString());
+            ObsidianTool.vaultOverride = vault;
+
+            JsonNode trav = invoke(ObsidianTool::handle, "tool.obsidian.read", "{\"path\":\"../../etc/passwd\"}");
+            check("capability.error".equals(trav.path("type").asText()), "traversal blocked: " + trav);
+            JsonNode hidden = invoke(ObsidianTool::handle, "tool.obsidian.list", "{\"folder\":\".obsidian\"}");
+            check("capability.error".equals(hidden.path("type").asText()), ".obsidian blocked: " + hidden);
+
+            JsonNode c1 = invoke(ObsidianTool::handle, "tool.obsidian.write",
+                    "{\"op\":\"create\",\"path\":\"Projects/MK8\",\"content\":\"# MK8\\nSee [[Architecture]] #java\",\"frontmatter\":{\"title\":\"MK8 Note\",\"tags\":[\"kernel\"]}}");
+            check("Projects/MK8.md".equals(c1.path("result").path("path").asText()), "created MK8: " + c1);
+
+            JsonNode dup = invoke(ObsidianTool::handle, "tool.obsidian.write",
+                    "{\"op\":\"create\",\"path\":\"Projects/MK8.md\",\"content\":\"dup\"}");
+            check("capability.error".equals(dup.path("type").asText()), "overwrite=false refuses existing");
+
+            invoke(ObsidianTool::handle, "tool.obsidian.write",
+                    "{\"op\":\"create\",\"path\":\"Architecture.md\",\"content\":\"Layers and [[Projects/MK8|MK8]]\"}");
+
+            JsonNode list = invoke(ObsidianTool::handle, "tool.obsidian.list", "{\"tag\":\"java\"}");
+            check(list.path("result").path("count").asInt() == 1, "tag filter count: " + list);
+
+            JsonNode search = invoke(ObsidianTool::handle, "tool.obsidian.search", "{\"query\":\"Architecture\"}");
+            check(search.path("result").path("count").asInt() == 2, "search matches: " + search);
+
+            JsonNode read = invoke(ObsidianTool::handle, "tool.obsidian.read", "{\"path\":\"Architecture\"}");
+            check("Architecture".equals(read.path("result").path("title").asText()), "title");
+            check(read.path("result").path("backlinks").toString().contains("Projects/MK8.md"), "backlinks: " + read);
+
+            JsonNode daily = invoke(ObsidianTool::handle, "tool.obsidian.write",
+                    "{\"op\":\"daily_append\",\"content\":\"- Checked all tests\"}");
+            check(daily.path("result").path("path").asText().startsWith("Daily/"), "daily path: " + daily);
+        } finally {
+            ObsidianTool.vaultOverride = oldOverride;
+            ObsidianTool.config = oldConfig;
+            RegistryClient.deleteTree(vault);
+        }
+    }
+
+    static void cloudflareTests() throws Exception {
+        var oldLookup = ApiClient.secretLookup;
+        var oldTransport = ApiClient.transport;
+        var oldConfig = CloudflareTool.config;
+        try {
+            CloudflareTool.config = PluginConfig.load(TOOLS.resolve("tool-cloudflare/plugin.json").toString());
+            ApiClient.secretLookup = (k, s) -> "CLOUDFLARE_API_TOKEN".equals(k) ? "cf-tok-123" : null;
+            ApiClient.transport = (method, uri, headers, body, timeout, maxBytes) -> {
+                check("Bearer cf-tok-123".equals(headers.get("Authorization")), "CF bearer header");
+                String p = uri.getPath();
+                if ("GET".equals(method) && p.equals("/client/v4/zones")) {
+                    return okJson("{\"success\":true,\"result\":[{\"id\":\"z1\",\"name\":\"example.com\",\"status\":\"active\",\"paused\":false,\"plan\":{\"name\":\"Free\"}}]}");
+                }
+                if ("GET".equals(method) && p.equals("/client/v4/zones/z1/dns_records")) {
+                    return okJson("{\"success\":true,\"result\":[{\"id\":\"r1\",\"type\":\"A\",\"name\":\"api.example.com\",\"content\":\"1.2.3.4\",\"ttl\":1,\"proxied\":true}]}");
+                }
+                if ("GET".equals(method) && p.equals("/client/v4/accounts/acc1/storage/kv/namespaces/ns1/values/cfg")) {
+                    return new ApiClient.HttpResult(200, Map.of(), "{\"flag\":true}".getBytes(StandardCharsets.UTF_8));
+                }
+                if ("POST".equals(method) && p.equals("/client/v4/zones/z1/dns_records")) {
+                    return okJson("{\"success\":true,\"result\":{\"id\":\"r2\",\"name\":\"new.example.com\",\"type\":\"CNAME\"}}");
+                }
+                if ("POST".equals(method) && p.equals("/client/v4/zones/z1/purge_cache")) {
+                    return okJson("{\"success\":true,\"result\":{\"id\":\"z1\"}}");
+                }
+                throw new AssertionError("unexpected CF call: " + method + " " + uri);
+            };
+
+            JsonNode zones = invoke(CloudflareTool::handle, "tool.cloudflare.zones", "{\"op\":\"list\"}");
+            check("example.com".equals(zones.path("result").path("zones").get(0).path("name").asText()), "zones: " + zones);
+
+            JsonNode dns = invoke(CloudflareTool::handle, "tool.cloudflare.dns", "{\"op\":\"list\",\"zoneId\":\"z1\"}");
+            check("1.2.3.4".equals(dns.path("result").path("records").get(0).path("content").asText()), "dns: " + dns);
+
+            JsonNode kv = invoke(CloudflareTool::handle, "tool.cloudflare.workers",
+                    "{\"op\":\"kv_get\",\"accountId\":\"acc1\",\"namespaceId\":\"ns1\",\"key\":\"cfg\"}");
+            check(kv.path("result").path("value").asText().contains("flag"), "kv_get: " + kv);
+
+            JsonNode dnsW = invoke(CloudflareTool::handle, "tool.cloudflare.dns_write",
+                    "{\"op\":\"create\",\"zoneId\":\"z1\",\"type\":\"CNAME\",\"name\":\"new.example.com\",\"content\":\"target.example.com\"}");
+            check("r2".equals(dnsW.path("result").path("id").asText()), "dns_write: " + dnsW);
+
+            JsonNode purge = invoke(CloudflareTool::handle, "tool.cloudflare.cache_purge",
+                    "{\"zoneId\":\"z1\",\"files\":[\"https://example.com/app.js\"]}");
+            check("z1".equals(purge.path("result").path("id").asText()), "cache_purge: " + purge);
+        } finally {
+            ApiClient.secretLookup = oldLookup;
+            ApiClient.transport = oldTransport;
+            CloudflareTool.config = oldConfig;
+        }
+    }
+
+    static void railwayTests() throws Exception {
+        var oldLookup = ApiClient.secretLookup;
+        var oldTransport = ApiClient.transport;
+        var oldConfig = RailwayTool.config;
+        try {
+            RailwayTool.config = PluginConfig.load(TOOLS.resolve("tool-railway/plugin.json").toString());
+            ApiClient.secretLookup = (k, s) -> "RAILWAY_TOKEN".equals(k) ? "rw-tok-123" : null;
+            ApiClient.transport = (method, uri, headers, body, timeout, maxBytes) -> {
+                check("Bearer rw-tok-123".equals(headers.get("Authorization")), "Railway bearer header");
+                JsonNode req = KernelEvent.MAPPER.readTree(new String(body, StandardCharsets.UTF_8));
+                String q = req.path("query").asText("");
+                if (q.contains("projects(")) {
+                    return okJson("{\"data\":{\"projects\":{\"edges\":[{\"node\":{\"id\":\"p1\",\"name\":\"mk8-api\"}}]}}}");
+                }
+                if (q.contains("deploymentLogs(")) {
+                    return okJson("{\"data\":{\"deploymentLogs\":[{\"timestamp\":\"t1\",\"severity\":\"INFO\",\"message\":\"Server listening\"}]}}");
+                }
+                if (q.contains("variables(")) {
+                    return okJson("{\"data\":{\"variables\":{\"DB_PASS\":\"super-secret-value\",\"PORT\":\"8080\"}}}");
+                }
+                if (q.contains("deploymentRedeploy(")) {
+                    return okJson("{\"data\":{\"deploymentRedeploy\":{\"id\":\"d1\",\"status\":\"DEPLOYING\"}}}");
+                }
+                throw new AssertionError("unexpected Railway GraphQL: " + q);
+            };
+
+            JsonNode projs = invoke(RailwayTool::handle, "tool.railway.projects", "{\"op\":\"list\"}");
+            check("mk8-api".equals(projs.path("result").path("projects").get(0).path("name").asText()), "projects: " + projs);
+
+            JsonNode logs = invoke(RailwayTool::handle, "tool.railway.deployments", "{\"op\":\"logs\",\"deploymentId\":\"d1\"}");
+            check("Server listening".equals(logs.path("result").path("logs").get(0).path("message").asText()), "logs: " + logs);
+
+            JsonNode vars = invoke(RailwayTool::handle, "tool.railway.variables", "{\"projectId\":\"p1\",\"environmentId\":\"e1\"}");
+            check("***".equals(vars.path("result").path("variables").path("DB_PASS").asText()), "masked secret: " + vars);
+            check(!vars.toString().contains("super-secret-value"), "secret value never leaked");
+
+            JsonNode redep = invoke(RailwayTool::handle, "tool.railway.deploy_control", "{\"op\":\"redeploy\",\"deploymentId\":\"d1\"}");
+            check("DEPLOYING".equals(redep.path("result").path("data").path("deploymentRedeploy").path("status").asText()), "redeploy: " + redep);
+        } finally {
+            ApiClient.secretLookup = oldLookup;
+            ApiClient.transport = oldTransport;
+            RailwayTool.config = oldConfig;
+        }
+    }
+
+    static Connection fakeConnection(List<String> recordedSql) {
+        Statement st = (Statement) Proxy.newProxyInstance(NativeToolsTests.class.getClassLoader(), new Class<?>[]{Statement.class},
+                (p, m, a) -> {
+                    if ("execute".equals(m.getName()) && a != null && a.length == 1) { recordedSql.add(String.valueOf(a[0])); return false; }
+                    if ("close".equals(m.getName())) return null;
+                    return defaultVal(m.getReturnType());
+                });
+        ResultSetMetaData md = (ResultSetMetaData) Proxy.newProxyInstance(NativeToolsTests.class.getClassLoader(), new Class<?>[]{ResultSetMetaData.class},
+                (p, m, a) -> switch (m.getName()) {
+                    case "getColumnCount" -> 2;
+                    case "getColumnLabel" -> ((Integer) a[0]) == 1 ? "id" : "name";
+                    default -> defaultVal(m.getReturnType());
+                });
+        int[] rowIdx = {0};
+        ResultSet rs = (ResultSet) Proxy.newProxyInstance(NativeToolsTests.class.getClassLoader(), new Class<?>[]{ResultSet.class},
+                (p, m, a) -> switch (m.getName()) {
+                    case "getMetaData" -> md;
+                    case "next" -> (++rowIdx[0]) == 1;
+                    case "getObject" -> ((Integer) a[0]) == 1 ? 7L : "sample";
+                    case "close" -> null;
+                    default -> defaultVal(m.getReturnType());
+                });
+        PreparedStatement ps = (PreparedStatement) Proxy.newProxyInstance(NativeToolsTests.class.getClassLoader(), new Class<?>[]{PreparedStatement.class},
+                (p, m, a) -> switch (m.getName()) {
+                    case "executeQuery" -> rs;
+                    case "execute" -> false;
+                    case "getUpdateCount" -> 2;
+                    case "close" -> null;
+                    default -> defaultVal(m.getReturnType());
+                });
+        return (Connection) Proxy.newProxyInstance(NativeToolsTests.class.getClassLoader(), new Class<?>[]{Connection.class},
+                (p, m, a) -> switch (m.getName()) {
+                    case "createStatement" -> st;
+                    case "prepareStatement" -> { recordedSql.add(String.valueOf(a[0])); yield ps; }
+                    case "close", "commit", "rollback", "setAutoCommit", "setReadOnly" -> null;
+                    default -> defaultVal(m.getReturnType());
+                });
+    }
+
+    static Object defaultVal(Class<?> t) {
+        if (t == boolean.class) return false;
+        if (t == int.class) return 0;
+        if (t == long.class) return 0L;
+        if (t == double.class) return 0.0;
+        return null;
+    }
+
+    static void packedSmokeGate(String name) {
+        Path tool = TOOLS.resolve(name);
+        Path packTmp = null;
+        Path dest = TOOLS.resolve("_nt-" + name);
+        try {
+            Plugins.Local local = Plugins.find(APP, name);
+            check(local != null, "Plugins.find missing " + name);
+            packTmp = Files.createTempDirectory("nt-pack-" + name);
+            RegistryTool.Pack pack = RegistryTool.pack(APP, local, packTmp);
+
+            var cases = PluginInstallerTool.loadSuite(tool);
+            check(!cases.isEmpty(), name + " regression.json is empty");
+            JsonNode pj = pack.manifest();
+            String javaFile = pj.path("launch").path("command").get(1).asText();
+
+            PluginInstallerTool.deleteDirectory(dest);
+            PluginInstallerTool.copyDir(pack.dir(), dest);
+            PluginInstallerTool.prebuild(dest, javaFile, null);
+            String summary = PluginInstallerTool.smokeGate(ROOT, dest, pj, null, cases, cases.size(), null);
+            pass("packed smoke gate: " + name + " — " + summary);
+        } catch (Throwable t) {
+            String why = String.valueOf(t.getMessage());
+            if (NETWORK.matcher(why).find()) {
+                skipped++;
+                System.out.println("  SKIP  packed smoke gate: " + name + " (network: " + why + ")");
+            } else {
+                failed++;
+                System.out.println("  FAIL  packed smoke gate: " + name + " -> " + why);
+            }
+        } finally {
+            if (packTmp != null) try { RegistryClient.deleteTree(packTmp); } catch (Exception ignored) {}
+            for (int i = 0; i < 20 && Files.exists(dest); i++) {
+                try { PluginInstallerTool.deleteDirectory(dest); } catch (Exception ignored) {}
+                if (Files.exists(dest)) try { Thread.sleep(250); } catch (InterruptedException e) { break; }
+            }
+        }
+    }
+
+    @FunctionalInterface interface Handler { void handle(String json, java.io.OutputStream out) throws Exception; }
+    @FunctionalInterface interface Body { void run() throws Exception; }
+
+    static JsonNode invoke(Handler h, String capability, String inputJson) throws Exception {
+        String payload = "{\"name\":\"" + capability + "\",\"input\":" + inputJson + "}";
+        String ev = KernelEvent.MAPPER.writeValueAsString(KernelEvent.withCorrelation(
+                "capability." + capability, payload, "test", "corr-1", "console-local"));
+        var out = new ByteArrayOutputStream();
+        h.handle(ev, out);
+        byte[] bytes = out.toByteArray();
+        String frame = KernelEvent.readFrame(new java.io.ByteArrayInputStream(bytes));
+        KernelEvent resp = KernelEvent.MAPPER.readValue(frame, KernelEvent.class);
+        var root = KernelEvent.MAPPER.createObjectNode();
+        root.put("type", resp.type());
+        JsonNode p = KernelEvent.MAPPER.readTree(resp.payload());
+        if (p.has("result")) root.set("result", p.get("result"));
+        if (p.has("reason")) root.put("reason", p.get("reason").asText());
+        return root;
+    }
+
+    static ApiClient.HttpResult okJson(String json) {
+        return new ApiClient.HttpResult(200, Map.of("Content-Type", List.of("application/json")), json.getBytes(StandardCharsets.UTF_8));
+    }
+
+    static void test(String name, Body b) {
+        try { b.run(); pass(name); }
+        catch (Throwable t) { failed++; System.out.println("  FAIL  " + name + " -> " + t.getMessage()); t.printStackTrace(System.out); }
+    }
+
+    static void expect(Class<? extends Throwable> type, Body b, String what) {
+        try { b.run(); }
+        catch (Throwable t) { if (type.isInstance(t)) return; throw new AssertionError(what + ": expected " + type.getSimpleName() + ", got " + t); }
+        throw new AssertionError(what + ": expected " + type.getSimpleName() + ", nothing thrown");
+    }
+
+    static void check(boolean ok, String why) { if (!ok) throw new AssertionError(why); }
+    static void pass(String what) { passed++; System.out.println("  PASS  " + what); }
+}

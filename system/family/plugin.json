@@ -1,0 +1,417 @@
+{
+  "id": "family",
+  "type": "system",
+  "version": "1.0.0",
+  "requires": {
+    "platform": ">=1.0.3"
+  },
+  "accessPolicy": true,
+  "description": "Kiwi for a household: several people, each in her own conversations — who is in the house (admin, membro or crianca), spaces, and recados between them. The only plugin that knows what a person is: it publishes the house's access policy (a generic contract) that the kernel's AccessInterceptor, the channels and the context apply. Without it, Kiwi has one owner, as always.",
+  "lifecycle": {
+    "mode": "persistent"
+  },
+  "capabilities": [
+    {
+      "name": "person.list",
+      "description": "Who is in the house: each person's id, name and role (admin or membro), and you (who is talking). An admin also sees everyone's accounts and every space; a member sees only the people she shares a space with, and her own spaces. Use it to tell people apart (two with the same first name: ask which) before a recado.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.person.list",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [],
+        "optional": [],
+        "properties": {}
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "people",
+        "family"
+      ]
+    },
+    {
+      "name": "person.invite",
+      "guarded": true,
+      "description": "Invite someone to the house: returns a one-time code (8 characters, valid 24 h) that the person sends as '/entrar <code>' to Kiwi in a private conversation on any channel; she then joins with that account, in the spaces given (default familia), with no id to copy. Only someone who takes care of the house invites. Give the code to the owner to pass on; never post it in a group.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.person.invite",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Her name, as the house calls her"
+          },
+          "spaces": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Spaces she joins (default: familia)"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "membro",
+              "admin",
+              "crianca"
+            ],
+            "description": "crianca: a child — never admin; refused what her 'deny' tags name, quiet at night, guided as a child"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "name": "person.add",
+      "guarded": true,
+      "description": "Admin only: adds a person to the house. channel is her account as <channel>:<id> — e.g. telegram:123456789, the id the bot shows her when she writes to it before being allowed. role: membro (default) or admin. She joins the space 'familia' with the admins, so recados between them work at once; she can talk to Kiwi right away, no restart.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.person.add",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "name",
+          "channel"
+        ],
+        "optional": [
+          "role"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Her name, as she is called"
+          },
+          "channel": {
+            "type": "string",
+            "description": "<channel>:<account id>, e.g. telegram:123456789"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "membro",
+              "admin",
+              "crianca"
+            ],
+            "description": "crianca: a child — never admin; refused what her 'deny' tags name, quiet at night, guided as a child"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "people",
+        "family"
+      ]
+    },
+    {
+      "name": "person.update",
+      "guarded": true,
+      "description": "Admin only: changes a person — name, role (the house always keeps one admin), addChannel / removeChannel (<channel>:<id>). Also to give the owner her real name (the registry starts calling her 'Dono'). For a child (role crianca): quiet, deny, guardians, born.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.person.update",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "id"
+        ],
+        "optional": [
+          "name",
+          "role",
+          "addChannel",
+          "removeChannel",
+          "quiet",
+          "deny",
+          "guardians",
+          "born"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Her id (person.list)"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "membro",
+              "admin",
+              "crianca"
+            ],
+            "description": "crianca: a child — never admin; refused what her 'deny' tags name, quiet at night, guided as a child"
+          },
+          "addChannel": {
+            "type": "string"
+          },
+          "removeChannel": {
+            "type": "string"
+          },
+          "quiet": {
+            "type": "string",
+            "description": "A child's quiet hours, HH:MM-HH:MM (e.g. 21:00-07:00): her messages wait; '-' none; '' the default"
+          },
+          "deny": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A child's refused capability tags: external (sends outside the house, the default), web (the open internet)"
+          },
+          "guardians": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A child's guardians (adults sharing a space with her); empty = the house's admins"
+          },
+          "born": {
+            "type": "string",
+            "description": "A child's birth date yyyy-MM-dd (her age guides the language)"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "people",
+        "family"
+      ]
+    },
+    {
+      "name": "person.remove",
+      "guarded": true,
+      "description": "Admin only: removes a person; her accounts stop reaching Kiwi at once (no restart). Her files are kept. The last admin cannot be removed.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.person.remove",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "id"
+        ],
+        "optional": [],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Her id (person.list)"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "people",
+        "family"
+      ]
+    },
+    {
+      "name": "space.set",
+      "guarded": true,
+      "description": "Admin only: a space of the house and who is in it (person ids); people who share a space can leave recados for each other. Empty members removes the space.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.space.set",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "name",
+          "members"
+        ],
+        "optional": [],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Person ids"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "people",
+        "family"
+      ]
+    },
+    {
+      "name": "space.notify",
+      "description": "A recado: delivers a short message to another person of the house, in her own conversations (never to anyone else), signed with the sender's name. to: her id or name. Refused when they share no space (an admin may leave a recado for anyone). Use it when someone says 'avisa a Ana que…' / 'diz pro Pedro…'. She gets a \"Visto\" to answer; the sender is told when she sees it, and an unseen one is brought up again when she next talks to Kiwi.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.space.notify",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "to",
+          "text"
+        ],
+        "optional": [
+          "voice"
+        ],
+        "properties": {
+          "to": {
+            "type": "string",
+            "description": "The person's id or name"
+          },
+          "text": {
+            "type": "string",
+            "description": "The message, in the sender's words"
+          },
+          "voice": {
+            "type": "boolean",
+            "description": "Also spoken, as a voice message, where her channel can speak ('manda por voz')"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "people",
+        "family"
+      ]
+    },
+    {
+      "name": "access.policy",
+      "description": "The house's access policy (principals: id, name, guarded, notices, primary, accounts, sessions). For plugins that need it at start; it is also published as the access.policy event after every change.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.access.policy",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [],
+        "optional": [],
+        "properties": {}
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "people",
+        "family"
+      ]
+    },
+    {
+      "name": "recado.list",
+      "version": "1.0.0",
+      "description": "The caller's latest recados (to her or from her), with when each was seen ('tenho recado?', 'a Ana viu meu recado?').",
+      "tags": [
+        "family",
+        "recado"
+      ],
+      "triggerEvent": "capability.recado.list",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1,
+      "inputSchema": {
+        "properties": {},
+        "required": [],
+        "optional": []
+      },
+      "outputSchema": {
+        "type": "object",
+        "description": "{recados: [{id, from, fromName, to, text, at, seen, reminded}]}"
+      }
+    }
+  ],
+  "subscribes": [
+    "plugin.ready",
+    "channel.accounts",
+    "channel.join",
+    "channel.link",
+    "capability.bid.request",
+    "capability.person.list",
+    "capability.person.add",
+    "capability.person.update",
+    "capability.person.remove",
+    "capability.space.set",
+    "capability.space.notify",
+    "capability.access.policy",
+    "notice.ack",
+    "chat.prompt",
+    "capability.recado.list",
+    "capability.person.invite"
+  ],
+  "publishes": [
+    "access.policy",
+    "owner.notify",
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "Family",
+    "command": [
+      "jbang",
+      "FamilyPlugin.java"
+    ],
+    "order": 15,
+    "interactive": false
+  },
+  "config": {
+    "childQuiet": "21:00-07:00",
+    "childDeny": [
+      "external"
+    ]
+  }
+}

@@ -1,0 +1,570 @@
+{
+  "id": "gmail",
+  "type": "tool",
+  "version": "1.1.0",
+  "requires": {
+    "platform": ">=1.0.3"
+  },
+  "description": "The owner's Gmail end to end — search with Gmail's own syntax, read messages and whole threads, send, reply in thread, forward with attachments, drafts, labels, archive/star/trash in bulk, save attachments, an inbox briefing and one-click unsubscribe. Needs only the Gmail address and an app password (the same vault secrets as the email-sender tool).",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 600
+  },
+  "capabilities": [
+    {
+      "name": "tool.gmail.search",
+      "description": "Search the owner's Gmail with the same syntax as the Gmail search box (from:, to:, subject:, is:unread, is:starred, has:attachment, label:, category:promotions, newer_than:7d, after:2026/12/01, in:trash, in:spam, \"exact phrase\", OR, -word…). Returns the newest matches first, each with id, thread, date, from, subject, snippet, labels, unread/starred and a Gmail link. Default query: in:inbox. Use the returned ids with the other gmail tools.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.gmail.search",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "optional": [
+          "query",
+          "max"
+        ],
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Gmail search, e.g. 'is:unread from:bank newer_than:3d' (default in:inbox)"
+          },
+          "max": {
+            "type": "integer",
+            "description": "How many messages to return, 1-50 (default 15)"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "{query, total, shown, messages:[{id, thread, date, from, to, subject, snippet, labels, unread, starred, attachments, link}]}"
+          }
+        }
+      },
+      "bidWeight": 1.0,
+      "tags": [
+        "tool",
+        "email",
+        "gmail"
+      ]
+    },
+    {
+      "name": "tool.gmail.read",
+      "description": "Read one Gmail message in full (headers, text body, labels, attachment list), or with thread=true the whole conversation in order. Reading never marks the message as read.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.gmail.read",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "id"
+        ],
+        "optional": [
+          "thread",
+          "maxChars"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Message id from tool.gmail.search (a Gmail link also works)"
+          },
+          "thread": {
+            "type": "boolean",
+            "description": "true: return every message of the conversation"
+          },
+          "maxChars": {
+            "type": "integer",
+            "description": "Body length cap per message (default 8000, or 3000 per message in a thread)"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "{message:{…, body, attachments:[{index, name, type, bytes}], canUnsubscribe}} or {thread, subject, count, messages:[…]}"
+          }
+        }
+      },
+      "bidWeight": 1.0,
+      "tags": [
+        "tool",
+        "email",
+        "gmail"
+      ]
+    },
+    {
+      "name": "tool.gmail.send",
+      "description": "Send an email from the owner's Gmail (it appears in Sent), or with draft=true save it in Drafts for the owner to review and send. Sending is immediate and cannot be undone: unless the owner already approved recipients and text, prefer draft=true. Several recipients are allowed (comma-separated or a list); attachments are files inside workspace/.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.gmail.send",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "to",
+          "subject"
+        ],
+        "optional": [
+          "cc",
+          "bcc",
+          "body",
+          "html",
+          "attachments",
+          "draft"
+        ],
+        "properties": {
+          "to": {
+            "type": "string",
+            "description": "Recipient(s), comma-separated"
+          },
+          "cc": {
+            "type": "string",
+            "description": "Cc recipient(s), comma-separated"
+          },
+          "bcc": {
+            "type": "string",
+            "description": "Bcc recipient(s), comma-separated"
+          },
+          "subject": {
+            "type": "string",
+            "description": "Subject"
+          },
+          "body": {
+            "type": "string",
+            "description": "Plain-text body (required unless html is given)"
+          },
+          "html": {
+            "type": "string",
+            "description": "Optional HTML body; the plain text is kept as the alternative"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Files inside workspace/, e.g. [\"workspace/report.pdf\"]"
+          },
+          "draft": {
+            "type": "boolean",
+            "description": "true: save in Drafts instead of sending"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "{done, subject, …}"
+          }
+        }
+      },
+      "bidWeight": 1.0,
+      "tags": [
+        "tool",
+        "email",
+        "gmail",
+        "external"
+      ]
+    },
+    {
+      "name": "tool.gmail.reply",
+      "description": "Reply to a Gmail message in the same thread, quoting the original; replyAll=true also answers everyone in To/Cc (never the owner). draft=true saves the reply in Drafts instead of sending. Optional attachments from workspace/.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.gmail.reply",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "id",
+          "body"
+        ],
+        "optional": [
+          "replyAll",
+          "attachments",
+          "draft"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Message id to answer"
+          },
+          "body": {
+            "type": "string",
+            "description": "The reply text (the original is quoted below it)"
+          },
+          "replyAll": {
+            "type": "boolean",
+            "description": "true: reply to all"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Files inside workspace/"
+          },
+          "draft": {
+            "type": "boolean",
+            "description": "true: save in Drafts instead of sending"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "{done, subject}"
+          }
+        }
+      },
+      "bidWeight": 1.0,
+      "tags": [
+        "tool",
+        "email",
+        "gmail",
+        "external"
+      ]
+    },
+    {
+      "name": "tool.gmail.forward",
+      "description": "Forward a Gmail message, with its attachments, to one or more people, with an optional note on top. draft=true saves it in Drafts instead of sending.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.gmail.forward",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "id",
+          "to"
+        ],
+        "optional": [
+          "cc",
+          "note",
+          "draft"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Message id to forward"
+          },
+          "to": {
+            "type": "string",
+            "description": "Recipient(s), comma-separated"
+          },
+          "cc": {
+            "type": "string",
+            "description": "Cc recipient(s), comma-separated"
+          },
+          "note": {
+            "type": "string",
+            "description": "Text above the forwarded message"
+          },
+          "draft": {
+            "type": "boolean",
+            "description": "true: save in Drafts instead of sending"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "{done, subject, attachments}"
+          }
+        }
+      },
+      "bidWeight": 1.0,
+      "tags": [
+        "tool",
+        "email",
+        "gmail",
+        "external"
+      ]
+    },
+    {
+      "name": "tool.gmail.organize",
+      "description": "Organize Gmail messages — given ids, or every match of a Gmail search (query, up to max). action: read, unread, star, unstar, archive, inbox, important, unimportant, trash, untrash, spam, notspam; and/or addLabels / removeLabels (user labels, created when missing). Nothing is ever deleted for good: trash keeps messages 30 days. E.g. {query:'category:promotions older_than:30d', action:'archive'}.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.gmail.organize",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "optional": [
+          "ids",
+          "query",
+          "action",
+          "addLabels",
+          "removeLabels",
+          "max"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Message ids (up to 100)"
+          },
+          "query": {
+            "type": "string",
+            "description": "Or a Gmail search: every match is changed (up to max)"
+          },
+          "action": {
+            "type": "string",
+            "description": "read|unread|star|unstar|archive|inbox|important|unimportant|trash|untrash|spam|notspam"
+          },
+          "addLabels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "User labels to add"
+          },
+          "removeLabels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "User labels to remove"
+          },
+          "max": {
+            "type": "integer",
+            "description": "With query: the most messages to change, newest first (default 50, up to 500)"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "{done, count, ids, notFound}"
+          }
+        }
+      },
+      "bidWeight": 1.0,
+      "tags": [
+        "tool",
+        "email",
+        "gmail"
+      ]
+    },
+    {
+      "name": "tool.gmail.labels",
+      "description": "List the owner's Gmail labels (counts=true adds total and unread per label), or create, rename (rename + to) or delete one user label. Deleting a label keeps its messages.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.gmail.labels",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "optional": [
+          "counts",
+          "create",
+          "rename",
+          "to",
+          "delete"
+        ],
+        "properties": {
+          "counts": {
+            "type": "boolean",
+            "description": "true: include total and unread counts"
+          },
+          "create": {
+            "type": "string",
+            "description": "Label to create (use / for nesting, e.g. Finance/Bills)"
+          },
+          "rename": {
+            "type": "string",
+            "description": "Label to rename (with 'to')"
+          },
+          "to": {
+            "type": "string",
+            "description": "New name for 'rename'"
+          },
+          "delete": {
+            "type": "string",
+            "description": "Label to delete"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "{labels:[{name, system, total?, unread?}]} or {done}"
+          }
+        }
+      },
+      "bidWeight": 1.0,
+      "tags": [
+        "tool",
+        "email",
+        "gmail"
+      ]
+    },
+    {
+      "name": "tool.gmail.attachments",
+      "description": "Save the attachments of a Gmail message into workspace/gmail/<date>-<subject>/ — all of them, or only one by index (from tool.gmail.read). The files are delivered to the owner's chat and can be passed to other tools.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.gmail.attachments",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "id"
+        ],
+        "optional": [
+          "index"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Message id"
+          },
+          "index": {
+            "type": "integer",
+            "description": "Only this attachment (0-based, as tool.gmail.read lists them)"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "{saved:[{name, path, bytes}]}"
+          }
+        }
+      },
+      "bidWeight": 1.0,
+      "tags": [
+        "tool",
+        "email",
+        "gmail",
+        "filesystem"
+      ]
+    },
+    {
+      "name": "tool.gmail.digest",
+      "description": "An inbox briefing as data, for 'how is my email?' or a morning summary: unread count, mail received in the last N hours by category (primary, social, promotions, updates, forums), top senders, important unread, recent messages from real people (not newsletters or no-reply robots) and starred ones.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.gmail.digest",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "optional": [
+          "hours",
+          "max"
+        ],
+        "properties": {
+          "hours": {
+            "type": "integer",
+            "description": "The window to look at, in hours (default 24, up to 744)"
+          },
+          "max": {
+            "type": "integer",
+            "description": "Messages per list (default 8, up to 25)"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "{account, since, unreadInInbox, received, byCategory, topSenders, importantUnread, fromPeople, starred}"
+          }
+        }
+      },
+      "bidWeight": 1.0,
+      "tags": [
+        "tool",
+        "email",
+        "gmail"
+      ]
+    },
+    {
+      "name": "tool.gmail.unsubscribe",
+      "description": "Unsubscribe from a mailing list through the message's own List-Unsubscribe header: the standard one-click request, or an unsubscribe email; when the sender offers only a web page, returns the link for the owner. archiveAll=true also archives that sender's mail still in the inbox.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.gmail.unsubscribe",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "id"
+        ],
+        "optional": [
+          "archiveAll"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Id of a message from the list"
+          },
+          "archiveAll": {
+            "type": "boolean",
+            "description": "true: also archive that sender's messages in the inbox"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "{done, from, openThisLink?, archived?}"
+          }
+        }
+      },
+      "bidWeight": 1.0,
+      "tags": [
+        "tool",
+        "email",
+        "gmail",
+        "external"
+      ]
+    }
+  ],
+  "subscribes": [
+    "capability.tool.gmail.search",
+    "capability.tool.gmail.read",
+    "capability.tool.gmail.send",
+    "capability.tool.gmail.reply",
+    "capability.tool.gmail.forward",
+    "capability.tool.gmail.organize",
+    "capability.tool.gmail.labels",
+    "capability.tool.gmail.attachments",
+    "capability.tool.gmail.digest",
+    "capability.tool.gmail.unsubscribe",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response",
+    "capability.invoke",
+    "workspace.file.updated"
+  ],
+  "config": {
+    "fromName": "",
+    "quoteHeader": "On {date}, {from} wrote:",
+    "maxRecipients": 20,
+    "maxBulk": 500
+  },
+  "secrets": [
+    {
+      "key": "EMAIL_SMTP_USERNAME",
+      "prompt": "Your Gmail address (e.g. name@gmail.com)",
+      "help": "The same account the email-sender tool uses: one setup serves both.",
+      "account": [
+        "pessoal"
+      ]
+    },
+    {
+      "key": "EMAIL_SMTP_PASSWORD",
+      "prompt": "A Google app password for that Gmail (16 letters)",
+      "help": "myaccount.google.com/apppasswords (2-Step Verification must be on) → create one named Kiwi → paste the 16 letters. Not your account password; revoke it there any time.",
+      "account": [
+        "pessoal"
+      ]
+    }
+  ],
+  "launch": {
+    "name": "Gmail",
+    "command": [
+      "jbang",
+      "GmailTool.java"
+    ],
+    "order": 30
+  }
+}

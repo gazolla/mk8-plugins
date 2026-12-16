@@ -1,0 +1,181 @@
+{
+  "id": "gmail-watch",
+  "type": "system",
+  "version": "1.1.0",
+  "requires": {
+    "platform": ">=1.0.3"
+  },
+  "description": "Tells the owner the moment mail that matters reaches the Gmail inbox (IMAP IDLE): by default primary mail written by people, with sender, subject, a snippet and the id. Quiet hours and a mute hold alerts and send one summary after. Waits quietly while the Gmail secrets are missing.",
+  "lifecycle": {
+    "mode": "persistent"
+  },
+  "config": {
+    "notifyQuery": "category:primary",
+    "peopleOnly": true,
+    "quietHours": "23:00-07:00",
+    "enabled": true,
+    "template": "📧 {from}\n{subject}\n{snippet}\n(id {id})",
+    "maxCatchUp": 5,
+    "idleRefreshMinutes": 25,
+    "retryMinutes": 5
+  },
+  "secrets": [
+    {
+      "key": "EMAIL_SMTP_USERNAME",
+      "prompt": "Your Gmail address (e.g. name@gmail.com)",
+      "help": "The same account as the gmail and email-sender tools: one setup serves all.",
+      "account": [
+        "pessoal"
+      ]
+    },
+    {
+      "key": "EMAIL_SMTP_PASSWORD",
+      "prompt": "A Google app password for that Gmail (16 letters)",
+      "help": "myaccount.google.com/apppasswords (2-Step Verification must be on) → create one named Kiwi.",
+      "account": [
+        "pessoal"
+      ]
+    }
+  ],
+  "capabilities": [
+    {
+      "name": "system.gmail.watch.status",
+      "description": "Whether new-email alerts are on: status (watching, waiting-secrets, paused, reconnecting, login-refused), the account, alerts sent, alerts held, mute and quiet hours, the notify query.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.system.gmail.watch.status",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "properties": {}
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "{status, account, alertsSent, held, mutedUntil?, notifyQuery, peopleOnly, quietHours, silencedNow, enabled, lastError?}"
+          }
+        }
+      },
+      "bidWeight": 1.0,
+      "tags": [
+        "email",
+        "gmail",
+        "awareness"
+      ]
+    },
+    {
+      "name": "system.gmail.watch.mute",
+      "description": "Silence new-email alerts for a while ('don't tell me about email until 18:00'): minutes, or until (HH:mm, or yyyy-MM-ddTHH:mm); off=true turns them back on. What arrives meanwhile comes as one summary afterwards.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.system.gmail.watch.mute",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "optional": [
+          "minutes",
+          "until",
+          "off"
+        ],
+        "properties": {
+          "minutes": {
+            "type": "integer",
+            "description": "Silence for this many minutes"
+          },
+          "until": {
+            "type": "string",
+            "description": "Silence until this time: HH:mm (next occurrence) or yyyy-MM-ddTHH:mm"
+          },
+          "off": {
+            "type": "boolean",
+            "description": "true: end the silence now"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        }
+      },
+      "bidWeight": 1.0,
+      "tags": [
+        "email",
+        "gmail",
+        "awareness"
+      ]
+    },
+    {
+      "name": "system.gmail.watch.config",
+      "description": "Change which new emails trigger an alert, kept across restarts: notifyQuery (a Gmail search, e.g. 'category:primary OR from:mybank.com'), peopleOnly (false: also newsletters and robots that match), quietHours ('22:00-07:00' or 'off'), enabled (false: stop watching), reset (back to the defaults). Returns the status.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.system.gmail.watch.config",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "optional": [
+          "notifyQuery",
+          "peopleOnly",
+          "quietHours",
+          "enabled",
+          "reset"
+        ],
+        "properties": {
+          "notifyQuery": {
+            "type": "string",
+            "description": "Gmail search that new mail must match"
+          },
+          "peopleOnly": {
+            "type": "boolean",
+            "description": "true: only mail written by people"
+          },
+          "quietHours": {
+            "type": "string",
+            "description": "HH:mm-HH:mm, or off"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "false: stop watching; true: start again"
+          },
+          "reset": {
+            "type": "boolean",
+            "description": "true: forget the changes made from the chat"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "the status, as system.gmail.watch.status"
+          }
+        }
+      },
+      "bidWeight": 1.0,
+      "tags": [
+        "email",
+        "gmail",
+        "awareness"
+      ]
+    }
+  ],
+  "subscribes": [
+    "capability.system.gmail.watch.status",
+    "capability.system.gmail.watch.mute",
+    "capability.system.gmail.watch.config",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response",
+    "capability.invoke",
+    "owner.notify"
+  ],
+  "launch": {
+    "name": "GmailWatch",
+    "command": [
+      "jbang",
+      "GmailWatchPlugin.java"
+    ],
+    "order": 26
+  }
+}

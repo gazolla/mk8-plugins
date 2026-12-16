@@ -1,0 +1,15 @@
+# Build & staging output
+dist/
+_stage*/
+*.class
+*.jar
+
+# OS / IDE / environment
+.env
+.env.*
+.DS_Store
+.idea/
+.vscode/
+.jbang/
+target/
+logs/

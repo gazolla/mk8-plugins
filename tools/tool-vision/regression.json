@@ -1,0 +1,14 @@
+{
+  "cases": [
+    {
+      "capability": "tool.vision.describe",
+      "input": {
+        "file": "nao-existe.jpg"
+      },
+      "error": true,
+      "contains": [
+        "not found"
+      ]
+    }
+  ]
+}

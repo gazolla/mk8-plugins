@@ -1,0 +1,30 @@
+{
+  "id": "dashboard",
+  "type": "system",
+  "version": "1.1.0",
+  "requires": { "platform": ">=1.0.0" },
+  "description": "Real-time view of the system in the browser (HTTP + SSE on localhost:8080): plugins, agents, traces, logs, blackboard, diagnostics. Read-only.",
+  "lifecycle": { "mode": "persistent" },
+
+  "subscribes": [
+    "chat.prompt", "chat.response", "access.policy",
+    "capability.register", "capability.invoke", "capability.result", "capability.error",
+    "capability.bid.request", "capability.bid.response",
+    "agent.spawn", "agent.ready", "agent.busy", "agent.idle",
+    "workflow.dag", "workflow.dag.result", "workflow.dag.error", "workflow.dag.cancelled",
+    "workflow.dag.task.start", "workflow.dag.task.done", "workflow.dag.task.failed",
+    "blackboard.query.result", "blackboard.read.result",
+    "plugin.register", "plugin.load", "plugin.ready", "system.catalog.ready",
+    "kernel.error", "health.response"
+  ],
+  "wildcardSubscribes": ["blackboard.updated.*"],
+  "observe": true,
+  "publishes": ["blackboard.query", "capability.invoke"],
+
+  "launch": {
+    "name": "Dashboard",
+    "command": ["jbang", "DashboardPlugin.java"],
+    "order": 30,
+    "delayAfterMs": 500
+  }
+}

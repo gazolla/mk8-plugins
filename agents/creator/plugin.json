@@ -1,0 +1,98 @@
+{
+  "id": "creator",
+  "type": "agent",
+  "version": "1.2.2",
+  "requires": {"platform": ">=1.0.0", "plugins": ["coder", "plugin-installer"]},
+  "description": "On-demand plugin creation agent. Orchestrates the full pipeline: code generation → code review → installation → spawn. Creates new MK8 plugins (tool, agent, or system) from a natural language spec.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 1800
+  },
+  "llm": {
+    "model": "openai/gpt-6.1-terra",
+    "fallbacks": [ { "model": "anthropic/claude-sonnet-5.5" } ],
+    "provider": "openrouter",
+    "maxTokens": 16384,
+    "temperature": 0.2
+  },
+  "agent": {
+    "skillsDir": ".",
+    "include": ["../team.md"],
+    "briefing": { "capability": "context.load", "input": { "scope": "lessons" }, "title": "Team lessons that may apply to this task" },
+    "maxRounds": 20,
+    "maxDelegations": 10,
+    "maxToolCalls": 20,
+    "toolResultMax": 80000,
+    "maxConcurrentMissions": 1,
+    "seeInternalTools": true,
+    "toolTags": ["filesystem", "install", "code", "research", "lessons"]
+  },
+  "capabilities": [
+    {
+      "name": "agent.create",
+      "description": "Create a new MK8 plugin from a natural language spec. Generates code, reviews it, installs it in the correct directory, and spawns it. Returns confirmation with the plugin name and registered capabilities. With modify=true it changes an INSTALLED plugin instead (type and name required; spec = the change): it reads the current version, generates the changed one and only PROPOSES it (gated by its regression suite, with a reviewable diff) — nothing is installed; the result carries the proposalId. Team card — owns: \"a plugin new or changed\", up to the installed plugin or the proposal; delivers: the installed plugin, or a proposal with diff + assumptions, or SBAR; ask it for: creating a tool, plugin or agent, or changing one that is installed (\"altere / corrija / melhore o plugin X\") — in round 1, never explaining how or writing code; not for: fetching a file from the internet (the colleague who researches); something a capability already does (use it); how to call: spec = the owner's words in full; to change an installed plugin also modify=true and name (type only if known); it runs in the background: tell the owner once \"Estou cuidando disso: <o quê>. Você vê cada passo aqui e o resultado chega nesta conversa.\" and stop; no approval request first — the owner's message is the request; when my result comes back: installed → confirm in one sentence; a proposal → its proposalId, what changes, the assumptions, and that it is applied only when the owner says \"aplique a proposta <id>\"; SBAR (it failed) → the problem-solving route, once, with the report verbatim; does not: write code itself, apply a proposal.",
+      "version": "1.1.0",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": ["spec"],
+        "optional": ["type", "name", "overwrite", "modify"],
+        "properties": {
+          "spec": {
+            "type": "string",
+            "description": "Natural language description of what the plugin should do"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["tool", "agent", "system"],
+            "description": "Plugin type (inferred from spec if omitted)"
+          },
+          "name": {
+            "type": "string",
+            "description": "Plugin name, e.g. 'weather-tool' (inferred from spec if omitted)"
+          },
+          "overwrite": {
+            "type": "boolean",
+            "description": "If true, kill the existing process and reinstall. Use for auto-healing after runtime errors."
+          },
+          "modify": {
+            "type": "boolean",
+            "description": "If true, propose a change to the installed plugin <type>/<name> described by spec; nothing is installed (see tool.plugin.propose)."
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "Confirmation: plugin name, install path, capabilities and smoke gate outcome (or the proposalId and diff summary in modify mode)"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["agent", "create", "plugin", "background"]
+    }
+  ],
+  "subscribes": [
+    "message.creator",
+    "capability.bid.request",
+    "capability.result",
+    "system.catalog.ready"
+  ],
+  "publishes": [
+    "chat.thinking",
+    "capability.register",
+    "capability.invoke",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response",
+    "blackboard.read",
+    "blackboard.write"
+  ],
+  "launch": {
+    "name": "Creator",
+    "command": ["jbang", "../../../../agent/Agent.java", "."],
+    "order": 40,
+    "delayAfterMs": 300
+  }
+}

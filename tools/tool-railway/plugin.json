@@ -1,0 +1,169 @@
+{
+  "id": "tool-railway",
+  "type": "tool",
+  "version": "1.0.0",
+  "requires": {
+    "platform": ">=1.0.3",
+    "capabilities": ["secret.get"]
+  },
+  "description": "Native Railway GraphQL v2 client: inspect projects/environments/services, check deployments and build/deploy logs, list masked variable names, and perform guarded redeploy/restart/rollback.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "config": {
+    "apiBaseUrl": "https://backboard.railway.app/graphql/v2",
+    "defaultProjectId": "",
+    "timeoutSeconds": 25,
+    "defaultLimit": 20,
+    "maxLimit": 50,
+    "maxLogsLines": 200,
+    "maxChars": 15000,
+    "maxResponseBytes": 2097152,
+    "maskVariableValues": true
+  },
+  "envFrom": ["RAILWAY_API_URL", "RAILWAY_PROJECT_ID"],
+  "envMeta": {
+    "RAILWAY_API_URL": {
+      "prompt": "Railway GraphQL API endpoint (optional; defaults to https://backboard.railway.app/graphql/v2)",
+      "secret": false,
+      "optional": true
+    },
+    "RAILWAY_PROJECT_ID": {
+      "prompt": "Default Railway project ID when omitted in calls (optional)",
+      "secret": false,
+      "optional": true
+    }
+  },
+  "secrets": [
+    {
+      "key": "RAILWAY_TOKEN",
+      "prompt": "Railway API token",
+      "help": "https://railway.com/account/tokens — create an Account or Project API token. Kept encrypted in the vault."
+    }
+  ],
+  "capabilities": [
+    {
+      "name": "tool.railway.projects",
+      "description": "List Railway projects or inspect a specific project's environments and services.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.railway.projects",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 180,
+      "tags": ["tool", "railway", "infra", "deploy"],
+      "inputSchema": {
+        "required": ["op"],
+        "optional": ["projectId", "limit"],
+        "properties": {
+          "op": { "type": "string", "enum": ["list", "get"], "description": "List projects or inspect one project" },
+          "projectId": { "type": "string", "description": "Project ID (for get; falls back to RAILWAY_PROJECT_ID)" },
+          "limit": { "type": "integer", "description": "Maximum projects to return" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.railway.deployments",
+      "description": "List deployments for a service/environment, inspect one deployment or read deployment logs.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.railway.deployments",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 60,
+      "tags": ["tool", "railway", "infra", "deploy"],
+      "inputSchema": {
+        "required": ["op"],
+        "optional": ["projectId", "serviceId", "environmentId", "deploymentId", "limit"],
+        "properties": {
+          "op": { "type": "string", "enum": ["list", "get", "logs"], "description": "Deployment inspection operation" },
+          "projectId": { "type": "string", "description": "Project ID (optional if RAILWAY_PROJECT_ID is set)" },
+          "serviceId": { "type": "string", "description": "Service ID filter for list" },
+          "environmentId": { "type": "string", "description": "Environment ID filter for list" },
+          "deploymentId": { "type": "string", "description": "Deployment ID (required for get and logs)" },
+          "limit": { "type": "integer", "description": "Maximum deployments or log lines to return" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.railway.variables",
+      "description": "List environment variable names configured for a Railway project/environment/service (values are masked by default so secrets stay protected).",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.railway.variables",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 120,
+      "tags": ["tool", "railway", "infra", "deploy"],
+      "inputSchema": {
+        "required": ["environmentId"],
+        "optional": ["projectId", "serviceId"],
+        "properties": {
+          "projectId": { "type": "string", "description": "Railway project ID (optional when RAILWAY_PROJECT_ID is set)" },
+          "environmentId": { "type": "string", "description": "Railway environment ID" },
+          "serviceId": { "type": "string", "description": "Optional service ID" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.railway.deploy_control",
+      "description": "Trigger redeploy, restart or rollback of a Railway deployment. Guarded external mutation.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.railway.deploy_control",
+      "replyEvent": "capability.result",
+      "sensitive": true,
+      "guarded": true,
+      "tags": ["tool", "railway", "infra", "external"],
+      "inputSchema": {
+        "required": ["op", "deploymentId"],
+        "optional": ["serviceId", "environmentId"],
+        "properties": {
+          "op": { "type": "string", "enum": ["redeploy", "restart", "rollback"], "description": "Deployment control action" },
+          "deploymentId": { "type": "string", "description": "Target Railway deployment ID" },
+          "serviceId": { "type": "string", "description": "Optional service ID context" },
+          "environmentId": { "type": "string", "description": "Optional environment ID context" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    }
+  ],
+  "subscribes": [
+    "capability.tool.railway.projects",
+    "capability.tool.railway.deployments",
+    "capability.tool.railway.variables",
+    "capability.tool.railway.deploy_control",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "Railway",
+    "command": ["jbang", "RailwayTool.java"],
+    "order": 30,
+    "delayAfterMs": 0
+  }
+}

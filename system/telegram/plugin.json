@@ -1,0 +1,198 @@
+{
+  "id": "telegram",
+  "type": "system",
+  "version": "1.3.0",
+  "requires": {
+    "platform": ">=1.0.3"
+  },
+  "description": "Kiwi on Telegram: talk to your assistant in a private chat. Onboarding from the chat (bot token from @BotFather in the vault, then a one-tap pairing link), the status message edited into the answer, reactions, rich Markdown, message effects, photos and documents in and out, voice messages transcribed and answered by voice, secrets typed in the chat and deleted at once. Long-polling: no public URL.",
+  "lifecycle": {
+    "mode": "persistent"
+  },
+  "setup": {
+    "command": [
+      "jbang",
+      "TelegramSetup.java"
+    ],
+    "title": "Telegram bot",
+    "asks": [
+      "TELEGRAM_BOT_TOKEN",
+      "TELEGRAM_ALLOWED_USERS"
+    ]
+  },
+  "envFrom": [
+    "TELEGRAM_BOT_TOKEN",
+    "TELEGRAM_ALLOWED_USERS"
+  ],
+  "envMeta": {
+    "TELEGRAM_BOT_TOKEN": {
+      "prompt": "Telegram bot token from @BotFather (optional here: Kiwi can also ask for it in the chat and keep it in the vault)",
+      "secret": true,
+      "optional": true
+    },
+    "TELEGRAM_ALLOWED_USERS": {
+      "prompt": "Comma-separated Telegram user IDs allowed to message the bot (optional: accounts can also be linked with a pairing code)",
+      "optional": true
+    }
+  },
+  "capabilities": [
+    {
+      "name": "system.telegram.send",
+      "description": "Send a rich Telegram message (Markdown is rendered as Telegram HTML with bold, italic, code, quotes and custom emojis). Provide 'message' (required) and optionally 'sessionId' to target one owner chat: a session id ('tg-<chatId>...') or the chat id itself, which keeps working after restarts (omit to broadcast to all owner chats); also optional 'effect' (confetti|fire|heart|thumbs_up), 'silent', or 'protect'.",
+      "version": "1.1.0",
+      "triggerEvent": "capability.system.telegram.send",
+      "tags": [
+        "notification",
+        "messaging",
+        "telegram"
+      ],
+      "inputSchema": {
+        "required": [
+          "message"
+        ],
+        "optional": [
+          "sessionId",
+          "effect",
+          "silent",
+          "protect"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "Text to send (Markdown supported and rendered richly)"
+          },
+          "sessionId": {
+            "type": "string",
+            "description": "Target chat: a session id or the chat id itself (stable across restarts); omit to broadcast"
+          },
+          "effect": {
+            "type": "string",
+            "description": "Optional animated message effect in private chats: confetti, fire, heart, thumbs_up"
+          },
+          "silent": {
+            "type": "boolean",
+            "description": "Send without notification sound"
+          },
+          "protect": {
+            "type": "boolean",
+            "description": "Protect message content from forwarding/saving"
+          }
+        },
+        "type": "object"
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "system.telegram.setup",
+      "description": "Connect Kiwi to Telegram, step by step — use it when the owner asks to connect, set up or check Telegram. Without the bot token it answers with an error saying TELEGRAM_BOT_TOKEN is not set and how the owner gets it from @BotFather: ask the owner for that secret, then call setup again. With the token it returns the state, the bot's @username, the linked accounts and, while nobody is linked (or with action 'pair'), a one-tap pairing link (t.me/<bot>?start=<code>) and the code, with the exact next step to tell the owner. action 'unpair' with userId unlinks an account.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.system.telegram.setup",
+      "tags": [
+        "setup",
+        "messaging",
+        "telegram"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "status",
+              "pair",
+              "unpair"
+            ],
+            "description": "status (default), pair (a fresh pairing code) or unpair."
+          },
+          "userId": {
+            "type": "string",
+            "description": "The Telegram user id to unlink (action unpair)."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "bot": {
+            "type": "string"
+          },
+          "linkedAccounts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pairingLink": {
+            "type": "string"
+          },
+          "pairingCode": {
+            "type": "string"
+          },
+          "nextStep": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ],
+  "secrets": [
+    {
+      "key": "TELEGRAM_BOT_TOKEN",
+      "prompt": "Telegram bot token from @BotFather",
+      "help": "In Telegram open https://t.me/BotFather → /newbot → choose a name and a username ending in 'bot' → BotFather answers with the token. Send it here: it is kept in Kiwi's vault and the message is deleted. A TELEGRAM_BOT_TOKEN in .env also works (and wins)."
+    }
+  ],
+  "config": {
+    "language": "auto",
+    "pairingMinutes": 30
+  },
+  "subscribes": [
+    "access.policy",
+    "plugin.ready",
+    "chat.response",
+    "chat.typing",
+    "chat.thinking",
+    "secret.elicit",
+    "owner.notify",
+    "system.error",
+    "triage.alive",
+    "workspace.file.updated",
+    "capability.bid.request",
+    "capability.system.telegram.send",
+    "capability.system.telegram.setup"
+  ],
+  "publishes": [
+    "channel.accounts",
+    "channel.join",
+    "channel.link",
+    "notice.ack",
+    "chat.prompt",
+    "owner.notify",
+    "capability.invoke",
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "Telegram",
+    "command": [
+      "jbang",
+      "TelegramPlugin.java"
+    ],
+    "order": 45,
+    "interactive": false
+  }
+}

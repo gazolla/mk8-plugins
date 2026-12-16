@@ -1,0 +1,57 @@
+///usr/bin/env jbang "$0" "$@" ; exit $?
+//JAVA 21+
+//SOURCES Stage.java
+
+import java.nio.file.*;
+import java.util.*;
+
+/**
+ * Test — portable test runner for mk8-plugins.
+ *
+ * Stages plugins + shared helpers into a temporary app folder inside an MK8 platform checkout,
+ * validates recipes, builds every plugin, runs NativeToolsTests and isolated-kernel smoke gates.
+ *
+ * Usage:
+ *   jbang scripts/Test.java [--mk8 <path>] [--plugin a,b] [--offline] [--skip-smoke]
+ */
+public class Test {
+
+    public static void main(String[] args) throws Exception {
+        Path repo = Stage.resolveRepoRoot();
+        Path mk8 = Stage.resolveMk8Root(repo, Stage.flagValue(args, "--mk8"));
+        Set<String> filter = Stage.csvFlag(args, "--plugin");
+        boolean offline = Stage.hasFlag(args, "--offline");
+        boolean skipSmoke = Stage.hasFlag(args, "--skip-smoke");
+
+        System.out.println("[TEST] mk8-plugins=" + repo);
+        System.out.println("[TEST] MK8=" + mk8 + (filter.isEmpty() ? "" : " filter=" + filter));
+
+        Set<String> nativeTools = Set.of(
+                "tool-github", "tool-firecrawl", "tool-postgres",
+                "tool-obsidian", "tool-cloudflare", "tool-railway");
+        boolean runNative = filter.isEmpty() || filter.stream().anyMatch(nativeTools::contains);
+        Set<String> stageFilter = new LinkedHashSet<>(filter);
+        if (!stageFilter.isEmpty() && runNative) stageFilter.addAll(nativeTools);
+
+        int exitCode = 0;
+        Path stage = Stage.createStage(repo, mk8, stageFilter);
+        try {
+            List<String> verifyArgs = new ArrayList<>();
+            verifyArgs.add("scripts/StagedVerify.java");
+            if (filter.isEmpty()) verifyArgs.add("--verify-recipes");
+            else Stage.appendFlags(verifyArgs, "--plugin", filter);
+            if (offline) verifyArgs.add("--offline");
+            if (skipSmoke) verifyArgs.add("--skip-smoke");
+
+            exitCode = Stage.runJbang(stage, verifyArgs.toArray(String[]::new));
+            if (exitCode == 0 && runNative) {
+                System.out.println("\n[TEST] Running tests/NativeToolsTests.java...");
+                exitCode = Stage.runJbang(stage, "tests/NativeToolsTests.java", "--offline");
+            }
+            if (exitCode == 0) System.out.println("\n[TEST] ALL CHECKS PASSED");
+        } finally {
+            Stage.deleteTree(stage);
+        }
+        if (exitCode != 0) System.exit(exitCode);
+    }
+}

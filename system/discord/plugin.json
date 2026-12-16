@@ -1,0 +1,245 @@
+{
+  "id": "discord",
+  "type": "system",
+  "version": "1.0.0-beta.3",
+  "requires": {
+    "platform": ">=1.0.3"
+  },
+  "description": "Kiwi on Discord: talk to your assistant in a DM, by mentioning it in a server channel or with /ask. Onboarding from the chat (bot token in the vault, invite link, one-time pairing code), an animated live status that turns into the answer, reactions, embeds, polls, files, images and voice messages in and out, and secrets typed in a private Discord form, never in the chat. Gateway + REST, no library, no public URL.",
+  "lifecycle": {
+    "mode": "persistent"
+  },
+  "capabilities": [
+    {
+      "name": "system.discord.send",
+      "description": "Send a message to the owner on Discord: to one conversation (sessionId: a session id 'dc-…' or the owner's Discord user id; stable across restarts) or to every owner conversation (omit sessionId). Markdown is rendered. Optional: title, color (green|red|yellow|orange|blue|blurple|#RRGGBB), imageUrl, url (title link) and silent make it a rich embed; links [{label, url}] add up to 5 link buttons.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.system.discord.send",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "Text to send (Markdown)."
+          },
+          "sessionId": {
+            "type": "string",
+            "description": "Target conversation; omit to send to every owner conversation."
+          },
+          "title": {
+            "type": "string",
+            "description": "Embed title."
+          },
+          "color": {
+            "type": "string",
+            "description": "Embed color: green, red, yellow, orange, blue, blurple or #RRGGBB."
+          },
+          "imageUrl": {
+            "type": "string",
+            "description": "An https image shown in the embed."
+          },
+          "url": {
+            "type": "string",
+            "description": "Link of the embed title."
+          },
+          "silent": {
+            "type": "boolean",
+            "description": "Deliver without a notification sound."
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Up to 5 link buttons."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        }
+      },
+      "tags": [
+        "notification",
+        "messaging",
+        "discord"
+      ]
+    },
+    {
+      "name": "system.discord.poll",
+      "description": "Start a native Discord poll for the owner: question, 2–10 answers, open for hours (1–768, default 24), optionally multiSelect; to one conversation (sessionId) or every owner conversation.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.system.discord.poll",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "question",
+          "answers"
+        ],
+        "properties": {
+          "question": {
+            "type": "string",
+            "description": "Up to 300 characters."
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "2 to 10 answers, up to 55 characters each."
+          },
+          "hours": {
+            "type": "integer",
+            "description": "How long the poll stays open (1–768, default 24)."
+          },
+          "multiSelect": {
+            "type": "boolean",
+            "description": "Allow choosing several answers."
+          },
+          "sessionId": {
+            "type": "string",
+            "description": "Target conversation; omit for every owner conversation."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        }
+      },
+      "tags": [
+        "messaging",
+        "discord"
+      ]
+    },
+    {
+      "name": "system.discord.setup",
+      "description": "Connect Kiwi to Discord, step by step — use it when the owner asks to connect, set up or check Discord. Without the bot token it answers with an error saying DISCORD_BOT_TOKEN is not set and how the owner gets it: ask the owner for that secret, then call setup again. With the token it returns the state, the bot's name, its servers, the invite link and, while no account is linked (or with action 'pair'), a one-time pairing code with the exact next step to tell the owner. action 'unpair' with userId unlinks an account.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.system.discord.setup",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "status",
+              "pair",
+              "unpair"
+            ],
+            "description": "status (default), pair (a fresh pairing code) or unpair."
+          },
+          "userId": {
+            "type": "string",
+            "description": "The Discord user id to unlink (action unpair)."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "bot": {
+            "type": "string"
+          },
+          "servers": {
+            "type": "integer"
+          },
+          "linkedAccounts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "inviteUrl": {
+            "type": "string"
+          },
+          "pairingCode": {
+            "type": "string"
+          },
+          "nextStep": {
+            "type": "string"
+          }
+        }
+      },
+      "tags": [
+        "setup",
+        "messaging",
+        "discord"
+      ]
+    }
+  ],
+  "secrets": [
+    {
+      "key": "DISCORD_BOT_TOKEN",
+      "prompt": "Discord bot token (Developer Portal → your application → Bot → Reset Token)",
+      "help": "https://discord.com/developers/applications → New Application → Bot → Reset Token. Copy the token and send it here; it is stored in Kiwi's vault and never shown in the chat."
+    }
+  ],
+  "config": {
+    "language": "auto",
+    "spinnerMs": 1500,
+    "presence": true,
+    "guildMentions": true,
+    "readAllMessages": false,
+    "maxUploadMB": 10,
+    "pairingMinutes": 30
+  },
+  "subscribes": [
+    "access.policy",
+    "plugin.ready",
+    "chat.response",
+    "chat.typing",
+    "chat.thinking",
+    "secret.elicit",
+    "owner.notify",
+    "system.error",
+    "triage.alive",
+    "workspace.file.updated",
+    "capability.bid.request",
+    "capability.system.discord.send",
+    "capability.system.discord.poll",
+    "capability.system.discord.setup"
+  ],
+  "publishes": [
+    "channel.accounts",
+    "channel.join",
+    "channel.link",
+    "notice.ack",
+    "chat.prompt",
+    "owner.notify",
+    "capability.invoke",
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "Discord",
+    "command": [
+      "jbang",
+      "DiscordPlugin.java"
+    ],
+    "order": 46
+  }
+}

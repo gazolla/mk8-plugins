@@ -1,0 +1,134 @@
+{
+  "id": "tool-postgres",
+  "type": "tool",
+  "version": "1.0.0",
+  "requires": {
+    "platform": ">=1.0.3",
+    "capabilities": ["secret.get"]
+  },
+  "description": "Native PostgreSQL JDBC client: inspect schemas/tables/indexes/views, run read-only parameterized SQL queries, and run guarded write statements when explicitly approved.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "config": {
+    "connectTimeoutSeconds": 10,
+    "queryTimeoutSeconds": 30,
+    "defaultMaxRows": 100,
+    "maxRowsLimit": 1000,
+    "maxCellChars": 1000,
+    "defaultSchema": "public",
+    "defaultSslMode": "",
+    "allowWriteStatements": true
+  },
+  "envFrom": ["POSTGRES_SSLMODE"],
+  "envMeta": {
+    "POSTGRES_SSLMODE": {
+      "prompt": "Default PostgreSQL sslmode when omitted from POSTGRES_URL (optional, e.g. require)",
+      "secret": false,
+      "optional": true
+    }
+  },
+  "secrets": [
+    {
+      "key": "POSTGRES_URL",
+      "prompt": "PostgreSQL connection URL (postgresql://user:password@host:5432/database?sslmode=require)",
+      "help": "Full PostgreSQL URI or jdbc:postgresql:// URL kept encrypted in the vault. Never logged or sent to the LLM."
+    }
+  ],
+  "capabilities": [
+    {
+      "name": "tool.postgres.schema",
+      "description": "Inspect PostgreSQL tables, columns, indexes or views in a schema via parameterized metadata queries.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.postgres.schema",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 300,
+      "tags": ["tool", "postgres", "database", "sql"],
+      "inputSchema": {
+        "required": ["op"],
+        "optional": ["schema", "table"],
+        "properties": {
+          "op": { "type": "string", "enum": ["tables", "describe", "indexes", "views"], "description": "Schema inspection operation" },
+          "schema": { "type": "string", "description": "PostgreSQL schema name (defaults to config defaultSchema)" },
+          "table": { "type": "string", "description": "Table name (required for describe; optional filter for indexes)" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.postgres.query",
+      "description": "Execute a read-only PostgreSQL query (SELECT, WITH or EXPLAIN) using positional PreparedStatement parameters (?) and row/timeout limits.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.postgres.query",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 120,
+      "tags": ["tool", "postgres", "database", "sql"],
+      "inputSchema": {
+        "required": ["sql"],
+        "optional": ["params", "maxRows", "timeoutSeconds"],
+        "properties": {
+          "sql": { "type": "string", "description": "Single read-only SELECT, WITH or EXPLAIN SQL statement (use ? placeholders with params)" },
+          "params": { "type": "array", "items": { "type": "string" }, "description": "Optional positional parameters bound to ? placeholders" },
+          "maxRows": { "type": "integer", "description": "Maximum rows returned (capped by maxRowsLimit)" },
+          "timeoutSeconds": { "type": "integer", "description": "Query timeout in seconds" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.postgres.execute",
+      "description": "Execute a single parameterized write SQL statement (INSERT, UPDATE, DELETE or DDL) in a transaction. Guarded capability for owner-approved changes.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.postgres.execute",
+      "replyEvent": "capability.result",
+      "sensitive": true,
+      "guarded": true,
+      "tags": ["tool", "postgres", "database", "external"],
+      "inputSchema": {
+        "required": ["sql"],
+        "optional": ["params", "timeoutSeconds"],
+        "properties": {
+          "sql": { "type": "string", "description": "Single parameterized SQL write statement (use ? placeholders with params)" },
+          "params": { "type": "array", "items": { "type": "string" }, "description": "Optional positional parameters bound to ? placeholders" },
+          "timeoutSeconds": { "type": "integer", "description": "Statement timeout in seconds" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    }
+  ],
+  "subscribes": [
+    "capability.tool.postgres.schema",
+    "capability.tool.postgres.query",
+    "capability.tool.postgres.execute",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "PostgreSQL",
+    "command": ["jbang", "PostgresTool.java"],
+    "order": 30,
+    "delayAfterMs": 0
+  }
+}

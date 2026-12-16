@@ -1,0 +1,19 @@
+{
+  "cases": [
+    {
+      "capability": "tool.compute",
+      "input": { "code": "var a = new BigDecimal(\"60500\"); var b = new BigDecimal(\"43000\");\nIO.println(b.subtract(a).multiply(BigDecimal.valueOf(100)).divide(a, 2, RoundingMode.HALF_UP) + \"%\");" },
+      "contains": ["-28.93%"]
+    },
+    {
+      "capability": "tool.compute",
+      "input": { "code": "//DEPS org.apache.commons:commons-math3\nimport org.apache.commons.math3.stat.descriptive.DescriptiveStatistics;\nvar s = new DescriptiveStatistics(new double[]{3, 5, 7});\nIO.println(\"mean=\" + s.getMean() + \" max=\" + s.getMax());" },
+      "contains": ["mean=5.0 max=7.0"]
+    },
+    {
+      "capability": "tool.compute",
+      "input": { "code": "var n = In.JSON.readTree(\"[[1,\\\"10\\\"],[2,\\\"30\\\"]]\");\nIO.println(LocalDate.of(2026, 12, 6).plusDays(n.size()) + \" \" + n.get(1).get(1).asDouble());" },
+      "contains": ["2026-12-08 30.0"]
+    }
+  ]
+}

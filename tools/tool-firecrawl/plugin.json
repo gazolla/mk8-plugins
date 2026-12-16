@@ -1,0 +1,171 @@
+{
+  "id": "tool-firecrawl",
+  "type": "tool",
+  "version": "1.0.0",
+  "requires": {
+    "platform": ">=1.0.3",
+    "capabilities": ["secret.get"]
+  },
+  "description": "Native Firecrawl REST API client: scrape pages into clean Markdown, map site URLs/sitemaps, run multi-page crawls (optionally saving to workspace/) and extract structured JSON with schema.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "config": {
+    "apiBaseUrl": "https://api.firecrawl.dev/v1",
+    "timeoutSeconds": 45,
+    "pollIntervalMs": 2000,
+    "pollTimeoutSeconds": 120,
+    "defaultLimit": 10,
+    "maxLimit": 100,
+    "maxChars": 20000,
+    "maxResponseBytes": 5242880
+  },
+  "envFrom": ["FIRECRAWL_API_URL"],
+  "envMeta": {
+    "FIRECRAWL_API_URL": {
+      "prompt": "Firecrawl API base URL (optional; defaults to https://api.firecrawl.dev/v1)",
+      "secret": false,
+      "optional": true
+    }
+  },
+  "secrets": [
+    {
+      "key": "FIRECRAWL_API_KEY",
+      "prompt": "Firecrawl API key",
+      "help": "https://firecrawl.dev/app/api-keys — sign in and copy your API key (fc-...). Kept encrypted in the vault."
+    }
+  ],
+  "capabilities": [
+    {
+      "name": "tool.firecrawl.scrape",
+      "description": "Scrape a single public web URL into clean Markdown, HTML or extracted links via Firecrawl.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.firecrawl.scrape",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 600,
+      "tags": ["tool", "firecrawl", "web", "browser"],
+      "inputSchema": {
+        "required": ["url"],
+        "optional": ["formats", "onlyMainContent", "waitForMs", "maxChars"],
+        "properties": {
+          "url": { "type": "string", "description": "Public HTTP/HTTPS URL to scrape" },
+          "formats": { "type": "array", "items": { "type": "string" }, "description": "Output formats (default ['markdown']; e.g. markdown, links, html)" },
+          "onlyMainContent": { "type": "boolean", "description": "Strip headers/nav/footers (default true)" },
+          "waitForMs": { "type": "integer", "description": "Optional wait time in ms for dynamic JS rendering (0..30000)" },
+          "maxChars": { "type": "integer", "description": "Maximum returned characters for content" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.firecrawl.map",
+      "description": "Discover URLs on a public website (sitemap + link mapping) with optional search filter.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.firecrawl.map",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 600,
+      "tags": ["tool", "firecrawl", "web", "search"],
+      "inputSchema": {
+        "required": ["url"],
+        "optional": ["search", "limit", "includeSubdomains"],
+        "properties": {
+          "url": { "type": "string", "description": "Root public HTTP/HTTPS URL to map" },
+          "search": { "type": "string", "description": "Optional relevance filter query for discovered URLs" },
+          "limit": { "type": "integer", "description": "Maximum URLs to return" },
+          "includeSubdomains": { "type": "boolean", "description": "Include subdomains (default false)" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.firecrawl.crawl",
+      "description": "Crawl multiple pages from a public website (start async job, check status, or wait and optionally save Markdown files into workspace/).",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.firecrawl.crawl",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 300,
+      "tags": ["tool", "firecrawl", "web", "browser"],
+      "inputSchema": {
+        "required": ["op"],
+        "optional": ["url", "jobId", "limit", "maxDepth", "includePaths", "excludePaths", "saveDir", "preview"],
+        "properties": {
+          "op": { "type": "string", "enum": ["start", "status", "wait"], "description": "start=queue crawl, status=check jobId, wait=start and poll until completion" },
+          "url": { "type": "string", "description": "Root public URL (required for start and wait)" },
+          "jobId": { "type": "string", "description": "Crawl job ID (required for status)" },
+          "limit": { "type": "integer", "description": "Maximum pages to crawl" },
+          "maxDepth": { "type": "integer", "description": "Maximum link depth (1..10)" },
+          "includePaths": { "type": "array", "items": { "type": "string" }, "description": "Regex patterns of paths to include" },
+          "excludePaths": { "type": "array", "items": { "type": "string" }, "description": "Regex patterns of paths to exclude" },
+          "saveDir": { "type": "string", "description": "Optional subfolder inside workspace/ to save crawled Markdown pages" },
+          "preview": { "type": "boolean", "description": "If true with saveDir, do not announce saved files to chat" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.firecrawl.extract",
+      "description": "Extract structured JSON data from one or more public URLs using a natural-language prompt and/or JSON schema.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.firecrawl.extract",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 600,
+      "tags": ["tool", "firecrawl", "web"],
+      "inputSchema": {
+        "required": ["urls"],
+        "optional": ["prompt", "schema", "enableWebSearch"],
+        "properties": {
+          "urls": { "type": "array", "items": { "type": "string" }, "description": "List of public URLs (supports wildcard /* patterns on public hosts)" },
+          "prompt": { "type": "string", "description": "Extraction instructions describing what structured fields to extract" },
+          "schema": { "type": "object", "description": "Optional JSON Schema describing the desired structured output" },
+          "enableWebSearch": { "type": "boolean", "description": "Allow Firecrawl web search enrichment (default false)" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    }
+  ],
+  "subscribes": [
+    "capability.tool.firecrawl.scrape",
+    "capability.tool.firecrawl.map",
+    "capability.tool.firecrawl.crawl",
+    "capability.tool.firecrawl.extract",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "workspace.file.updated",
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "Firecrawl",
+    "command": ["jbang", "FirecrawlTool.java"],
+    "order": 30,
+    "delayAfterMs": 0
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "cases": [
+    {
+      "capability": "care.med.add",
+      "input": {
+        "what": "x"
+      },
+      "error": true,
+      "contains": [
+        "times is required"
+      ]
+    },
+    {
+      "capability": "care.remove",
+      "input": {
+        "id": "z-none"
+      },
+      "error": true,
+      "contains": [
+        "no item z-none"
+      ]
+    }
+  ]
+}

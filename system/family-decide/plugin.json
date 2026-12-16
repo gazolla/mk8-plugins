@@ -1,0 +1,318 @@
+{
+  "id": "family-decide",
+  "type": "system",
+  "version": "1.0.0",
+  "requires": {
+    "platform": ">=1.0.3"
+  },
+  "description": "Deciding together: secret santa where each person learns only her own match, private polls whose answers stay secret, and quick votes in the family. Needs the house's people (the family plugin).",
+  "lifecycle": {
+    "mode": "persistent"
+  },
+  "capabilities": [
+    {
+      "name": "decide.santa.draw",
+      "version": "1.0.0",
+      "description": "Secret santa (amigo secreto): draws who gives to whom (never oneself, never an excluded pair) and tells each person ONLY her own match, in private. Nobody — not even the organizer, nor you — is ever shown the whole draw.",
+      "tags": [
+        "decide",
+        "family"
+      ],
+      "triggerEvent": "capability.decide.santa.draw",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1,
+      "inputSchema": {
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "e.g. 'Amigo secreto do Natal'"
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Pairs who must not draw each other: 'ana+pedro'"
+          },
+          "budget": {
+            "type": "string",
+            "description": "Optional value, e.g. 'R$ 100'"
+          },
+          "date": {
+            "type": "string",
+            "description": "Optional date of the exchange"
+          },
+          "space": {
+            "type": "string",
+            "description": "A space of hers: all its members take part (familia)"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Or person ids or names she may reach"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "text"
+          }
+        }
+      }
+    },
+    {
+      "name": "decide.santa.mine",
+      "version": "1.0.0",
+      "description": "'Quem eu tirei?' — the asker's own match only, in a private conversation.",
+      "tags": [
+        "decide",
+        "family"
+      ],
+      "triggerEvent": "capability.decide.santa.mine",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1,
+      "inputSchema": {
+        "required": [],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Optional: which secret santa"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "text"
+          }
+        }
+      }
+    },
+    {
+      "name": "decide.poll.create",
+      "version": "1.0.0",
+      "description": "A family decision. mode 'privada': each participant is asked in private and answers are secret (results have no names); mode 'rapida': a quick vote told to the space, closing in 60 min by default. Without options the answer is open text.",
+      "tags": [
+        "decide",
+        "family"
+      ],
+      "triggerEvent": "capability.decide.poll.create",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1,
+      "inputSchema": {
+        "required": [
+          "question",
+          "mode"
+        ],
+        "properties": {
+          "question": {
+            "type": "string",
+            "description": "The question"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Two or more options; none = open answer"
+          },
+          "mode": {
+            "type": "string",
+            "description": "privada or rapida"
+          },
+          "closes": {
+            "type": "integer",
+            "description": "Minutes until it closes (privada 1440, rapida 60)"
+          },
+          "space": {
+            "type": "string",
+            "description": "A space of hers: all its members take part (familia)"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Or person ids or names she may reach"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "text"
+          }
+        }
+      }
+    },
+    {
+      "name": "decide.answer",
+      "version": "1.0.0",
+      "description": "Her answer or vote in a poll (one per person; she may change it while open). When everyone answered, the poll closes and the result is sent.",
+      "tags": [
+        "decide",
+        "family"
+      ],
+      "triggerEvent": "capability.decide.answer",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1,
+      "inputSchema": {
+        "required": [
+          "answer"
+        ],
+        "properties": {
+          "poll": {
+            "type": "string",
+            "description": "The poll id (optional when only one is open for her)"
+          },
+          "answer": {
+            "type": "string",
+            "description": "The option (text or its number) or her open answer"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "text"
+          }
+        }
+      }
+    },
+    {
+      "name": "decide.result",
+      "version": "1.0.0",
+      "description": "A poll's result: counts per option (or the open answers, shuffled), and who has not answered yet (names only) — never who answered what. Write the family's summary from it.",
+      "tags": [
+        "decide",
+        "family"
+      ],
+      "triggerEvent": "capability.decide.result",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1,
+      "inputSchema": {
+        "required": [
+          "poll"
+        ],
+        "properties": {
+          "poll": {
+            "type": "string",
+            "description": "The poll id"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "text"
+          }
+        }
+      }
+    },
+    {
+      "name": "decide.close",
+      "version": "1.0.0",
+      "description": "Closes a poll now and sends the result (only who created it).",
+      "tags": [
+        "decide",
+        "family"
+      ],
+      "triggerEvent": "capability.decide.close",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1,
+      "inputSchema": {
+        "required": [
+          "poll"
+        ],
+        "properties": {
+          "poll": {
+            "type": "string",
+            "description": "The poll id"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "text"
+          }
+        }
+      }
+    },
+    {
+      "name": "decide.list",
+      "version": "1.0.0",
+      "description": "Her open polls and her secret santas.",
+      "tags": [
+        "decide",
+        "family"
+      ],
+      "triggerEvent": "capability.decide.list",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1,
+      "inputSchema": {
+        "required": [],
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "text"
+          }
+        }
+      }
+    }
+  ],
+  "subscribes": [
+    "capability.decide.santa.draw",
+    "capability.decide.santa.mine",
+    "capability.decide.poll.create",
+    "capability.decide.answer",
+    "capability.decide.result",
+    "capability.decide.close",
+    "capability.decide.list",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "owner.notify",
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "Family decide",
+    "command": [
+      "jbang",
+      "DecidePlugin.java"
+    ],
+    "order": 49
+  }
+}

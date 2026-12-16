@@ -1,0 +1,52 @@
+{
+  "cases": [
+    {
+      "capability": "lists.add",
+      "input": {
+        "list": "regression-test",
+        "items": [
+          "leite",
+          "pão"
+        ]
+      },
+      "contains": [
+        "leite",
+        "\"open\":2"
+      ]
+    },
+    {
+      "capability": "lists.find",
+      "input": {
+        "query": "leite"
+      },
+      "contains": [
+        "regression-test"
+      ]
+    },
+    {
+      "capability": "lists.done",
+      "input": {
+        "list": "regression-test",
+        "items": [
+          "leite"
+        ]
+      },
+      "contains": [
+        "\"open\":1"
+      ]
+    },
+    {
+      "capability": "lists.remove",
+      "input": {
+        "list": "regression-test",
+        "items": [
+          "leite",
+          "pão"
+        ]
+      },
+      "contains": [
+        "\"open\":0"
+      ]
+    }
+  ]
+}

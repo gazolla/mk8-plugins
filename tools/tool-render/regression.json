@@ -1,0 +1,19 @@
+{
+  "cases": [
+    {
+      "capability": "tool.render",
+      "input": { "content": "flowchart LR\n  A[Pedido] --> B{Aprovado?}\n  B -->|sim| C[Entrega]\n  B -->|não| D[Revisão]", "kind": "mermaid", "output": "_regression/fluxo.png" },
+      "contains": ["rendered _regression/fluxo.png"]
+    },
+    {
+      "capability": "tool.render",
+      "input": { "content": "{\"data\":{\"values\":[{\"d\":\"seg\",\"v\":3},{\"d\":\"ter\",\"v\":5}]},\"mark\":\"bar\",\"encoding\":{\"x\":{\"field\":\"d\"},\"y\":{\"field\":\"v\",\"type\":\"quantitative\"}}}", "kind": "vega-lite", "output": "_regression/barras.png" },
+      "contains": ["rendered _regression/barras.png"]
+    },
+    {
+      "capability": "tool.render",
+      "input": { "content": "# Título\n\n| a | b |\n|---|---|\n| 1 | 2 |", "kind": "markdown", "format": "pdf", "output": "_regression/doc.pdf" },
+      "contains": ["rendered _regression/doc.pdf"]
+    }
+  ]
+}

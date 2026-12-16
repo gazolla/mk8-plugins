@@ -1,0 +1,13 @@
+Vendored JavaScript for tool.render (served to the page by RenderTool; no CDN at run time).
+Source: https://cdn.jsdelivr.net/npm/<package>@<version>/<path> — update by downloading the new version and its sha256.
+
+mermaid     12.4.1  dist/mermaid.min.js
+vega        6.4.0   build/vega.min.js
+vega-lite   6.5.0   build/vega-lite.min.js
+vega-embed  7.4.0   build/vega-embed.min.js
+
+sha256:
+9b5293fd4b93ee841010d1089147c585d2a29a7f9605070d2a0d8d3c32f90820  mermaid.min.js
+ce2af3455101e8c854181c62547064904b4c1f2ad5350c1dee9d7aff8119c4de  vega-embed.min.js
+83e215e84e308ee8688fa6503ba0f1cf8a3c05c0d61df2841a0b92bf86809e00  vega-lite.min.js
+8f6a3587cf8d4f42c7e08120e3eb05d067e746d554e39d2dcf52acc0bd5ba28f  vega.min.js

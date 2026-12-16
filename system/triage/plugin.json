@@ -1,0 +1,174 @@
+{
+  "id": "triage",
+  "type": "system",
+  "version": "1.0.0",
+  "requires": { "platform": ">=1.0.0" },
+  "core": true,
+  "description": "First line for problems, no LLM: every unresolved problem (system.error) and every failed routine run becomes a numbered incident (#N) the owner can follow; known problems are answered from runbook.json (the exact step for the owner, or wait if transient); a sweep (system.health) finds plugins down, stuck workflows, approvals expiring, budgets used up and repeated security blocks; the rest go to the troubleshooter (one at a time, budget gated, a few tries a day) and the incident closes with its outcome. While it is alive (triage.alive) the channels show its notes instead of raw errors.",
+  "lifecycle": { "mode": "persistent" },
+
+  "triage": {
+    "maxMessages": 4,
+    "triesPerDay": 2,
+    "keepDays": 7,
+    "aliveSeconds": 60,
+    "waitRepeats": 3,
+    "restartMinutes": 10,
+    "health": { "sweepMinutes": 15, "firstSweepSeconds": 120, "stuckMinutes": 60, "remindHours": 12, "blockedRepeats": 3 },
+    "solver": { "capability": "agent.troubleshoot", "subject": "troubleshooter", "timeoutSeconds": 900 }
+  },
+
+  "capabilities": [
+    {
+      "name": "system.triage.incidents",
+      "description": "The owner's problems as numbered incidents (#N). {id: \"#12\"} → that incident with its steps (what failed, what was tried, how it ended); {open: true} → those still open or waiting for the owner; {} → the last days' incidents. Each has id, title, status (aberto, na fila, tentando, resolvido, proposta, precisa de você, informado), count (repetitions) and its last step.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.system.triage.incidents",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "optional": ["id", "open"],
+        "properties": {
+          "id":   { "type": "string", "description": "An incident number, e.g. \"#12\"" },
+          "open": { "type": "boolean", "description": "Only the open ones" }
+        }
+      },
+      "outputSchema": { "properties": { "result": { "type": "object" } } },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["troubleshooting"]
+    },
+    {
+      "name": "system.triage.level",
+      "description": "How much the owner hears about problems: detalhado (every step), normal (opening, closing and what needs them — the default) or mínimo (only what needs them). Give level to change it; omit it to read it.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.system.triage.level",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "optional": ["level"],
+        "properties": {
+          "level": { "type": "string", "enum": ["detalhado", "normal", "mínimo"] }
+        }
+      },
+      "outputSchema": { "properties": { "result": { "type": "object" } } },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["troubleshooting"]
+    },
+    {
+      "name": "system.logs.tail",
+      "description": "The end of a plugin's log, to find why it failed: {source: the plugin id (e.g. tool-weather, telegram, MCP), lines: up to 200, default 50}. Secrets, e-mails and long ids come masked. Read-only.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.system.logs.tail",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": ["source"],
+        "optional": ["lines"],
+        "properties": {
+          "source": { "type": "string", "description": "The plugin id, as in system.error or the incident's source" },
+          "lines":  { "type": "integer", "description": "How many lines from the end (1–200, default 50)" }
+        }
+      },
+      "outputSchema": { "properties": { "result": { "type": "object" } } },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["troubleshooting"]
+    },
+    {
+      "name": "system.health",
+      "description": "How the system is, read-only, in one answer: plugins up and down, today's incidents (resolved, open, waiting for the owner), workflows running and stuck, approvals waiting (and when they expire), daily budgets used up, security blocks today, and the owner's notice level. For \"como está o sistema?\".",
+      "version": "1.0.0",
+      "triggerEvent": "capability.system.health",
+      "replyEvent": "capability.result",
+      "inputSchema": { "optional": [], "properties": {} },
+      "outputSchema": { "properties": { "result": { "type": "object" } } },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["troubleshooting"]
+    },
+    {
+      "name": "system.triage.learn",
+      "description": "The owner teaches the triage about a system problem (an incident #N): action avisar — the same problem again gets this incident's answer at once, no troubleshooter; ignorar — counted, nothing said; esquecer — undo. Only when the owner asks (\"aprenda o #12\", \"ignore isso daqui pra frente\").",
+      "version": "1.0.0",
+      "triggerEvent": "capability.system.triage.learn",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": ["id"],
+        "optional": ["action"],
+        "properties": {
+          "id":     { "type": "string", "description": "The incident, e.g. \"#12\"" },
+          "action": { "type": "string", "enum": ["avisar", "ignorar", "esquecer"], "description": "Default avisar" }
+        }
+      },
+      "outputSchema": { "properties": { "result": { "type": "object" } } },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["troubleshooting"]
+    },
+    {
+      "name": "system.triage.resolve",
+      "description": "Close an incident (#N) that is resolved: when the owner says so (\"o #7 está resolvido\", \"pode fechar o #7\", \"já voltou a funcionar\" about it) or a check confirms it (the troubleshooter concluding resolved on an incident it was asked about). note = what shows it is resolved. One the triage is still working on closes by itself when that run ends. No note goes to the owner: tell them yourself in one line.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.system.triage.resolve",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": ["id"],
+        "optional": ["note"],
+        "properties": {
+          "id":   { "type": "string", "description": "The incident, e.g. \"#7\"" },
+          "note": { "type": "string", "description": "What shows it is resolved, in one sentence" }
+        }
+      },
+      "outputSchema": { "properties": { "result": { "type": "object" } } },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["troubleshooting"]
+    },
+    {
+      "name": "system.triage.restart",
+      "description": "For the troubleshooter, on an incident: restart a plugin that is down or stuck {plugin: its id}. At most once per plugin every few minutes; a plugin that fails again after a restart needs a fix, not another restart.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.system.triage.restart",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": ["plugin"],
+        "properties": {
+          "plugin": { "type": "string", "description": "The plugin id (the incident's source)" }
+        }
+      },
+      "outputSchema": { "properties": { "result": { "type": "object" } } },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["troubleshooting"]
+    }
+  ],
+
+  "subscribes": [
+    "system.error",
+    "workflow.dag.error",
+    "capability.bid.request",
+    "capability.system.triage.incidents",
+    "capability.system.triage.level",
+    "capability.system.logs.tail",
+    "capability.system.triage.restart",
+    "capability.system.health",
+    "capability.system.triage.learn",
+    "capability.system.triage.resolve"
+  ],
+
+  "publishes": [
+    "owner.notify",
+    "triage.alive",
+    "capability.invoke",
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+
+  "launch": {
+    "name":         "Triage",
+    "command":      ["jbang", "TriagePlugin.java"],
+    "order":        24,
+    "delayAfterMs": 0
+  }
+}

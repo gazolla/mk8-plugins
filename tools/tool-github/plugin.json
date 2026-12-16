@@ -1,0 +1,265 @@
+{
+  "id": "tool-github",
+  "type": "tool",
+  "version": "1.0.0",
+  "requires": {
+    "platform": ">=1.0.3",
+    "capabilities": ["secret.get"]
+  },
+  "description": "Native GitHub REST API v3 client: search repositories/code/issues, read repo files, trees, releases, issues, pull requests, diffs, Actions runs/jobs, and create/comment/review/merge issues and PRs.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "config": {
+    "apiBaseUrl": "https://api.github.com",
+    "apiVersion": "2022-11-28",
+    "userAgent": "MK8-Kiwi-GitHubTool/1.0",
+    "defaultOwner": "",
+    "timeoutSeconds": 20,
+    "defaultPerPage": 15,
+    "maxPerPage": 50,
+    "maxBodyChars": 12000,
+    "maxDiffChars": 20000,
+    "maxResponseBytes": 2097152
+  },
+  "envFrom": ["GITHUB_API_URL", "GITHUB_DEFAULT_OWNER"],
+  "envMeta": {
+    "GITHUB_API_URL": {
+      "prompt": "GitHub REST API base URL (optional; defaults to https://api.github.com)",
+      "secret": false,
+      "optional": true
+    },
+    "GITHUB_DEFAULT_OWNER": {
+      "prompt": "Default GitHub owner/org when short repo names are used (optional)",
+      "secret": false,
+      "optional": true
+    }
+  },
+  "secrets": [
+    {
+      "key": "GITHUB_TOKEN",
+      "prompt": "GitHub personal access token",
+      "optional": true,
+      "help": "https://github.com/settings/tokens — create a token with the scopes you want Kiwi to use (optional for public read-only calls; required for private repositories and write operations). Kept encrypted in the vault."
+    }
+  ],
+  "capabilities": [
+    {
+      "name": "tool.github.search",
+      "description": "Search GitHub repositories, code, issues/PRs or users using GitHub search syntax.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.github.search",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 300,
+      "tags": ["tool", "github", "web", "search"],
+      "inputSchema": {
+        "required": ["kind", "query"],
+        "optional": ["sort", "order", "limit"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["repositories", "code", "issues", "users"], "description": "Search target type" },
+          "query": { "type": "string", "description": "GitHub search query (e.g. 'mk8 language:java' or 'repo:owner/name bug')" },
+          "sort": { "type": "string", "description": "Optional sort field supported by the selected search kind" },
+          "order": { "type": "string", "enum": ["desc", "asc"], "description": "Sort direction (default desc)" },
+          "limit": { "type": "integer", "description": "Maximum results to return" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.github.repo",
+      "description": "Read GitHub repository metadata, directory/tree contents, a file (decoded UTF-8 text), or recent releases.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.github.repo",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 300,
+      "tags": ["tool", "github", "web"],
+      "inputSchema": {
+        "required": ["op", "repo"],
+        "optional": ["path", "ref", "limit"],
+        "properties": {
+          "op": { "type": "string", "enum": ["get", "tree", "file", "releases"], "description": "Operation: repo metadata, tree listing, file content or releases" },
+          "repo": { "type": "string", "description": "Repository as 'owner/name' (or 'name' when GITHUB_DEFAULT_OWNER is configured)" },
+          "path": { "type": "string", "description": "Path inside the repository (for tree or file)" },
+          "ref": { "type": "string", "description": "Branch, tag or commit SHA (optional; defaults to repo default branch)" },
+          "limit": { "type": "integer", "description": "Maximum entries for tree/releases" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.github.issues",
+      "description": "List, inspect or read comments of GitHub issues.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.github.issues",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 180,
+      "tags": ["tool", "github", "web"],
+      "inputSchema": {
+        "required": ["op", "repo"],
+        "optional": ["number", "state", "labels", "limit"],
+        "properties": {
+          "op": { "type": "string", "enum": ["list", "get", "comments"], "description": "Operation to perform on issues" },
+          "repo": { "type": "string", "description": "Repository as 'owner/name' (or 'name' with default owner)" },
+          "number": { "type": "integer", "description": "Issue number (required for get and comments)" },
+          "state": { "type": "string", "enum": ["open", "closed", "all"], "description": "Filter by issue state (default open)" },
+          "labels": { "type": "string", "description": "Comma-separated label names for list" },
+          "limit": { "type": "integer", "description": "Maximum issues or comments to return" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.github.pulls",
+      "description": "List, inspect, view changed files, read unified diff or read reviews of GitHub pull requests.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.github.pulls",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 180,
+      "tags": ["tool", "github", "web"],
+      "inputSchema": {
+        "required": ["op", "repo"],
+        "optional": ["number", "state", "limit"],
+        "properties": {
+          "op": { "type": "string", "enum": ["list", "get", "files", "diff", "reviews"], "description": "Operation to perform on pull requests" },
+          "repo": { "type": "string", "description": "Repository as 'owner/name' (or 'name' with default owner)" },
+          "number": { "type": "integer", "description": "Pull request number (required for get, files, diff, reviews)" },
+          "state": { "type": "string", "enum": ["open", "closed", "all"], "description": "Filter by PR state (default open)" },
+          "limit": { "type": "integer", "description": "Maximum items to return" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.github.actions",
+      "description": "Inspect GitHub Actions workflows, recent workflow runs and jobs/steps for a run.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.github.actions",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 120,
+      "tags": ["tool", "github", "web"],
+      "inputSchema": {
+        "required": ["op", "repo"],
+        "optional": ["runId", "branch", "status", "limit"],
+        "properties": {
+          "op": { "type": "string", "enum": ["workflows", "runs", "jobs"], "description": "Actions resource to list" },
+          "repo": { "type": "string", "description": "Repository as 'owner/name' (or 'name' with default owner)" },
+          "runId": { "type": "integer", "description": "Workflow run ID (required for jobs)" },
+          "branch": { "type": "string", "description": "Optional branch filter for runs" },
+          "status": { "type": "string", "description": "Optional status filter for runs (e.g. completed, failure, success, in_progress)" },
+          "limit": { "type": "integer", "description": "Maximum items to return" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.github.issue_write",
+      "description": "Create an issue, post a comment, add labels, close or reopen an issue on GitHub. Requires GITHUB_TOKEN in the vault.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.github.issue_write",
+      "replyEvent": "capability.result",
+      "sensitive": true,
+      "guarded": true,
+      "tags": ["tool", "github", "external"],
+      "inputSchema": {
+        "required": ["op", "repo"],
+        "optional": ["number", "title", "body", "labels"],
+        "properties": {
+          "op": { "type": "string", "enum": ["create", "comment", "close", "reopen", "add_labels"], "description": "Write action on an issue" },
+          "repo": { "type": "string", "description": "Repository as 'owner/name'" },
+          "number": { "type": "integer", "description": "Issue number (required for comment, close, reopen, add_labels)" },
+          "title": { "type": "string", "description": "Issue title (required for create)" },
+          "body": { "type": "string", "description": "Issue or comment markdown body" },
+          "labels": { "type": "array", "items": { "type": "string" }, "description": "Label names" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.github.pull_write",
+      "description": "Create a pull request, comment on a PR, submit a PR review or merge a PR on GitHub. Requires GITHUB_TOKEN in the vault.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.github.pull_write",
+      "replyEvent": "capability.result",
+      "sensitive": true,
+      "guarded": true,
+      "tags": ["tool", "github", "external"],
+      "inputSchema": {
+        "required": ["op", "repo"],
+        "optional": ["number", "title", "body", "head", "base", "event", "mergeMethod"],
+        "properties": {
+          "op": { "type": "string", "enum": ["create", "comment", "review", "merge"], "description": "Write action on a pull request" },
+          "repo": { "type": "string", "description": "Repository as 'owner/name'" },
+          "number": { "type": "integer", "description": "PR number (required for comment, review, merge)" },
+          "title": { "type": "string", "description": "PR title (create) or commit title (merge)" },
+          "body": { "type": "string", "description": "PR description, comment or review body" },
+          "head": { "type": "string", "description": "Source branch (required for create)" },
+          "base": { "type": "string", "description": "Target branch (required for create)" },
+          "event": { "type": "string", "enum": ["APPROVE", "REQUEST_CHANGES", "COMMENT"], "description": "Review event (for review; default COMMENT)" },
+          "mergeMethod": { "type": "string", "enum": ["merge", "squash", "rebase"], "description": "Merge strategy (for merge; default merge)" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    }
+  ],
+  "subscribes": [
+    "capability.tool.github.search",
+    "capability.tool.github.repo",
+    "capability.tool.github.issues",
+    "capability.tool.github.pulls",
+    "capability.tool.github.actions",
+    "capability.tool.github.issue_write",
+    "capability.tool.github.pull_write",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "GitHub",
+    "command": ["jbang", "GitHubTool.java"],
+    "order": 30,
+    "delayAfterMs": 0
+  }
+}

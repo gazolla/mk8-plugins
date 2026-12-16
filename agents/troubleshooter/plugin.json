@@ -1,0 +1,85 @@
+{
+  "id": "troubleshooter",
+  "type": "agent",
+  "version": "1.1.3",
+  "requires": {"platform": ">=1.0.0", "plugins": ["workflow"]},
+  "description": "Problem solver. When a request could not be served the direct way, a delegation, tool, workflow or routine failed, or a plugin is down, it finds another way with the capabilities that exist and carries it out (reversible steps only), or says exactly what is missing: a capability to create, or a step only the owner can take. It always answers with one outcome: resolved, proposal or needs_owner.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 1800
+  },
+  "llm": {
+    "model": "anthropic/claude-sonnet-5.5",
+    "fallbacks": [ { "model": "anthropic/claude-haiku-5.5" }, { "model": "openai/gpt-6-luna" } ],
+    "provider": "openrouter",
+    "maxTokens": 4096,
+    "temperature": 0.1
+  },
+  "agent": {
+    "skillsDir": ".",
+    "include": ["../team.md"],
+    "briefing": { "capability": "context.load", "input": { "scope": "lessons" }, "title": "Team lessons that may apply to this task" },
+    "maxRounds": 10,
+    "maxDelegations": 4,
+    "maxToolCalls": 20,
+    "delegationTimeoutSeconds": 1800,
+    "maxConcurrentMissions": 2,
+    "seeInternalTools": false,
+    "catalogInPrompt": true
+  },
+  "capabilities": [
+    {
+      "name": "agent.troubleshoot",
+      "description": "Solve a problem the system hit: a request it could not serve the direct way (no fitting capability), or a failure (a delegation, tool, workflow or routine that errored). It looks for another way with the existing capabilities and carries it out when it is reversible; otherwise it says what to create or what only the owner can do. Give the goal, what was tried and the error. Slow (it may try a few things): submit it as a one-task background workflow, not as a direct call. Answers with OUTCOME: resolved | proposal | needs_owner and a short text for the owner. Team card — owns: \"something got stuck\", until solved or proven the owner's; delivers: OUTCOME resolved · proposal · needs_owner; ask it for: a request no capability serves the direct way, or a colleague, tool or workflow that answered with an error — not a limit (\"Error: max … reached\") and not an error about the owner's own secret or setting (ask the owner for that one); how to call: directly — it starts in the background on its own: kind = request or failure, goal = the owner's words, tried, error = the answer verbatim (all of it), sessionId = this conversation; then tell the owner once \"Não deu do jeito direto; estou procurando outro caminho.\" and stop; one case per goal: while it has not answered, a new failure of that goal opens no second case; when my result comes back: its first line (OUTCOME) is for you, relay the rest; resolved → also finish any step now unblocked; proposal → show the proposalId, or start the plugin creation now if the owner already asked for it and none exists; needs_owner → do what is within your authority (ask for a missing secret) or say what depends on the owner; never call it again for the same problem without new information; does not: install, send, spend.",
+      "version": "1.0.0",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": ["kind", "goal"],
+        "optional": ["tried", "error", "source", "sessionId", "incident", "progress"],
+        "properties": {
+          "kind":      { "type": "string", "enum": ["request", "failure", "incident"], "description": "request: no capability serves it the direct way; failure: something that was tried errored; incident: a system problem the triage opened (a plugin down, an error nobody handled)" },
+          "goal":      { "type": "string", "description": "What the owner wanted, in their words (with times, places, names)" },
+          "tried":     { "type": "string", "description": "What was tried: capability and input (omit if nothing)" },
+          "error":     { "type": "string", "description": "The error as it came, or why nothing fits" },
+          "source":    { "type": "string", "description": "Who failed: a plugin, capability, workflow id or routine" },
+          "sessionId": { "type": "string", "description": "The owner's conversation (session id), when there is one" },
+          "incident":  { "type": "string", "description": "The incident number (#N) the triage opened for it, to quote in a progress note" },
+          "progress":  { "type": "boolean", "description": "The owner wants to hear each step: one short progress note is welcome" }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "First line OUTCOME: resolved | proposal | needs_owner; then one to three sentences for the owner"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["agent", "troubleshooting", "background"]
+    }
+  ],
+  "subscribes": [
+    "message.troubleshooter",
+    "capability.bid.request",
+    "capability.result",
+    "system.catalog.ready"
+  ],
+  "publishes": [
+    "chat.thinking",
+    "capability.register",
+    "capability.invoke",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response",
+    "blackboard.read",
+    "blackboard.write"
+  ],
+  "launch": {
+    "name": "Troubleshooter",
+    "command": ["jbang", "../../../../agent/Agent.java", "."],
+    "order": 41,
+    "delayAfterMs": 300
+  }
+}

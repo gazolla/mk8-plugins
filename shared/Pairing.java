@@ -1,0 +1,50 @@
+// Shared helper — included via //SOURCES by the chat channels (Discord, Telegram).
+// No JBang header (not an entry point). No dependencies.
+//
+// The one-time code that links the owner's account on a chat platform to their Kiwi: 6 digits,
+// valid for a few minutes, single use, cancelled after MAX_WRONG wrong tries. The channel keeps
+// the code in its state file (code + expiresAt) so it survives a restart.
+
+import java.security.SecureRandom;
+import java.util.regex.Pattern;
+
+public final class Pairing {
+
+    public static final int MAX_WRONG = 5;
+    static final SecureRandom RANDOM = new SecureRandom();
+
+    /** "/pair 123456", "pair 123456", "parear 123456" and Telegram's deep link "/start 123456". */
+    public static final Pattern COMMAND = Pattern.compile("(?i)^/?(?:pair|parear|start)(?:@\\w+)?\\s+(\\d{6})$");
+
+    public enum Result { OK, BAD, LOCKED, NONE }
+
+    public String code;
+    public long expiresAt;
+    int wrong;
+
+    /** A new code, valid for ttlMs from now; the wrong-try count starts over. */
+    public String fresh(long now, long ttlMs) {
+        code = String.format("%06d", RANDOM.nextInt(1_000_000));
+        expiresAt = now + ttlMs;
+        wrong = 0;
+        return code;
+    }
+
+    public boolean valid(long now) { return code != null && now < expiresAt; }
+
+    /** OK uses the code up; the MAX_WRONG-th wrong try cancels it (LOCKED); NONE: no valid code. */
+    public Result check(String given, long now) {
+        if (!valid(now)) return Result.NONE;
+        if (code.equals(given == null ? "" : given.strip())) { clear(); return Result.OK; }
+        if (++wrong >= MAX_WRONG) { clear(); return Result.LOCKED; }
+        return Result.BAD;
+    }
+
+    void clear() { code = null; expiresAt = 0; wrong = 0; }
+
+    /** The code in a "/pair 123456"-style message, or null. */
+    public static String codeIn(String text) {
+        var m = COMMAND.matcher(text == null ? "" : text.strip());
+        return m.matches() ? m.group(1) : null;
+    }
+}

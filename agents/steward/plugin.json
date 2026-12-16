@@ -1,0 +1,131 @@
+{
+  "id": "steward",
+  "type": "agent",
+  "version": "1.2.1",
+  "requires": {"platform": ">=1.0.0", "plugins": ["context", "workflow", "budget", "heartbeat"]},
+  "description": "Deliberative goal keeper. Keeps the owner's long-term goals (each named by its Pasta) and its journal, reports progress and proposes the next steps. Autonomy level D4: on its own (heartbeat cycle) it runs reversible work within its budget; an irreversible step, creating a new capability (through the colleague who creates plugins, for a missing tool or a repeated pattern), or improving an existing one (a reviewed proposal: the owner approves generating it, then applying it after seeing its diff; it installs only if the old regression suite stays green) runs only after the owner approves that exact DAG.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 1800
+  },
+  "llm": {
+    "model": "openai/gpt-6-luna",
+    "fallbacks": [ { "model": "anthropic/claude-haiku-5.5" } ],
+    "provider": "openrouter",
+    "maxTokens": 4096,
+    "temperature": 0.2
+  },
+  "agent": {
+    "skillsDir": ".",
+    "include": ["../team.md"],
+    "briefing": { "capability": "context.load", "input": { "scope": "lessons" }, "title": "Team lessons that may apply to this task" },
+    "maxRounds": 16,
+    "maxDelegations": 1,
+    "maxToolCalls": 24,
+    "maxConcurrentMissions": 1,
+    "seeInternalTools": false,
+    "toolTags": ["context", "planning", "workflow", "budget", "filesystem", "render", "compute"]
+  },
+  "capabilities": [
+    {
+      "name": "agent.steward",
+      "description": "The owner's long-term goal keeper. action=set_goal: record a new or changed goal (goal = what the owner wants, criteria = how success is measured, optional). action=status: how the goal is going, with the next proposed step. action=propose: a concrete step-by-step plan for the goal. action=reflect: condense the journal into the summary (durable learnings). action=cycle: one autonomous step (called by the heartbeat). action=close: the owner concluded the goal (context.goal.status concluido) — final deliverable, final reflection, archive. Asked by the user it only proposes; it never executes the plan. Team card — owns: the owner's long-term goals; delivers: progress, the next step, a short 📌 note; ask it for: a deadline weeks or months away, follow-up over time (\"acompanhe… até\", \"keep an eye on…\", \"let me know when…\"), a new or changed goal, how a goal is going, what was tried or decided, the next step or a plan for a goal, the goal's deliverable, the owner's reply to a 📌 note; not for: steps done today — the colleague who plans; when unsure, ask the owner in one sentence whether to follow it until a date (a goal starts background work); how to call: action = set_goal (goal, criteria if said, notes = deadline, rhythm, deliverables, what to watch), status (notes = the question or the 📌 note), propose, or close (only after the owner ends the goal and it is marked concluded); pasta = which goal when the owner has several; when my result comes back: pass it to the owner briefly, in their language; it only proposes — a plan the owner approves is carried out as a normal request; does not: talk to the owner directly.",
+      "version": "1.1.0",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": ["action"],
+        "optional": ["goal", "criteria", "notes", "pasta"],
+        "properties": {
+          "pasta": { "type": "string", "description": "Which goal (its Pasta), when the owner has several: the heartbeat passes it with cycle; whoever talks to the owner with status/close/set_goal about one of them" },
+          "action": {
+            "type": "string",
+            "enum": ["set_goal", "status", "propose", "reflect", "cycle", "close"]
+          },
+          "goal": {
+            "type": "string",
+            "description": "set_goal: the goal in the owner's words"
+          },
+          "criteria": {
+            "type": "string",
+            "description": "set_goal: how success is measured"
+          },
+          "notes": {
+            "type": "string",
+            "description": "set_goal: what else the owner said about the work: deadline, rhythm, deliverables, what to watch; status: a topic or question to recall from the journal (e.g. what was tried about X); otherwise anything else the owner said that matters"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "A short answer passed on to the owner"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["agent", "goal"]
+    }
+  ],
+  "eventTriggers": [
+    {
+      "event": "approval.decided",
+      "filterField": "subject",
+      "filterEquals": "$self",
+      "sessionField": "approvalId",
+      "respondToChat": false,
+      "promptTemplate": "The owner {{status}} your approval request {{approvalId}} ({{summary}}). Do what the persona says for a decided approval: if granted, submit exactly the approved DAG with this approvalId and journal it (a standing agreement, until {{until}}, has no DAG: journal decisao and use it from the next cycle); if denied or revoked, journal it and do not ask again."
+    },
+    {
+      "event": "workflow.dag.result",
+      "filterField": "originAgent",
+      "filterEquals": "$self",
+      "sessionField": "workflowId",
+      "respondToChat": false,
+      "promptTemplate": "Workflow {{workflowId}} that you submitted finished with status {{status}}. Do EVALUATE now (see persona): journal the outcome as kind=resultado with the workflow id and the key findings, and update the goal's Estado atual if it moved. Do not submit anything in this turn."
+    },
+    {
+      "event": "workflow.dag.partial",
+      "filterField": "originAgent",
+      "filterEquals": "$self",
+      "sessionField": "workflowId",
+      "respondToChat": false,
+      "promptTemplate": "Workflow {{workflowId}} that you submitted finished with status {{status}}; some tasks were skipped. Do EVALUATE now (see persona): journal kind=resultado with the workflow id, the findings and what was skipped. Do not submit anything in this turn."
+    },
+    {
+      "event": "workflow.dag.error",
+      "filterField": "originAgent",
+      "filterEquals": "$self",
+      "sessionField": "workflowId",
+      "respondToChat": false,
+      "promptTemplate": "Workflow {{workflowId}} that you submitted failed. Do EVALUATE now (see persona): journal kind=bloqueio with the workflow id, which tasks failed and why. Do not retry in this turn."
+    }
+  ],
+  "subscribes": [
+    "message.steward",
+    "capability.bid.request",
+    "capability.result",
+    "system.catalog.ready",
+    "workflow.dag.result",
+    "workflow.dag.partial",
+    "workflow.dag.error",
+    "approval.decided"
+  ],
+  "publishes": [
+    "chat.thinking",
+    "capability.register",
+    "capability.invoke",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response",
+    "blackboard.read",
+    "blackboard.write"
+  ],
+  "launch": {
+    "name": "Steward",
+    "command": ["jbang", "../../../../agent/Agent.java", "."],
+    "order": 40,
+    "delayAfterMs": 300
+  }
+}

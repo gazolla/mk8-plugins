@@ -1,0 +1,26 @@
+{
+  "about": "Known problems, read in order before any LLM: the first rule whose match (a case-insensitive regex) is found in a system.error — its message and, when a plugin stopped, the end of its log — decides. owner: only the owner can fix it (say is the exact step, $1 = the first group found); wait: transient, told only if it repeats; record: counted, nothing said. No rule fits → the troubleshooter.",
+  "rules": [
+    { "id": "key-missing",       "action": "owner", "match": "environment variable ([A-Z][A-Z0-9_]+) is not set",
+      "say": "falta a variável $1. Defina $1 no .env (ou onde o Kiwi é iniciado) e reinicie o Kiwi." },
+    { "id": "secret-missing",    "action": "owner", "match": "missing secret ([A-Za-z0-9_.-]+)|secret ([A-Za-z0-9_.-]+) (?:is )?not (?:set|found)",
+      "say": "falta o segredo $1. Diga \"configurar a chave $1\" e eu peço o valor de forma segura." },
+    { "id": "key-refused",       "action": "owner", "match": "\\b401\\b|unauthorized|invalid (?:api )?key|incorrect api key",
+      "say": "a chave do provedor foi recusada (401). Confira a chave no .env e reinicie o Kiwi." },
+    { "id": "telegram-conflict", "action": "owner", "match": "\\b409\\b.*(?:conflict|getUpdates)|terminated by other getUpdates",
+      "say": "outro programa está usando o mesmo bot do Telegram (outra instância do Kiwi?). Feche o outro e reinicie o Kiwi." },
+    { "id": "command-missing",   "action": "owner", "match": "Cannot run program \"([^\"]+)\"|([\\w.-]+): command not found|'([\\w.-]+)' is not recognized|([\\w.-]+): not found",
+      "say": "o programa $1 não está instalado. Instale-o, ou tire da configuração quem o usa (por exemplo um servidor em data/mcp.json)." },
+    { "id": "port-in-use",       "action": "owner", "match": "address already in use|BindException",
+      "say": "uma porta já está em uso (outra instância do Kiwi ou outro programa). Feche o outro, ou mude a porta, e reinicie o Kiwi." },
+    { "id": "rate-limit",        "action": "wait",  "match": "\\b429\\b|rate.?limit|too many requests|\\b50[0234]\\b|overloaded",
+      "say": "o provedor está limitando ou fora do ar; os modelos de reserva já são tentados" },
+    { "id": "network",           "action": "wait",  "match": "UnknownHostException|ConnectException|connection refused|timed out|no route to host|network is unreachable",
+      "say": "falha de rede ao falar com um serviço externo" },
+    { "id": "file-locked",       "action": "wait",  "match": "being used by another process|sendo usado por outro processo|SQLITE_BUSY|database is locked",
+      "say": "um arquivo ou banco estava em uso; se continuar, pode haver outra instância do Kiwi rodando" },
+    { "id": "blocked-address",   "action": "record", "match": "private (?:or local )?address|SSRF|blocked host" },
+    { "id": "plugin-crashed",    "action": "wait",  "match": "stopped unexpectedly",
+      "say": "o plugin parou sozinho; ele volta no próximo uso" }
+  ]
+}

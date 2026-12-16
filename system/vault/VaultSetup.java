@@ -1,0 +1,168 @@
+///usr/bin/env jbang "$0" "$@" ; exit $?
+//JAVA 21+
+//DEPS com.fasterxml.jackson.core:jackson-databind:2.17.2
+//DEPS com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.17.2
+//SOURCES VaultPlugin.java
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.*;
+
+/**
+ * VaultSetup — the vault's setup step (plugin.json "setup"), run by the platform's Onboard before
+ * the kernel starts: the secrets the application's plugins declare ("secrets": [{key, prompt}])
+ * go straight into the encrypted store, with the vault's own format and key (VaultPlugin).
+ *
+ * Gets MK8_APP_DIR (the application) from the Onboard; the store follows MK8_VAULT_DIR and
+ * KIWI_VAULT_KEY like the running vault.
+ *
+ *   --check   which plugins still miss secrets (exit 1 when any does; nothing is asked)
+ *   (none)    for each plugin missing secrets: configure now? then each one, masked; Enter skips
+ *   --all     every plugin's secrets, without asking per plugin (Enter keeps the stored value)
+ *
+ * A secret skipped here is not lost: the vault asks for it in the chat (secret.elicit) the first
+ * time a plugin needs it. Values are never printed.
+ */
+public class VaultSetup {
+
+    static final ObjectMapper MAPPER = new ObjectMapper();
+    static final List<String> SCAN_EXCLUDE = List.of("workspace", "data", "logs");
+
+    record Field(String key, String prompt) {}
+    record Need(String pluginId, List<Field> fields) {}
+
+    public static void main(String[] args) throws Exception {
+        String app = System.getenv("MK8_APP_DIR");
+        if (app == null || app.isBlank()) { System.out.println("run through the Onboard (jbang mk8 onboard <app>): MK8_APP_DIR is not set"); System.exit(2); }
+        List<String> a = Arrays.asList(args);
+        Path vaultDir = VaultPlugin.vaultDir(System.getenv("MK8_VAULT_DIR"));
+        List<Need> needs = declared(Path.of(app));
+        Map<String, String> stored = read(vaultDir);
+
+        if (a.contains("--check")) {
+            List<String> missing = needs.stream().filter(n -> !missing(n, stored).isEmpty()).map(Need::pluginId).toList();
+            if (needs.isEmpty()) System.out.println("no plugin here declares secrets");
+            else if (missing.isEmpty()) System.out.println("all " + needs.size() + " plugins have their secrets");
+            else System.out.println("missing for " + String.join(", ", missing) + " (asked in the chat when first used)");
+            System.exit(missing.isEmpty() ? 0 : 1);
+        }
+        System.exit(ask(needs, stored, vaultDir, a.contains("--all")));
+    }
+
+    /** Every installed plugin's "secrets" block, in folder order. */
+    static List<Need> declared(Path appDir) throws IOException {
+        List<Path> manifests;
+        try (var w = Files.walk(appDir)) {
+            manifests = w.filter(p -> p.getFileName().toString().equals("plugin.json"))
+                    .filter(p -> !excluded(appDir.relativize(p.getParent()))).sorted().toList();
+        }
+        List<Need> out = new ArrayList<>();
+        for (Path pf : manifests) {
+            JsonNode j;
+            try { j = MAPPER.readTree(pf.toFile()); } catch (Exception e) { continue; }
+            List<Field> fields = new ArrayList<>();
+            for (JsonNode s : j.path("secrets")) {
+                String key = s.path("key").asText("").strip();
+                if (!key.isEmpty()) fields.add(new Field(key, s.path("prompt").asText("value for " + key).strip()));
+            }
+            if (!fields.isEmpty()) out.add(new Need(j.path("id").asText(pf.getParent().getFileName().toString()), List.copyOf(fields)));
+        }
+        return out;
+    }
+
+    static boolean excluded(Path rel) {
+        for (Path part : rel) {
+            String n = part.toString();
+            if (n.startsWith(".") || n.startsWith("_") || SCAN_EXCLUDE.contains(n)) return true;
+        }
+        return false;
+    }
+
+    /** What a plugin still lacks: a secret set in the environment counts (the Onboard passes the .env on,
+     *  and plugins read the variable first), so a key asked once before is not asked again here. */
+    static List<Field> missing(Need n, Map<String, String> stored) {
+        return n.fields().stream().filter(f -> isBlank(stored.get(f.key())) && isBlank(System.getenv(f.key()))).toList();
+    }
+
+    static boolean isBlank(String s) { return s == null || s.isBlank(); }
+
+    static Map<String, String> read(Path vaultDir) {
+        try {
+            Path file = vaultDir.resolve("secrets.enc");
+            return Files.isRegularFile(file) ? VaultPlugin.loadFrom(file, VaultPlugin.key(vaultDir.resolve("vault.key"))) : Map.of();
+        } catch (Exception e) {
+            return Map.of();
+        }
+    }
+
+    /** Adds {@code updates} to the store, keeping every other secret. */
+    static void store(Path vaultDir, Map<String, String> updates) throws Exception {
+        Files.createDirectories(vaultDir);
+        VaultPlugin.restrict(vaultDir);
+        byte[] key = VaultPlugin.key(vaultDir.resolve("vault.key"));
+        Path file = vaultDir.resolve("secrets.enc");
+        Map<String, String> all = Files.isRegularFile(file) ? new LinkedHashMap<>(VaultPlugin.loadFrom(file, key)) : new LinkedHashMap<>();
+        all.putAll(updates);
+        VaultPlugin.saveTo(file, all, key);
+    }
+
+    static int ask(List<Need> needs, Map<String, String> stored, Path vaultDir, boolean all) throws Exception {
+        if (needs.isEmpty()) { System.out.println("    (no plugin here declares secrets)"); return 0; }
+        Map<String, String> updates = new LinkedHashMap<>();
+        Map<String, String> known = new HashMap<>(stored);              // a key shared by plugins is asked once
+        for (Need n : needs) {
+            List<Field> miss = missing(n, known);
+            if (miss.isEmpty() && !all) { System.out.println("    ✓ " + n.pluginId() + ": secrets already set"); continue; }
+            List<Field> target = miss.isEmpty() ? n.fields().stream().filter(f -> !updates.containsKey(f.key())).toList() : miss;
+            if (target.isEmpty()) continue;
+            if (!all) {
+                System.out.println("    • " + n.pluginId() + " uses " + String.join(", ", target.stream().map(Field::key).toList()));
+                if (!confirm("      Store them in the vault now?")) {
+                    System.out.println("      Skipped — asked in the chat when first used.");
+                    continue;
+                }
+            }
+            for (Field f : target) {
+                String cur = stored.get(f.key());
+                String v = readSecret("      " + f.key() + " (" + f.prompt() + ")"
+                        + (cur != null && !cur.isBlank() ? " [Enter keeps the stored one]: " : " [Enter skips]: ")).strip();
+                if (!v.isEmpty()) { updates.put(f.key(), v); known.put(f.key(), v); }
+            }
+        }
+        if (!updates.isEmpty()) {
+            store(vaultDir, updates);
+            System.out.println("    ✓ " + updates.size() + " secret(s) stored in " + vaultDir.resolve("secrets.enc"));
+        }
+        return 0;
+    }
+
+    // ── Terminal: masked at a console; unbuffered stdin otherwise ────────────
+
+    static final InputStream STDIN = new FileInputStream(FileDescriptor.in);
+
+    static String readSecret(String prompt) {
+        Console c = System.console();
+        if (c != null) { char[] v = c.readPassword("%s", prompt); return v == null ? "" : new String(v); }
+        return readPlain(prompt);
+    }
+
+    static boolean confirm(String q) {
+        Console c = System.console();
+        String a = (c != null ? Objects.requireNonNullElse(c.readLine("%s [y/N]: ", q), "") : readPlain(q + " [y/N]: "))
+                .strip().toLowerCase(Locale.ROOT);
+        return a.startsWith("y") || a.startsWith("s");
+    }
+
+    static String readPlain(String prompt) {
+        System.out.print(prompt);
+        System.out.flush();
+        try {
+            ByteArrayOutputStream line = new ByteArrayOutputStream();
+            for (int b; (b = STDIN.read()) != -1 && b != '\n'; ) if (b != '\r') line.write(b);
+            return line.toString(StandardCharsets.UTF_8);
+        } catch (IOException e) { return ""; }
+    }
+}

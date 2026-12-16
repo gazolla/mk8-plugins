@@ -1,0 +1,83 @@
+{
+  "id": "researcher",
+  "type": "agent",
+  "version": "1.2.1",
+  "requires": {"platform": ">=1.0.0", "plugins": ["tool-search", "tool-browser"]},
+  "description": "On-demand research agent. Investigates topics and returns structured findings.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 600
+  },
+  "llm": {
+    "model": "anthropic/claude-haiku-5.5",
+    "fallbacks": [ { "model": "openai/gpt-6-luna" } ],
+    "provider": "openrouter",
+    "maxTokens": 8192,
+    "temperature": 0.2
+  },
+  "agent": {
+    "skillsDir": ".",
+    "include": ["../team.md"],
+    "briefing": { "capability": "context.load", "input": { "scope": "lessons" }, "title": "Team lessons that may apply to this task" },
+    "maxRounds": 14,
+    "maxDelegations": 0,
+    "maxToolCalls": 16,
+    "maxConcurrentMissions": 3,
+    "seeInternalTools": true,
+    "toolTags": ["search", "browser", "news", "datetime", "compute"]
+  },
+  "capabilities": [
+    {
+      "name": "agent.research",
+      "description": "Research a topic and return structured findings. Team card — owns: finding facts and files on the web — anything that may have changed (who holds a role, recent events, versions) and downloading a file (image, PDF, any file) into the workspace; delivers: findings with sources, or the saved file; a consultation (depth shallow): one short answer with its source; ask it for: anything that needs searching and sources, a fact that may have changed, fetching or downloading a file from the internet (even when the owner says \"baixe / salve\"), one exact question from a colleague; not for: a value one tool answers directly (the time, the weather, a price) — call that tool; writing the document — the colleague who writes documents; a plugin to download things; how to call: query = the request in the owner's words, with names, dates and places; depth deep only when the findings feed a long document; when my result comes back: its findings are verified fact — relay them, never correct them from memory; does not: write documents or code, delegate.",
+      "version": "1.1.0",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": ["query"],
+        "optional": ["depth"],
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "depth": {
+            "type": "string",
+            "enum": ["shallow", "deep"],
+            "description": "shallow (default): a quick answer; deep: rich findings for a long document"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "Markdown findings: summary (or sections when deep), sources, confidence — or the saved file when a file was asked for"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["agent", "research"]
+    }
+  ],
+  "subscribes": [
+    "message.researcher",
+    "capability.bid.request",
+    "capability.result",
+    "system.catalog.ready"
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.invoke",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response",
+    "blackboard.read",
+    "blackboard.write"
+  ],
+  "launch": {
+    "name": "Researcher",
+    "command": ["jbang", "../../../../agent/Agent.java", "."],
+    "order": 40,
+    "delayAfterMs": 300
+  }
+}

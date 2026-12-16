@@ -1,0 +1,88 @@
+{
+  "id": "rss-news-tool",
+  "type": "tool",
+  "version": "1.3.0",
+  "description": "News through RSS/Atom: finds a site's feed (linked or at a common path) and returns its latest items. Public internet URLs only.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "launch": {
+    "command": [
+      "jbang",
+      "RssNewsTool.java"
+    ],
+    "name": "rss-news-tool",
+    "order": 30,
+    "delayAfterMs": 0
+  },
+  "capabilities": [
+    {
+      "name": "tool.rss.fetch",
+      "description": "Fetches the latest news of a site through its RSS/Atom feed (up to 20 items: title, link, description, date, author). Reports rssSupported=false when the site has no feed, and stale=true when its newest item is over 7 days old (a frozen feed: not the latest news — use a news search). A site that cannot be reached (timeout, no connection) is an error that says so: a network problem, retry later — not a missing feed.",
+      "version": "1.2.0",
+      "triggerEvent": "capability.tool.rss.fetch",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "idempotentTtlSeconds": 300,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Site or feed URL, e.g. https://g1.globo.com"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          },
+          "rssSupported": {
+            "type": "boolean"
+          },
+          "feedUrl": {
+            "type": "string"
+          },
+          "news": {
+            "type": "array"
+          },
+          "newest": {
+            "type": "string",
+            "description": "Date of the most recent item (ISO-8601)"
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "true when the newest item is over 7 days old"
+          },
+          "text": {
+            "type": "string",
+            "description": "Numbered headlines with links on the next line and a blank line between items. Empty when there is no feed or no items."
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "tool",
+        "news",
+        "rss",
+        "web"
+      ]
+    }
+  ],
+  "subscribes": [
+    "capability.bid.request",
+    "capability.tool.rss.fetch"
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.bid.response",
+    "capability.result",
+    "capability.error"
+  ]
+}

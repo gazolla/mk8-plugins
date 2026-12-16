@@ -1,0 +1,6 @@
+{
+  "cases": [
+    { "capability": "system.gmail.watch.status", "input": {}, "contains": ["\"status\"", "\"notifyQuery\":\"category:primary\""] },
+    { "capability": "system.gmail.watch.mute", "input": { "until": "soon" }, "error": true, "contains": ["until must be"] }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "cases": [
+    { "capability": "system.discord.setup", "input": {}, "error": true, "contains": ["DISCORD_BOT_TOKEN is not set", "discord.com/developers"] },
+    { "capability": "system.discord.poll", "input": { "question": "Pizza?", "answers": ["yes"] }, "error": true, "contains": ["2 to 10 answers"] },
+    { "capability": "system.discord.send", "input": { "message": "hi" }, "error": true, "contains": ["is not set"] }
+  ]
+}

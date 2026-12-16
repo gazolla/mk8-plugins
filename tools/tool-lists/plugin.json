@@ -1,0 +1,197 @@
+{
+  "id": "tool-lists",
+  "type": "tool",
+  "version": "1.0.0",
+  "requires": {
+    "platform": ">=1.0.3"
+  },
+  "description": "Lists anyone can read: shopping, pantry, where things are, gift ideas, menus. Markdown files in the caller's area (listas/<name>.md); a space's lists are shared.",
+  "launch": {
+    "name": "Lists",
+    "command": [
+      "jbang",
+      "ListsTool.java"
+    ],
+    "order": 30,
+    "delayAfterMs": 0
+  },
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "publishes": [
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "subscribes": [
+    "capability.lists.add",
+    "capability.lists.done",
+    "capability.lists.remove",
+    "capability.lists.show",
+    "capability.lists.find",
+    "capability.bid.request"
+  ],
+  "capabilities": [
+    {
+      "name": "lists.add",
+      "version": "1.0.0",
+      "description": "Adds items to a list (created when new); each item records who added it and when. An item already open is not repeated; one done is opened again.",
+      "tags": [
+        "tool",
+        "lists"
+      ],
+      "triggerEvent": "capability.lists.add",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1,
+      "inputSchema": {
+        "properties": {
+          "list": {
+            "type": "string",
+            "description": "List name, e.g. compras, despensa, onde-esta, presentes-ana, cardapio; '<space>:<name>' for a space's list (familia:compras)"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Items, one per entry (e.g. [\"leite\", \"pão\"])"
+          },
+          "note": {
+            "type": "string",
+            "description": "Optional note kept with each item (e.g. 'gaveta do escritório', 'tamanho M')"
+          }
+        },
+        "optional": [
+          "note"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "description": "{list, added, alreadyThere?, open}"
+      }
+    },
+    {
+      "name": "lists.done",
+      "version": "1.0.0",
+      "description": "Marks items of a list as done (bought, given, solved).",
+      "tags": [
+        "tool",
+        "lists"
+      ],
+      "triggerEvent": "capability.lists.done",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1,
+      "inputSchema": {
+        "properties": {
+          "list": {
+            "type": "string",
+            "description": "List name, e.g. compras, despensa, onde-esta, presentes-ana, cardapio; '<space>:<name>' for a space's list (familia:compras)"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Items, one per entry (e.g. [\"leite\", \"pão\"])"
+          }
+        },
+        "optional": []
+      },
+      "outputSchema": {
+        "type": "object",
+        "description": "{list, done, notFound?, open}"
+      }
+    },
+    {
+      "name": "lists.remove",
+      "version": "1.0.0",
+      "description": "Removes items from a list.",
+      "tags": [
+        "tool",
+        "lists"
+      ],
+      "triggerEvent": "capability.lists.remove",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1,
+      "inputSchema": {
+        "properties": {
+          "list": {
+            "type": "string",
+            "description": "List name, e.g. compras, despensa, onde-esta, presentes-ana, cardapio; '<space>:<name>' for a space's list (familia:compras)"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Items, one per entry (e.g. [\"leite\", \"pão\"])"
+          }
+        },
+        "optional": []
+      },
+      "outputSchema": {
+        "type": "object",
+        "description": "{list, removed, notFound?, open}"
+      }
+    },
+    {
+      "name": "lists.show",
+      "version": "1.0.0",
+      "description": "Shows a list (open items first, with who added them and when); with no list, the names of all lists the caller can use.",
+      "tags": [
+        "tool",
+        "lists"
+      ],
+      "triggerEvent": "capability.lists.show",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1,
+      "inputSchema": {
+        "properties": {
+          "list": {
+            "type": "string",
+            "description": "List name, e.g. compras, despensa, onde-esta, presentes-ana, cardapio; '<space>:<name>' for a space's list (familia:compras)"
+          }
+        },
+        "optional": [
+          "list"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "description": "{list, open, done, moreOpen?} or {lists: [{list, open}]}"
+      }
+    },
+    {
+      "name": "lists.find",
+      "version": "1.0.0",
+      "description": "Looks for a word in every list the caller can use: 'onde está o passaporte?', 'o que eu ia dar à Ana?'.",
+      "tags": [
+        "tool",
+        "lists"
+      ],
+      "triggerEvent": "capability.lists.find",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1,
+      "inputSchema": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "What to look for, e.g. passaporte"
+          }
+        },
+        "optional": []
+      },
+      "outputSchema": {
+        "type": "object",
+        "description": "{query, found: [{list, item, done}]}"
+      }
+    }
+  ]
+}

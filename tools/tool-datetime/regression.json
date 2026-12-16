@@ -1,0 +1,30 @@
+{
+  "cases": [
+    {
+      "capability": "tool.datetime.now",
+      "input": {
+        "timezone": "America/Sao_Paulo"
+      },
+      "contains": [
+        "-03:00"
+      ]
+    },
+    {
+      "capability": "tool.datetime.now",
+      "input": {
+        "timezone": "UTC"
+      },
+      "contains": [
+        "Z"
+      ]
+    },
+    {
+      "capability": "tool.datetime.now",
+      "input": {
+        "timezone": "America/Sao_Paulo",
+        "format": "date"
+      },
+      "matches": "\"result\":\"\\d{4}-\\d{2}-\\d{2}\""
+    }
+  ]
+}

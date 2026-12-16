@@ -1,0 +1,18 @@
+{
+  "cases": [
+    {
+      "capability": "tool.postgres.query",
+      "input": { "sql": "DELETE FROM users" },
+      "error": true,
+      "contains": ["read-only"],
+      "timeoutSec": 20
+    },
+    {
+      "capability": "tool.postgres.schema",
+      "input": { "op": "tables" },
+      "error": true,
+      "contains": ["POSTGRES_URL"],
+      "timeoutSec": 20
+    }
+  ]
+}

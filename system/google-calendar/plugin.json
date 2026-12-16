@@ -1,0 +1,598 @@
+{
+  "id": "google-calendar",
+  "type": "system",
+  "version": "1.1.1",
+  "requires": {
+    "platform": ">=1.0.3"
+  },
+  "description": "The owner's Google Calendar from any Kiwi conversation: agenda across calendars, create events with guests, Google Meet, reminders, colors and recurrence, move, reschedule, delete, answer invitations, find free time with other people — plus a heads-up before each meeting and the day's agenda in the morning. Onboarding from the chat (the owner's own Google Desktop client, then a sign-in link); the refresh token lives in the vault.",
+  "lifecycle": {
+    "mode": "persistent"
+  },
+  "capabilities": [
+    {
+      "name": "tool.calendar.setup",
+      "description": "Connect Kiwi to the owner's Google Calendar and check it — use it when the owner asks to connect, set up or check Google Calendar, or when another calendar capability says it is not set up or not connected. The plugin guides the owner itself, in this conversation: it sends the exact step-by-step message with links and the secure fields for its secrets, then the sign-in link — do not ask for its secrets yourself and do not restate the steps; just relay the nextStep it returns. Connected, it returns the account, calendars, today's count and the settings. action 'code' with url finishes a sign-in done on another device (the owner sends the address, starting with http://127.0.0.1, the browser ended on); 'connect' sends a fresh sign-in link; 'settings' changes reminderMinutes (0 = off), briefingTime (HH:MM or off: the morning agenda) and workHours (HH:MM-HH:MM, used to find free time); 'disconnect' revokes Kiwi's access.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.calendar.setup",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "status",
+              "connect",
+              "code",
+              "settings",
+              "disconnect"
+            ],
+            "description": "status (default), connect (a fresh sign-in link), code, settings or disconnect."
+          },
+          "url": {
+            "type": "string",
+            "description": "action code: the full address of the page the browser ended on after signing in."
+          },
+          "reminderMinutes": {
+            "type": "integer",
+            "description": "action settings: tell the owner this many minutes before each meeting (0 = off)."
+          },
+          "briefingTime": {
+            "type": "string",
+            "description": "action settings: HH:MM for the morning agenda, or 'off'."
+          },
+          "workHours": {
+            "type": "string",
+            "description": "action settings: HH:MM-HH:MM, the hours free-time searches use."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "tags": [
+        "setup",
+        "calendar",
+        "google"
+      ]
+    },
+    {
+      "name": "tool.calendar.calendars",
+      "description": "List the owner's Google calendars: id, name, primary, shown (selected in Google Calendar), access (owner, writer, reader…) and time zone. Calendars can be named by name in the other capabilities.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.calendar.calendars",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "tags": [
+        "calendar",
+        "google",
+        "schedule"
+      ]
+    },
+    {
+      "name": "tool.calendar.agenda",
+      "description": "The owner's events between two moments, recurring ones expanded, in order, from every calendar they show in Google Calendar (or one: calendar = name or id; 'all' for every calendar). Default: today. Returns 'text' (ready to show, grouped by day, with ❔ for invitations not answered yet) and 'events' with the id and calendar to act on each one. Use query to search (title, description, place, guests).",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.calendar.agenda",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "Start: Local date-time YYYY-MM-DDTHH:MM in the calendar's time zone (use the date-time tool for 'now'), or YYYY-MM-DD for an all-day event (default: today 00:00)."
+          },
+          "to": {
+            "type": "string",
+            "description": "End: same formats (default: from + days)."
+          },
+          "days": {
+            "type": "integer",
+            "description": "How many days from 'from' when 'to' is not given (default 1)."
+          },
+          "calendar": {
+            "type": "string",
+            "description": "A calendar name or id, or 'all' (default: the shown calendars)."
+          },
+          "query": {
+            "type": "string",
+            "description": "Text to search for."
+          },
+          "max": {
+            "type": "integer",
+            "description": "At most this many events (default 100)."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "tags": [
+        "calendar",
+        "google",
+        "schedule"
+      ]
+    },
+    {
+      "name": "tool.calendar.get",
+      "description": "One event in full: time, place, Meet link, description, guests and their answers, organizer, reminders, recurrence.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.calendar.get",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The event id (from agenda)."
+          },
+          "calendar": {
+            "type": "string",
+            "description": "Its calendar (from agenda; default primary)."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "tags": [
+        "calendar",
+        "google",
+        "schedule"
+      ]
+    },
+    {
+      "name": "tool.calendar.create",
+      "description": "Create an event in the owner's Google Calendar. title + start (+ end, or duration in minutes, default 60; a date alone = all day, end date inclusive). Optional: location, description, attendees (emails — Google emails them an invitation at once: only add guests the owner named), meet=true (adds a Google Meet link), reminders (minutes before, e.g. [10, 60], or 'default'), recurrence (daily, weekdays, weekly, monthly, yearly, optionally ';COUNT=5' or ';UNTIL=20261231', or an RRULE), color (tomato, tangerine, banana, basil, sage, peacock, blueberry, lavender, grape, flamingo, graphite), busy=false (shows as free), visibility (private), calendar (name or id), kind (focus or outOfOffice, Google Workspace accounts). Or just text (e.g. 'Dentista sexta 15h') for Google's quick add. The answer says if it overlaps other events.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.calendar.create",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "What it is."
+          },
+          "start": {
+            "type": "string",
+            "description": "Local date-time YYYY-MM-DDTHH:MM in the calendar's time zone (use the date-time tool for 'now'), or YYYY-MM-DD for an all-day event."
+          },
+          "end": {
+            "type": "string",
+            "description": "Same format as start (optional)."
+          },
+          "duration": {
+            "type": "integer",
+            "description": "Minutes, when end is not given (default 60)."
+          },
+          "location": {
+            "type": "string",
+            "description": "Place or address."
+          },
+          "description": {
+            "type": "string",
+            "description": "Notes."
+          },
+          "attendees": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Guests' emails (they get an invitation)."
+          },
+          "meet": {
+            "type": "boolean",
+            "description": "Add a Google Meet video link."
+          },
+          "reminders": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Minutes before the start for popup reminders (max 5)."
+          },
+          "recurrence": {
+            "type": "string",
+            "description": "daily | weekdays | weekly | monthly | yearly [;COUNT=n|;UNTIL=YYYYMMDD] | RRULE:…"
+          },
+          "color": {
+            "type": "string",
+            "description": "A color name."
+          },
+          "busy": {
+            "type": "boolean",
+            "description": "false = show as free (default true)."
+          },
+          "visibility": {
+            "type": "string",
+            "description": "default | public | private"
+          },
+          "calendar": {
+            "type": "string",
+            "description": "Calendar name or id (default primary)."
+          },
+          "kind": {
+            "type": "string",
+            "description": "event (default) | focus | outOfOffice"
+          },
+          "text": {
+            "type": "string",
+            "description": "Quick add in natural language, instead of title/start."
+          },
+          "notify": {
+            "type": "boolean",
+            "description": "Email the guests (default true when there are guests)."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "tags": [
+        "calendar",
+        "google",
+        "schedule",
+        "external"
+      ]
+    },
+    {
+      "name": "tool.calendar.update",
+      "description": "Change an event: any of title, start, end, duration (keeps the length when only start moves), location, description, meet, reminders, recurrence, color, busy, visibility; addAttendees / removeAttendees (emails); moveTo another calendar. Guests are emailed about the change unless notify=false. For one occurrence of a recurring event use its id from agenda; the series id (seriesId) changes them all.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.calendar.update",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The event id (from agenda)."
+          },
+          "calendar": {
+            "type": "string",
+            "description": "Its calendar (default primary)."
+          },
+          "title": {
+            "type": "string",
+            "description": "New title."
+          },
+          "start": {
+            "type": "string",
+            "description": "Local date-time YYYY-MM-DDTHH:MM in the calendar's time zone (use the date-time tool for 'now'), or YYYY-MM-DD for an all-day event."
+          },
+          "end": {
+            "type": "string",
+            "description": "New end."
+          },
+          "duration": {
+            "type": "integer",
+            "description": "New length in minutes."
+          },
+          "location": {
+            "type": "string",
+            "description": "New place."
+          },
+          "description": {
+            "type": "string",
+            "description": "New notes."
+          },
+          "addAttendees": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Emails to invite."
+          },
+          "removeAttendees": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Emails to remove."
+          },
+          "meet": {
+            "type": "boolean",
+            "description": "Add a Google Meet link."
+          },
+          "reminders": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Minutes before the start (replaces the reminders)."
+          },
+          "recurrence": {
+            "type": "string",
+            "description": "New recurrence (see create); empty string ends it."
+          },
+          "color": {
+            "type": "string",
+            "description": "A color name."
+          },
+          "busy": {
+            "type": "boolean",
+            "description": "false = show as free."
+          },
+          "visibility": {
+            "type": "string",
+            "description": "default | public | private"
+          },
+          "moveTo": {
+            "type": "string",
+            "description": "Move to this calendar (name or id)."
+          },
+          "notify": {
+            "type": "boolean",
+            "description": "Email the guests (default true)."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "tags": [
+        "calendar",
+        "google",
+        "schedule",
+        "external"
+      ]
+    },
+    {
+      "name": "tool.calendar.delete",
+      "description": "Delete an event (cannot be undone; guests are told unless notify=false). With series=true and the id of one occurrence, deletes the whole recurring series. Confirm with the owner first unless they asked for exactly this event.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.calendar.delete",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The event id (from agenda)."
+          },
+          "calendar": {
+            "type": "string",
+            "description": "Its calendar (default primary)."
+          },
+          "series": {
+            "type": "boolean",
+            "description": "Delete every occurrence."
+          },
+          "notify": {
+            "type": "boolean",
+            "description": "Tell the guests (default true)."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "tags": [
+        "calendar",
+        "google",
+        "schedule",
+        "external"
+      ]
+    },
+    {
+      "name": "tool.calendar.respond",
+      "description": "Answer an invitation the owner received: accepted, declined or tentative, with an optional comment; the organizer is told unless notify=false. agenda marks unanswered invitations with ❔.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.calendar.respond",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The event id (from agenda)."
+          },
+          "calendar": {
+            "type": "string",
+            "description": "Its calendar (default primary)."
+          },
+          "response": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "declined",
+              "tentative"
+            ]
+          },
+          "comment": {
+            "type": "string",
+            "description": "A note to the organizer."
+          },
+          "notify": {
+            "type": "boolean",
+            "description": "Tell the organizer (default true)."
+          }
+        },
+        "required": [
+          "id",
+          "response"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "tags": [
+        "calendar",
+        "google",
+        "schedule",
+        "external"
+      ]
+    },
+    {
+      "name": "tool.calendar.free",
+      "description": "Find free time: slots of at least duration minutes (default 30) between from and to (default: now to 7 days), inside working hours (settings, or hours=HH:MM-HH:MM), weekdays only unless weekends=true — across the owner's shown calendars and, when given, the attendees' calendars (emails; a calendar Google does not share is listed in unknownCalendars). Returns 'text' and 'slots'.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.calendar.free",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "Start (default now)."
+          },
+          "to": {
+            "type": "string",
+            "description": "End (default from + days)."
+          },
+          "days": {
+            "type": "integer",
+            "description": "Days to look ahead when to is not given (default 7)."
+          },
+          "duration": {
+            "type": "integer",
+            "description": "Minutes needed (default 30)."
+          },
+          "attendees": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Other people's emails to check too."
+          },
+          "hours": {
+            "type": "string",
+            "description": "HH:MM-HH:MM instead of the working hours."
+          },
+          "weekends": {
+            "type": "boolean",
+            "description": "Include Saturdays and Sundays."
+          },
+          "max": {
+            "type": "integer",
+            "description": "At most this many slots (default 10)."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "tags": [
+        "calendar",
+        "google",
+        "schedule"
+      ]
+    }
+  ],
+  "secrets": [
+    {
+      "key": "GOOGLE_OAUTH_CLIENT_ID",
+      "prompt": "Client ID of your Google 'Desktop app' OAuth client",
+      "help": "console.cloud.google.com/auth/clients → Create client → Desktop app → Client ID (ends in .apps.googleusercontent.com). Kiwi's setup lists the 5 one-time steps (project, Calendar API, consent screen, publish, client).",
+      "account": [
+        "casa"
+      ]
+    },
+    {
+      "key": "GOOGLE_OAUTH_CLIENT_SECRET",
+      "prompt": "Client secret of the same Google Desktop client",
+      "help": "Shown beside the Client ID (console.cloud.google.com/auth/clients → your client).",
+      "account": [
+        "casa"
+      ]
+    },
+    {
+      "key": "GOOGLE_CALENDAR_REFRESH_TOKEN",
+      "prompt": "Stored by the plugin after the sign-in — never typed",
+      "help": "Written by tool.calendar.setup when the owner signs in; revoked by action disconnect.",
+      "optional": true,
+      "account": [
+        "pessoal"
+      ]
+    }
+  ],
+  "config": {
+    "language": "auto",
+    "reminderMinutes": 10,
+    "briefingTime": "07:30",
+    "workHours": "09:00-18:00",
+    "defaultDurationMinutes": 60
+  },
+  "subscribes": [
+    "capability.tool.calendar.setup",
+    "capability.tool.calendar.calendars",
+    "capability.tool.calendar.agenda",
+    "capability.tool.calendar.get",
+    "capability.tool.calendar.create",
+    "capability.tool.calendar.update",
+    "capability.tool.calendar.delete",
+    "capability.tool.calendar.respond",
+    "capability.tool.calendar.free",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "owner.notify",
+    "secret.elicit",
+    "capability.invoke",
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "Google Calendar",
+    "command": [
+      "jbang",
+      "CalendarPlugin.java"
+    ],
+    "order": 47
+  }
+}

@@ -1,0 +1,149 @@
+{
+  "id": "tool-filesystem",
+  "type": "tool",
+  "version": "1.4.0",
+  "requires": {
+    "platform": ">=1.0.3"
+  },
+  "core": true,
+  "description": "File operations: writes stay inside workspace/; reads cover the MK8 repository except runtime state (mind/, data/, logs/, scratch/, .env).",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "workspace": {
+    "isolated": [
+      "steward"
+    ]
+  },
+  "capabilities": [
+    {
+      "name": "tool.filesystem.op",
+      "description": "File operations. A relative path is the workspace, for every op (what you write you read back with the same path). This application's own folder is read-only with the app/ prefix, whatever the application is named (app/agents/writer/templates/…, app/tools/…). The MK8 repository is read-only with the mk8/ prefix (read, ls, exists: mk8/kernel/KernelEvent.java, mk8/docs/…). Both exclude runtime state (mind/, data/ other than data/proposals/, logs/, scratch/, .git, .env). op:append adds to the end of a file, creating it when missing. op:touch updates a file's modification time so the Telegram interface automatically sends it to the user. op:pending lists the files each agent keeps in its own scratch, waiting to be promoted. For an isolated agent (e.g. the steward) writes go to its own scratch and reads see its scratch over the owner's workspace. Safe edit of an existing file someone else may also change: op:read with withVersion=true returns {result, version}; then op:write with that version writes only if the file did not change meanwhile — otherwise it is refused: read again, keep the other changes, write with the new version. Without version, write replaces the file as before.",
+      "version": "1.1.0",
+      "triggerEvent": "capability.tool.filesystem.op",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "op",
+          "path"
+        ],
+        "optional": [
+          "content",
+          "version",
+          "withVersion",
+          "details"
+        ],
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write",
+              "append",
+              "ls",
+              "exists",
+              "delete",
+              "touch",
+              "pending"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "description": "relative = the workspace (e.g. relatorio.md); mk8/… = the repository, read-only"
+          },
+          "content": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string",
+            "description": "op:write only: the version a read withVersion returned; the write is refused if the file changed since"
+          },
+          "withVersion": {
+            "type": "boolean",
+            "description": "op:read only: also return the file's version, for a safe op:write"
+          },
+          "details": {
+            "type": "boolean",
+            "description": "op:ls only: return recent files (including 1-level subfolders like dados/, imagens/) with sizeKB and updatedAt, newest first"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "string",
+        "description": "Operation result as plain text"
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "tool",
+        "filesystem"
+      ]
+    },
+    {
+      "name": "tool.workspace.promote",
+      "description": "Moves a file an agent wrote in its own scratch into the owner's workspace (the deliberate merge), and announces it. path: the file in the scratch; agent: whose scratch (an isolated agent always promotes its own, and only from an approved DAG); target: the name in the workspace (default: same path); an existing workspace file is never replaced unless overwrite=true.",
+      "version": "1.1.0",
+      "triggerEvent": "capability.tool.workspace.promote",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "path"
+        ],
+        "optional": [
+          "agent",
+          "target",
+          "overwrite"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "agent": {
+            "type": "string",
+            "description": "whose scratch (e.g. steward)"
+          },
+          "target": {
+            "type": "string"
+          },
+          "overwrite": {
+            "type": "boolean"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "workspace"
+      ]
+    }
+  ],
+  "subscribes": [
+    "capability.tool.filesystem.op",
+    "capability.tool.workspace.promote",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "workspace.file.updated",
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "FileSys",
+    "command": [
+      "jbang",
+      "FileSystemTool.java"
+    ],
+    "order": 30,
+    "delayAfterMs": 0
+  }
+}

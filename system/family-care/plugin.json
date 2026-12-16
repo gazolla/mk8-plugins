@@ -1,0 +1,366 @@
+{
+  "id": "family-care",
+  "type": "system",
+  "version": "1.0.0",
+  "requires": {
+    "platform": ">=1.0.3"
+  },
+  "description": "Care for the household, reminded on time: medicines with a 'taken' confirmation and escalation to someone responsible, chores in turns with a scoreboard, and important dates days ahead. Each person sees hers and her spaces'; alone, everything is the owner's.",
+  "lifecycle": {
+    "mode": "persistent"
+  },
+  "config": {
+    "dateHour": "09:00"
+  },
+  "capabilities": [
+    {
+      "name": "care.med.add",
+      "version": "1.0.0",
+      "description": "Remind a medicine on time: 💊 at each time with a 'Visto' button meaning taken. If nobody confirms in `after` minutes (30), ⚠️ one notice to `escalate` (a person or a space). For someone who does not use Kiwi (grandma), send it to a space so anyone confirms.",
+      "tags": [
+        "care",
+        "family"
+      ],
+      "triggerEvent": "capability.care.med.add",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1,
+      "inputSchema": {
+        "required": [
+          "what",
+          "times"
+        ],
+        "properties": {
+          "what": {
+            "type": "string",
+            "description": "Medicine and dose, and for whom: 'Losartana 50 mg (vó)'"
+          },
+          "times": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Times, HH:MM: [\"08:00\", \"20:00\"]"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Only these weekdays (seg, ter, qua, qui, sex, sab, dom); empty = every day"
+          },
+          "to": {
+            "type": "string",
+            "description": "Who is reminded: empty = the asker; a person's id or name she may reach, or one of her spaces (familia)"
+          },
+          "escalate": {
+            "type": "string",
+            "description": "Optional: who is told when it is not confirmed (a person or a space)"
+          },
+          "after": {
+            "type": "integer",
+            "description": "Minutes to wait before escalating (default 30)"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "text"
+          }
+        }
+      }
+    },
+    {
+      "name": "care.chore.add",
+      "version": "1.0.0",
+      "description": "A chore in turns (rodízio): at its time the person whose turn it is gets 🧹 with a 'Visto' meaning done; each one done is a point on the scoreboard; the turn then passes to the next.",
+      "tags": [
+        "care",
+        "family"
+      ],
+      "triggerEvent": "capability.care.chore.add",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1,
+      "inputSchema": {
+        "required": [
+          "task",
+          "people",
+          "every"
+        ],
+        "properties": {
+          "task": {
+            "type": "string",
+            "description": "The chore: 'lavar a louça'"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Person ids or names, in turn order (people she may reach)"
+          },
+          "every": {
+            "type": "string",
+            "description": "diario, dias-uteis or semanal:<seg|ter|qua|qui|sex|sab|dom>"
+          },
+          "time": {
+            "type": "string",
+            "description": "HH:MM (default 09:00)"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "text"
+          }
+        }
+      }
+    },
+    {
+      "name": "care.date.add",
+      "version": "1.0.0",
+      "description": "An important date (birthday, anniversary, school event): 🎂 reminders days ahead (default 7, 1 and the day itself). With the year, the age is told.",
+      "tags": [
+        "care",
+        "family"
+      ],
+      "triggerEvent": "capability.care.date.add",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1,
+      "inputSchema": {
+        "required": [
+          "when",
+          "what"
+        ],
+        "properties": {
+          "when": {
+            "type": "string",
+            "description": "MM-dd, or yyyy-MM-dd for the age"
+          },
+          "what": {
+            "type": "string",
+            "description": "'aniversário da Ana'"
+          },
+          "to": {
+            "type": "string",
+            "description": "Who is reminded: empty = the asker; a person or a space"
+          },
+          "before": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Days ahead (default [7, 1, 0])"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "text"
+          }
+        }
+      }
+    },
+    {
+      "name": "care.done",
+      "version": "1.0.0",
+      "description": "She took the medicine or did the chore ('tomei', 'lavei a louça'): marks her open one of today (id narrows it).",
+      "tags": [
+        "care",
+        "family"
+      ],
+      "triggerEvent": "capability.care.done",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1,
+      "inputSchema": {
+        "required": [],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Optional: the item's id (care.list)"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "text"
+          }
+        }
+      }
+    },
+    {
+      "name": "care.list",
+      "version": "1.0.0",
+      "description": "What is set up for her and her spaces: medicines with today's doses (✅ taken, ⏳ open), chores with today's turn, the next dates.",
+      "tags": [
+        "care",
+        "family"
+      ],
+      "triggerEvent": "capability.care.list",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1,
+      "inputSchema": {
+        "required": [],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "Optional: med, chore or date"
+          },
+          "days": {
+            "type": "integer",
+            "description": "Dates within these days (default 30)"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "text"
+          }
+        }
+      }
+    },
+    {
+      "name": "care.score",
+      "version": "1.0.0",
+      "description": "The chores' scoreboard: points per person (done) and the ones not done.",
+      "tags": [
+        "care",
+        "family"
+      ],
+      "triggerEvent": "capability.care.score",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1,
+      "inputSchema": {
+        "required": [],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Optional: one chore's id"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "text"
+          }
+        }
+      }
+    },
+    {
+      "name": "care.reset",
+      "version": "1.0.0",
+      "description": "Sets a chore's scoreboard back to zero.",
+      "tags": [
+        "care",
+        "family"
+      ],
+      "triggerEvent": "capability.care.reset",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1,
+      "inputSchema": {
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The chore's id"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "text"
+          }
+        }
+      }
+    },
+    {
+      "name": "care.remove",
+      "version": "1.0.0",
+      "description": "Removes one of her medicines, chores or dates.",
+      "tags": [
+        "care",
+        "family"
+      ],
+      "triggerEvent": "capability.care.remove",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1,
+      "inputSchema": {
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The item's id (care.list)"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "text"
+          }
+        }
+      }
+    }
+  ],
+  "subscribes": [
+    "capability.care.med.add",
+    "capability.care.chore.add",
+    "capability.care.date.add",
+    "capability.care.done",
+    "capability.care.list",
+    "capability.care.score",
+    "capability.care.reset",
+    "capability.care.remove",
+    "notice.ack",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "owner.notify",
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "Family care",
+    "command": [
+      "jbang",
+      "CarePlugin.java"
+    ],
+    "order": 48
+  }
+}

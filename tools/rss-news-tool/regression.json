@@ -1,0 +1,17 @@
+{
+  "cases" : [ {
+    "capability" : "tool.rss.fetch",
+    "input" : {
+      "url" : "https://hnrss.org/frontpage"
+    },
+    "contains" : [ "\"rssSupported\":true" ],
+    "timeoutSec" : 80
+  }, {
+    "capability" : "tool.rss.fetch",
+    "input" : {
+      "url" : "https://news.ycombinator.com/rss"
+    },
+    "contains" : [ "\"text\":\"1. ", "\\nhttps://" ],
+    "timeoutSec" : 80
+  } ]
+}

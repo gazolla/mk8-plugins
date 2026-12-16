@@ -1,0 +1,22 @@
+{
+  "cases": [
+    {
+      "capability": "tool.audio.transcribe",
+      "input": { "file": "nao-existe-kiwi-regression.ogg" },
+      "error": true,
+      "contains": ["not found"]
+    },
+    {
+      "capability": "tool.audio.transcribe",
+      "input": { "file": "../fora.ogg" },
+      "error": true,
+      "contains": ["outside the workspace"]
+    },
+    {
+      "capability": "tool.audio.speak",
+      "input": { "text": "olá", "output": "fala.wav" },
+      "error": true,
+      "contains": [".mp3"]
+    }
+  ]
+}

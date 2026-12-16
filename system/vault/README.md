@@ -1,0 +1,45 @@
+# Vault — secrets out of the code and out of the LLM
+
+API keys, passwords and tokens live here, encrypted (AES-256-GCM) in `~/.kiwi/secrets.enc`
+(`MK8_VAULT_DIR` moves it), never in a `plugin.json` and never in a prompt. A plugin reads its own
+secret at run time; a missing one is asked of the owner in the chat, and the value goes from the
+channel straight to the vault without passing through an agent.
+
+**Core**: part of every Kiwi; it cannot be removed.
+
+| Capability | What it does |
+|---|---|
+| `secret.set` | store a secret (from a channel, never from an agent) |
+| `secret.get` | read a secret (a plugin, its own) |
+| `secret.has` | whether a secret exists |
+| `secret.request` | ask for a missing secret (with the manifest's `help`) |
+| `secret.connections` | "my connections": the plugins with a personal account and whether she connected each (never values) |
+| `secret.forget` | "disconnect my e-mail": removes her own keys of that plugin |
+
+**Setup**: `KIWI_VAULT_KEY`, the encryption key, is generated on the first start. The onboarding
+(`jbang mk8 onboard <app>`) can also store the plugins' secrets ahead of time: its step
+`VaultSetup.java` lists what each installed plugin declares and asks for what is missing
+(`--all` asks without the per-plugin question).
+
+## Install
+
+Ask Kiwi: *"install the vault plugin from the registry"*. The `mk8-registry` tool fetches it from
+[mk8.tools](https://mk8.tools/plugins/vault), checks its sha256, and the plugin installer builds it
+on an isolated kernel before it goes live.
+
+## Access
+
+Whose key a request means comes from two generic things (`Accounts.java`): the plugins' manifests
+and the kernel's `principal` stamp (F2). A key declared `"account": ["pessoal"]` is each person's
+own — stored as `KEY@<id>`, the primary's as the bare `KEY` (as before); `["casa"]` (the default) is
+the house's, set only by someone the stamp marks `guarded` (an admin) or by a plugin calling with no
+conversation; `["pessoal", "casa"]` is hers, else the house's. A name with `@` is refused, so neither
+a tool nor the model ever picks an account; only a plugin that declared a key reads its value; a key
+declared with different accounts is refused. No stamp (no access policy provider): one key per name,
+exactly as before.
+
+## Source and tests
+
+The source lives in the [MK8 repository](https://github.com/gazolla/MK8) under
+`projects/Kiwi/system/vault`; it is tested by the `VaultTests`, `VaultSetupTests` and `SecurityTests` suites, and the family's
+V16, V18–V21 in `FamilyTests`.

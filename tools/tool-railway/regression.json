@@ -1,0 +1,18 @@
+{
+  "cases": [
+    {
+      "capability": "tool.railway.deploy_control",
+      "input": { "op": "redeploy" },
+      "error": true,
+      "contains": ["deploymentId"],
+      "timeoutSec": 20
+    },
+    {
+      "capability": "tool.railway.projects",
+      "input": { "op": "list" },
+      "error": true,
+      "contains": ["RAILWAY_TOKEN"],
+      "timeoutSec": 20
+    }
+  ]
+}

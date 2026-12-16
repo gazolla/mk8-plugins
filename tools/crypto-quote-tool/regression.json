@@ -1,0 +1,14 @@
+{
+  "cases": [
+    {
+      "capability": "tool.crypto.quote",
+      "input": {
+        "query": "Bitcoin"
+      },
+      "contains": [
+        "\"symbol\":\"BTC\""
+      ],
+      "timeoutSec": 40
+    }
+  ]
+}

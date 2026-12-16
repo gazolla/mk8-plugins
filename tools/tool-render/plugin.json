@@ -1,0 +1,120 @@
+{
+  "id": "tool-render",
+  "type": "tool",
+  "version": "1.3.0",
+  "requires": {
+    "platform": ">=1.0.3"
+  },
+  "description": "Renders text that describes something visual (SVG, HTML, Markdown, Mermaid, Vega-Lite) into a PNG or PDF in the workspace, locally in a headless browser.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "setup": {
+    "command": [
+      "jbang",
+      "RenderSetup.java"
+    ],
+    "id": "chromium",
+    "title": "Browser for web pages, PDFs and charts"
+  },
+  "workspace": {
+    "isolated": [
+      "steward"
+    ]
+  },
+  "capabilities": [
+    {
+      "name": "tool.render",
+      "description": "Turns a visual description into an image (PNG) or a PDF in the workspace, so it can be shown in a chat. Kinds: svg, html, markdown, mermaid (diagrams: flowchart, sequence, class, gantt…), vega-lite (charts: a JSON spec with the data and the mark). Give source (a workspace file; the kind comes from its extension: .svg .html .md .mmd .vl.json) or content + kind (inline text) + output. Drawn locally: the page never reaches the network, so remote images or scripts are not loaded. The file is sent to the owner (as any workspace file) unless preview=true: use preview to check a drawing (a syntax error comes back as an error) before the final one. An isolated agent (the steward) reads and writes its own scratch, like the filesystem tool.",
+      "version": "1.1.0",
+      "triggerEvent": "capability.tool.render",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "A workspace file to render (e.g. grafico.vl.json, artigo.md, fluxo.mmd)"
+          },
+          "content": {
+            "type": "string",
+            "description": "The text to render, instead of a file (needs kind and output)"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "svg",
+              "html",
+              "markdown",
+              "mermaid",
+              "vega-lite"
+            ],
+            "description": "What the text is; optional for a source with a known extension"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "png",
+              "pdf"
+            ],
+            "description": "png (default) or pdf"
+          },
+          "output": {
+            "type": "string",
+            "description": "The workspace file to write (default: the source name with .png or .pdf)"
+          },
+          "width": {
+            "type": "integer",
+            "description": "Page width in pixels (default 1000; 820 for markdown)"
+          },
+          "preview": {
+            "type": "boolean",
+            "description": "true: write the file without sending it to the owner (to check it first)"
+          }
+        },
+        "optional": [
+          "source",
+          "content",
+          "kind",
+          "format",
+          "output",
+          "width",
+          "preview"
+        ]
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "tool",
+        "render"
+      ]
+    }
+  ],
+  "subscribes": [
+    "capability.tool.render",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "workspace.file.updated",
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "Render",
+    "command": [
+      "jbang",
+      "RenderTool.java"
+    ],
+    "order": 30,
+    "delayAfterMs": 0
+  }
+}

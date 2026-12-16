@@ -1,0 +1,104 @@
+{
+  "id": "email-sender-tool",
+  "type": "tool",
+  "version": "1.2.0",
+  "requires": {
+    "platform": ">=1.0.3"
+  },
+  "description": "Sends one email over SMTP (Gmail by default) with an optional attachment from workspace/. Sender address and app password come from the vault.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "capabilities": [
+    {
+      "name": "tool.email.send",
+      "description": "Sends an email to exactly one recipient. attachment: optional path of a file inside workspace/ (no other file can be attached).",
+      "version": "1.1.0",
+      "triggerEvent": "capability.tool.email.send",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "to",
+          "subject",
+          "body"
+        ],
+        "properties": {
+          "to": {
+            "type": "string",
+            "description": "Recipient email address (one)"
+          },
+          "subject": {
+            "type": "string",
+            "description": "Email subject"
+          },
+          "body": {
+            "type": "string",
+            "description": "Message body (plain text)"
+          },
+          "attachment": {
+            "type": "string",
+            "description": "Optional file inside workspace/ to attach, e.g. workspace/report.pdf"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "tool",
+        "email",
+        "smtp",
+        "external"
+      ]
+    }
+  ],
+  "subscribes": [
+    "capability.tool.email.send",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "config": {
+    "mail.smtp.host": "smtp.gmail.com",
+    "mail.smtp.port": "587"
+  },
+  "secrets": [
+    {
+      "key": "EMAIL_SMTP_USERNAME",
+      "prompt": "Sender email address (the SMTP account)",
+      "account": [
+        "pessoal"
+      ],
+      "help": "The person's own address (e.g. name@gmail.com) — the same account the gmail tool uses."
+    },
+    {
+      "key": "EMAIL_SMTP_PASSWORD",
+      "prompt": "SMTP app password for the sender account",
+      "account": [
+        "pessoal"
+      ],
+      "help": "myaccount.google.com/apppasswords (2-Step Verification must be on) → create one named Kiwi → paste the 16 letters. Not your account password; revoke it there any time."
+    }
+  ],
+  "launch": {
+    "name": "EmailSenderTool",
+    "command": [
+      "jbang",
+      "EmailSenderTool.java"
+    ],
+    "order": 30,
+    "delayAfterMs": 0
+  }
+}

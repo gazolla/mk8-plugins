@@ -1,0 +1,92 @@
+{
+  "id": "writer",
+  "type": "agent",
+  "version": "1.2.2",
+  "requires": {"platform": ">=1.0.0", "capabilities": ["tool.filesystem.op"]},
+  "description": "On-demand writing agent. Composes structured Markdown articles and reports from research findings.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 600
+  },
+  "llm": {
+    "model": "anthropic/claude-sonnet-5.5",
+    "fallbacks": [ { "model": "openai/gpt-6.1-terra" } ],
+    "provider": "openrouter",
+    "maxTokens": 8192,
+    "temperature": 0.5
+  },
+  "agent": {
+    "skillsDir": ".",
+    "include": ["../team.md"],
+    "briefing": { "capability": "context.load", "input": { "scope": "lessons" }, "title": "Team lessons that may apply to this task" },
+    "maxRounds": 15,
+    "maxDelegations": 2,
+    "maxToolCalls": 10,
+    "maxConcurrentMissions": 2,
+    "seeInternalTools": true,
+    "toolTags": ["filesystem", "datetime", "research", "render", "compute"]
+  },
+  "capabilities": [
+    {
+      "name": "agent.write",
+      "description": "Compose a structured Markdown article or report from provided findings and save to workspace. Team card — owns: the document; delivers: the file saved in the workspace + a one-line summary; ask it for: an article, report, summary or any document saved as a file; not for: researching a topic — when the document needs research first, the colleague who researches goes first and its findings are passed here (for one exact missing fact or link it consults that colleague itself); how to call: topic, findings (all of them, with sources, or what the owner gave), filename if the owner named one, language; when my result comes back: deliver the file; a document with \"Missing:\" goes as it is — tell the owner in one line what is missing and offer to complete it; complete it yourself only when the missing piece is exactly what the owner asked for, once: research that piece, then this colleague again on the same file; does not: decide whether the findings are true.",
+      "version": "1.1.0",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": ["topic", "findings"],
+        "optional": ["filename", "language"],
+        "properties": {
+          "topic": {
+            "type": "string",
+            "description": "Title or subject of the document"
+          },
+          "findings": {
+            "type": "string",
+            "description": "Research content, sources, and notes to structure"
+          },
+          "filename": {
+            "type": "string",
+            "description": "Output filename (without path). Defaults to slugified topic."
+          },
+          "language": {
+            "type": "string",
+            "description": "Language for the article (e.g. 'pt', 'en'). Defaults to language of findings."
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "**File:** <name>.md and **Summary:** <one sentence>"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["agent", "writing", "document"]
+    }
+  ],
+  "subscribes": [
+    "message.writer",
+    "capability.bid.request",
+    "capability.result",
+    "system.catalog.ready"
+  ],
+  "publishes": [
+    "chat.thinking",
+    "capability.register",
+    "capability.invoke",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response",
+    "blackboard.read",
+    "blackboard.write"
+  ],
+  "launch": {
+    "name": "Writer",
+    "command": ["jbang", "../../../../agent/Agent.java", "."],
+    "order": 40,
+    "delayAfterMs": 500
+  }
+}

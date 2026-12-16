@@ -1,0 +1,84 @@
+{
+  "id": "tool-vision",
+  "type": "tool",
+  "version": "1.0.0",
+  "requires": {
+    "platform": ">=1.0.3"
+  },
+  "description": "Vision: what is in a picture (a pantry, a fridge, a receipt, a note) through an OpenRouter model that reads images, with the owner's OPENROUTER_API_KEY.",
+  "launch": {
+    "name": "Vision",
+    "command": [
+      "jbang",
+      "VisionTool.java"
+    ],
+    "order": 30,
+    "delayAfterMs": 0
+  },
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "envFrom": [
+    "OPENROUTER_API_KEY"
+  ],
+  "envMeta": {
+    "OPENROUTER_API_KEY": {
+      "prompt": "OpenRouter API key (shared with LLM agents, also for pictures)",
+      "secret": true,
+      "optional": false
+    }
+  },
+  "secrets": [
+    {
+      "key": "OPENROUTER_API_KEY",
+      "prompt": "OpenRouter API key",
+      "help": "https://openrouter.ai/keys → Create Key → copy it here (the same key Kiwi's agents may already use). Kept in the vault; an environment variable of the same name also works."
+    }
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "subscribes": [
+    "capability.tool.vision.describe",
+    "capability.bid.request"
+  ],
+  "capabilities": [
+    {
+      "name": "tool.vision.describe",
+      "version": "1.0.0",
+      "description": "Describes a picture in the workspace; by default also lists the groceries it shows (one per line, with amounts) and transcribes any text (receipt, note). Channels use it for photos the user sends.",
+      "tags": [
+        "tool",
+        "vision",
+        "image"
+      ],
+      "triggerEvent": "capability.tool.vision.describe",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1,
+      "inputSchema": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "A jpg, png, webp or gif in the workspace (at most 20 MB)"
+          },
+          "question": {
+            "type": "string",
+            "description": "What to look for (optional): e.g. 'quais produtos estão acabando?'"
+          }
+        },
+        "optional": [
+          "question"
+        ]
+      },
+      "outputSchema": {
+        "type": "string",
+        "description": "The description"
+      }
+    }
+  ]
+}

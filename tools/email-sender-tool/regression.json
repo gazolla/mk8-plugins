@@ -1,0 +1,16 @@
+{
+  "cases": [
+    {
+      "capability": "tool.email.send",
+      "input": { "to": "kiwi-regression@example.com", "subject": "regression", "body": "the isolated kernel has no vault secrets" },
+      "error": true,
+      "contains": ["EMAIL_SMTP_", "is not set"]
+    },
+    {
+      "capability": "tool.email.send",
+      "input": { "to": "a@example.com, b@example.com", "subject": "regression", "body": "two recipients" },
+      "error": true,
+      "contains": ["exactly one recipient"]
+    }
+  ]
+}

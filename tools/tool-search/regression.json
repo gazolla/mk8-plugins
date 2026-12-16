@@ -1,0 +1,6 @@
+{
+  "cases": [
+    { "capability": "tool.search.query", "input": { "query": "" }, "error": true, "contains": ["query must not be empty"] },
+    { "capability": "tool.search.query", "input": { "query": "   ", "type": "news" }, "error": true, "contains": ["query must not be empty"] }
+  ]
+}

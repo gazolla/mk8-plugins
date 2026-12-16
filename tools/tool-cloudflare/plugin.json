@@ -1,0 +1,201 @@
+{
+  "id": "tool-cloudflare",
+  "type": "tool",
+  "version": "1.0.0",
+  "requires": {
+    "platform": ">=1.0.3",
+    "capabilities": ["secret.get"]
+  },
+  "description": "Native Cloudflare REST API v4 tool: list zones, inspect DNS records, Workers scripts/routes and KV namespaces/keys, and perform guarded DNS changes or cache purges.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "config": {
+    "apiBaseUrl": "https://api.cloudflare.com/client/v4",
+    "defaultAccountId": "",
+    "timeoutSeconds": 20,
+    "defaultPerPage": 20,
+    "maxPerPage": 100,
+    "maxBodyChars": 15000,
+    "maxResponseBytes": 2097152
+  },
+  "envFrom": ["CLOUDFLARE_API_URL", "CLOUDFLARE_ACCOUNT_ID"],
+  "envMeta": {
+    "CLOUDFLARE_API_URL": {
+      "prompt": "Cloudflare API v4 base URL (optional; defaults to https://api.cloudflare.com/client/v4)",
+      "secret": false,
+      "optional": true
+    },
+    "CLOUDFLARE_ACCOUNT_ID": {
+      "prompt": "Default Cloudflare Account ID for Workers/KV calls (optional)",
+      "secret": false,
+      "optional": true
+    }
+  },
+  "secrets": [
+    {
+      "key": "CLOUDFLARE_API_TOKEN",
+      "prompt": "Cloudflare API token",
+      "help": "https://dash.cloudflare.com/profile/api-tokens — create a scoped API token (e.g. Zone:Read, DNS:Edit, Workers Scripts:Read, Workers KV Storage:Read, Cache Purge). Kept encrypted in the vault."
+    }
+  ],
+  "capabilities": [
+    {
+      "name": "tool.cloudflare.zones",
+      "description": "List Cloudflare zones or get details for a specific zoneId.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.cloudflare.zones",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 180,
+      "tags": ["tool", "cloudflare", "infra", "web"],
+      "inputSchema": {
+        "required": ["op"],
+        "optional": ["zoneId", "name", "limit"],
+        "properties": {
+          "op": { "type": "string", "enum": ["list", "get"], "description": "Zone operation" },
+          "zoneId": { "type": "string", "description": "Zone ID (required for get)" },
+          "name": { "type": "string", "description": "Optional domain name filter for list" },
+          "limit": { "type": "integer", "description": "Maximum zones to return" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.cloudflare.dns",
+      "description": "List DNS records in a Cloudflare zone, optionally filtered by record type or name.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.cloudflare.dns",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 120,
+      "tags": ["tool", "cloudflare", "infra", "web"],
+      "inputSchema": {
+        "required": ["op", "zoneId"],
+        "optional": ["type", "name", "limit"],
+        "properties": {
+          "op": { "type": "string", "enum": ["list"], "description": "DNS read operation" },
+          "zoneId": { "type": "string", "description": "Cloudflare Zone ID" },
+          "type": { "type": "string", "description": "Optional record type filter (A, AAAA, CNAME, TXT, MX, etc.)" },
+          "name": { "type": "string", "description": "Optional record hostname filter" },
+          "limit": { "type": "integer", "description": "Maximum records to return" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.cloudflare.workers",
+      "description": "Inspect Cloudflare Workers scripts, zone routes, KV namespaces, KV keys and KV values.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.cloudflare.workers",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 120,
+      "tags": ["tool", "cloudflare", "infra", "web"],
+      "inputSchema": {
+        "required": ["op"],
+        "optional": ["accountId", "zoneId", "namespaceId", "key", "limit"],
+        "properties": {
+          "op": { "type": "string", "enum": ["list", "routes", "kv_namespaces", "kv_keys", "kv_get"], "description": "Workers or KV inspection operation" },
+          "accountId": { "type": "string", "description": "Cloudflare Account ID (falls back to CLOUDFLARE_ACCOUNT_ID)" },
+          "zoneId": { "type": "string", "description": "Zone ID (required for routes)" },
+          "namespaceId": { "type": "string", "description": "KV namespace ID (required for kv_keys and kv_get)" },
+          "key": { "type": "string", "description": "KV key name (required for kv_get)" },
+          "limit": { "type": "integer", "description": "Maximum items to return" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.cloudflare.dns_write",
+      "description": "Create, update or delete a DNS record in a Cloudflare zone. Guarded external mutation.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.cloudflare.dns_write",
+      "replyEvent": "capability.result",
+      "sensitive": true,
+      "guarded": true,
+      "tags": ["tool", "cloudflare", "infra", "external"],
+      "inputSchema": {
+        "required": ["op", "zoneId"],
+        "optional": ["recordId", "type", "name", "content", "ttl", "proxied"],
+        "properties": {
+          "op": { "type": "string", "enum": ["create", "update", "delete"], "description": "DNS write operation" },
+          "zoneId": { "type": "string", "description": "Cloudflare Zone ID" },
+          "recordId": { "type": "string", "description": "DNS record ID (required for update and delete)" },
+          "type": { "type": "string", "description": "Record type (A, AAAA, CNAME, TXT, MX, etc.)" },
+          "name": { "type": "string", "description": "Record name (e.g. api.example.com)" },
+          "content": { "type": "string", "description": "Record value/target" },
+          "ttl": { "type": "integer", "description": "TTL in seconds (1 = automatic)" },
+          "proxied": { "type": "boolean", "description": "Enable Cloudflare proxy (default false)" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.cloudflare.cache_purge",
+      "description": "Purge Cloudflare cache for a zone by URLs, cache tags, hostnames or purgeEverything. Guarded external mutation.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.cloudflare.cache_purge",
+      "replyEvent": "capability.result",
+      "sensitive": true,
+      "guarded": true,
+      "tags": ["tool", "cloudflare", "infra", "external"],
+      "inputSchema": {
+        "required": ["zoneId"],
+        "optional": ["purgeEverything", "files", "tags", "hosts"],
+        "properties": {
+          "zoneId": { "type": "string", "description": "Cloudflare Zone ID" },
+          "purgeEverything": { "type": "boolean", "description": "Purge the entire zone cache (must be explicit)" },
+          "files": { "type": "array", "items": { "type": "string" }, "description": "Specific public URLs to purge" },
+          "tags": { "type": "array", "items": { "type": "string" }, "description": "Cache-Tag values to purge" },
+          "hosts": { "type": "array", "items": { "type": "string" }, "description": "Hostnames to purge" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    }
+  ],
+  "subscribes": [
+    "capability.tool.cloudflare.zones",
+    "capability.tool.cloudflare.dns",
+    "capability.tool.cloudflare.workers",
+    "capability.tool.cloudflare.dns_write",
+    "capability.tool.cloudflare.cache_purge",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "Cloudflare",
+    "command": ["jbang", "CloudflareTool.java"],
+    "order": 30,
+    "delayAfterMs": 0
+  }
+}

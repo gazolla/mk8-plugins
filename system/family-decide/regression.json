@@ -1,0 +1,12 @@
+{
+  "cases": [
+    {
+      "capability": "decide.list",
+      "input": {},
+      "error": true,
+      "contains": [
+        "needs the house's people"
+      ]
+    }
+  ]
+}

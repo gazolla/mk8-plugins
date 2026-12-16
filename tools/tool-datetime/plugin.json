@@ -1,0 +1,46 @@
+{
+  "id" : "tool-datetime",
+  "type" : "tool",
+  "version" : "1.1.1",
+  "core": true,
+  "description" : "Current date and time in any IANA time zone (ISO-8601, or the date only).",
+  "launch" : {
+    "name" : "DateTime",
+    "command" : [ "jbang", "DateTimeTool.java" ],
+    "order" : 30,
+    "delayAfterMs" : 0
+  },
+  "lifecycle" : {
+    "mode" : "on-demand",
+    "idleTimeoutSeconds" : 300
+  },
+  "publishes" : [ "capability.register", "capability.result", "capability.error", "capability.bid.response" ],
+  "subscribes" : [ "capability.tool.datetime.now", "capability.bid.request" ],
+  "capabilities" : [ {
+    "name" : "tool.datetime.now",
+    "version" : "1.1.0",
+    "description" : "Returns the current ISO-8601 date and time, or just the date.",
+    "tags" : [ "tool", "datetime" ],
+    "triggerEvent" : "capability.tool.datetime.now",
+    "replyEvent" : "capability.result",
+    "exclusive" : false,
+    "bidWeight" : 1,
+    "inputSchema" : {
+      "properties" : {
+        "timezone" : {
+          "type" : "string",
+          "description" : "IANA timezone name (e.g. America/Sao_Paulo); default is the host system timezone; an unknown name is an error"
+        },
+        "format" : {
+          "type" : "string",
+          "description" : "Output format: 'date' returns YYYY-MM-DD only; omit or any other value returns full ISO-8601 date-time"
+        }
+      },
+      "optional" : [ "timezone", "format" ]
+    },
+    "outputSchema" : {
+      "type" : "string",
+      "description" : "ISO-8601 datetime string or YYYY-MM-DD date string"
+    }
+  } ]
+}

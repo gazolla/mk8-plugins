@@ -1,0 +1,388 @@
+{
+  "id": "budget",
+  "type": "system",
+  "version": "1.1.0",
+  "requires": {
+    "platform": ">=1.0.3"
+  },
+  "core": true,
+  "description": "Daily limits and capability allow-lists per subject. The workflow engine and the heartbeat ask it before acting, so the limits hold whatever an agent decides.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 900
+  },
+  "budget": {
+    "policies": {
+      "troubleshooter": {
+        "daily": {
+          "workflow": 10,
+          "tasks": 20,
+          "notify": 10,
+          "incident": 10
+        },
+        "additiveOnly": true,
+        "capabilities": [
+          "owner.inform",
+          "tool.search.query",
+          "tool.rss.fetch",
+          "tool.weather.get",
+          "tool.datetime.now",
+          "tool.crypto.quote",
+          "tool.filesystem.op",
+          "tool.render",
+          "tool.compute"
+        ]
+      },
+      "steward": {
+        "daily": {
+          "cycle": 12,
+          "workflow": 4,
+          "tasks": 16,
+          "notify": 3
+        },
+        "additiveOnly": true,
+        "capabilities": [
+          "agent.research",
+          "tool.search.query",
+          "tool.rss.fetch",
+          "tool.weather.get",
+          "tool.datetime.now",
+          "tool.crypto.quote",
+          "tool.filesystem.op",
+          "tool.render",
+          "tool.compute"
+        ]
+      }
+    },
+    "approvals": {
+      "grantors": [
+        "assistant"
+      ],
+      "creators": [
+        "agent.create"
+      ],
+      "pendingHours": 48,
+      "grantedHours": 24,
+      "keepDays": 7,
+      "neverStanding": [
+        "agent.create",
+        "tool.plugin.propose",
+        "tool.plugin.apply"
+      ],
+      "maxStandingDays": 180
+    }
+  },
+  "capabilities": [
+    {
+      "name": "budget.authorize",
+      "description": "Asks whether subject may spend the given amounts today (spend: {resource: n}, e.g. cycle, workflow, tasks) and use the given capabilities; when allowed the spend is recorded. Called by the components that gate actions (workflow engine, heartbeat), not by agents.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.budget.authorize",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "subject",
+          "spend"
+        ],
+        "optional": [
+          "capabilities",
+          "dag",
+          "approvalId"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string",
+            "description": "Plugin id the spend is for"
+          },
+          "spend": {
+            "type": "object",
+            "description": "resource → amount"
+          },
+          "capabilities": {
+            "type": "array",
+            "description": "Capabilities the action will use"
+          },
+          "dag": {
+            "type": "object",
+            "description": "The DAG, when approvalId is given"
+          },
+          "approvalId": {
+            "type": "string",
+            "description": "A granted approval of this DAG"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "internal": true,
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "budget"
+      ]
+    },
+    {
+      "name": "budget.status",
+      "description": "Today's budget: for each limited subject, its daily limits, what it used today and which capabilities it may use in workflows. Check it before planning work that will be submitted.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.budget.status",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "optional": [
+          "subject"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string",
+            "description": "Only this subject (omit for all)"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "budget"
+      ]
+    },
+    {
+      "name": "budget.approval.request",
+      "description": "Ask the owner to approve one DAG you may not run on your own (it uses capabilities outside your allow-list, e.g. irreversible ones: send, put a file in the owner's workspace (tool.workspace.promote), install, spend, create a capability, propose or apply a change to an installed one). summary: what will be done and why, in the owner's language. For a DAG that creates a new capability (agent.create), grants names the capability it will add: once the approved DAG runs, you may use it on your own. The owner is notified; check later with budget.approval.list. Once granted, submit exactly the same DAG with its approvalId. A standing agreement (combinado) asks once for what you may do on your own until a date: no dag; standing = the capabilities, each pinned to input values (prefix with *); until = its last day. Granted, DAGs whose tasks match the pins pass without an approvalId (budget.status lists it under standing). Never for creating or changing capabilities.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.budget.approval.request",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "summary"
+        ],
+        "optional": [
+          "dag",
+          "grants",
+          "standing",
+          "until"
+        ],
+        "properties": {
+          "dag": {
+            "type": "object",
+            "description": "The DAG to approve ({tasks:[...]}); omit for a standing agreement"
+          },
+          "summary": {
+            "type": "string",
+            "description": "What will be done and why"
+          },
+          "standing": {
+            "type": "string",
+            "description": "Standing agreement only (no dag), as a JSON list: [{capability, pins:{input field: value or prefix*}}], e.g. [{\"capability\":\"tool.workspace.promote\",\"pins\":{\"target\":\"viagem-2027/*\"}}]"
+          },
+          "until": {
+            "type": "string",
+            "description": "Standing agreement only: its last day, AAAA-MM-DD (at most the goal's Prazo)"
+          },
+          "grants": {
+            "type": "string",
+            "description": "Creation DAGs only: the new capability name(s), comma-separated (tool.* or agent.*, not yet in the catalog), that you may use afterwards"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "budget",
+        "approval"
+      ]
+    },
+    {
+      "name": "budget.approval.list",
+      "description": "Approval requests, newest first, each with id, who asked, status (pending, granted, denied, expired, used), summary and the DAG. Filter with subject and status.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.budget.approval.list",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "optional": [
+          "subject",
+          "status"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "granted",
+              "denied",
+              "expired",
+              "used",
+              "revoked"
+            ]
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "array"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "budget",
+        "approval"
+      ]
+    },
+    {
+      "name": "budget.approval.decide",
+      "guarded": true,
+      "description": "Record the owner's answer to an approval request: decision grant or deny. Only when the owner explicitly approved or refused it in the conversation — never on your own.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.budget.approval.decide",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "approvalId",
+          "decision"
+        ],
+        "optional": [
+          "note"
+        ],
+        "properties": {
+          "approvalId": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "grant",
+              "deny"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "description": "What the owner said, if anything"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "approval-owner"
+      ]
+    },
+    {
+      "name": "budget.approval.revoke",
+      "guarded": true,
+      "description": "End a standing agreement (or an approval not used yet) at once — only when the owner asked for it in the conversation (e.g. \"cancele o combinado\").",
+      "version": "1.0.0",
+      "triggerEvent": "capability.budget.approval.revoke",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "approvalId"
+        ],
+        "properties": {
+          "approvalId": {
+            "type": "string"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "approval-owner"
+      ]
+    },
+    {
+      "name": "owner.inform",
+      "description": "Send the owner one short note (at most 500 chars, in the owner's language) when something they must know happened: a watched condition triggered, a milestone reached or near, a blocker only they can resolve. It appears in every owner conversation prefixed with your id. Each note spends one of your daily notes (budget.status, resource notify); sent=false with reason when none is left. Never for routine progress.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.owner.inform",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The note, short and self-contained"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "object"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "budget"
+      ]
+    }
+  ],
+  "subscribes": [
+    "capability.budget.authorize",
+    "capability.budget.status",
+    "capability.budget.approval.request",
+    "capability.budget.approval.list",
+    "capability.budget.approval.decide",
+    "capability.budget.approval.revoke",
+    "capability.owner.inform",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response",
+    "owner.notify",
+    "approval.requested",
+    "approval.decided"
+  ],
+  "launch": {
+    "name": "Budget",
+    "command": [
+      "jbang",
+      "BudgetPlugin.java"
+    ],
+    "order": 20,
+    "delayAfterMs": 0
+  }
+}

@@ -1,0 +1,144 @@
+{
+  "id": "tool-audio",
+  "type": "tool",
+  "version": "1.1.0",
+  "requires": {
+    "platform": ">=1.0.3"
+  },
+  "description": "Audio: speech to text of a recorded file (a voice note, a meeting, a podcast) and text to speech as an MP3. Uses OpenRouter's audio API with the owner's OPENROUTER_API_KEY.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "envFrom": [
+    "OPENROUTER_API_KEY"
+  ],
+  "envMeta": {
+    "OPENROUTER_API_KEY": {
+      "prompt": "OpenRouter API key (shared with LLM agents for audio transcription and speech)",
+      "secret": true,
+      "optional": false
+    }
+  },
+  "capabilities": [
+    {
+      "name": "tool.audio.transcribe",
+      "description": "Transcribes an audio file in the workspace and returns its text. Formats: ogg/opus (voice notes), mp3, wav, m4a, flac, webm; at most 25 MB. Voice messages the owner sends in the chat are transcribed by the channel before they reach the assistant — this is for audio files already saved (e.g. downloaded with op:download).",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.audio.transcribe",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "file"
+        ],
+        "optional": [
+          "language"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "The audio's path in the workspace, e.g. reuniao.mp3"
+          },
+          "language": {
+            "type": "string",
+            "description": "The spoken language when known (pt, pt-BR, en…); improves accuracy"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "tool",
+        "audio"
+      ]
+    },
+    {
+      "name": "tool.audio.speak",
+      "description": "Says a text out loud: saves it as an MP3 in the workspace (sent to the owner's chat like any file). Plain sentences, no Markdown or links; at most 4000 characters. When the owner talks by voice, the channel already answers by voice — this is for an audio the owner asked for (a summary to listen to, a message read aloud).",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.audio.speak",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "text",
+          "output"
+        ],
+        "optional": [
+          "language",
+          "voice",
+          "preview"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "What to say, as plain spoken sentences"
+          },
+          "output": {
+            "type": "string",
+            "description": "The MP3 to write in the workspace, e.g. resumo-do-dia.mp3"
+          },
+          "language": {
+            "type": "string",
+            "description": "The text's language (pt-BR by default; en, es, fr…) — chooses the voice"
+          },
+          "voice": {
+            "type": "string",
+            "description": "A specific voice of the model, when the owner asked for one"
+          },
+          "preview": {
+            "type": "boolean",
+            "description": "true: save without sending it to the owner"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "tool",
+        "audio"
+      ]
+    }
+  ],
+  "secrets": [
+    {
+      "key": "OPENROUTER_API_KEY",
+      "prompt": "OpenRouter API key",
+      "help": "https://openrouter.ai/keys → Create Key → copy it here (the same key Kiwi's agents may already use). Kept in the vault; an environment variable of the same name also works."
+    }
+  ],
+  "subscribes": [
+    "capability.tool.audio.transcribe",
+    "capability.tool.audio.speak",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response",
+    "workspace.file.updated"
+  ],
+  "launch": {
+    "name": "Audio",
+    "command": [
+      "jbang",
+      "AudioTool.java"
+    ],
+    "order": 30,
+    "delayAfterMs": 0
+  }
+}

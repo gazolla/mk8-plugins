@@ -1,0 +1,112 @@
+{
+  "id": "assistant",
+  "type": "agent",
+  "version": "1.2.0",
+  "requires": {"platform": ">=1.0.0"},
+  "core": true,
+  "description": "Persistent conversational assistant. Handles chat, delegates to specialists.",
+  "lifecycle": {
+    "mode": "persistent"
+  },
+  "llm": {
+    "model": "openai/gpt-6-luna",
+    "fallbacks": [ { "model": "anthropic/claude-haiku-5.5" } ],
+    "provider": "openrouter",
+    "maxTokens": 8192,
+    "temperature": 0.3
+  },
+  "agent": {
+    "skillsDir": ".",
+    "include": ["../team.md"],
+    "briefing": { "capability": "context.load", "input": { "scope": "lessons" }, "title": "Team lessons that may apply to this task" },
+    "teamInPrompt": "full",
+    "maxRounds": 10,
+    "maxDelegations": 4,
+    "maxToolCalls": 10,
+    "maxConcurrentMissions": 5
+  },
+  "thinking": {
+    "status": "⏳ Working on it..."
+  },
+  "capabilities": [
+    {
+      "name": "chat.respond",
+      "description": "Respond to a user chat message. Team card — owns: every owner request, from the message to the answer; delivers: the answer to the owner (what was done, assumptions, what depends on them); does not: research, write documents or write code itself; the only agent that talks to the owner.",
+      "version": "1.1.0",
+      "replyEvent": "chat.response",
+      "inputSchema": {
+        "required": ["message"],
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "response": {
+            "type": "string"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["chat", "assistant"],
+      "internal": true
+    }
+  ],
+  "eventTriggers": [
+    {
+      "event": "workflow.dag.result",
+      "filterField": "originAgent",
+      "filterEquals": "$self",
+      "sessionField": "sessionId",
+      "respondToChat": true,
+      "promptTemplate": "A background workflow you started for the user has finished with status {{status}} (id {{workflowId}}). Tell the user the outcome now, in the language of the conversation: summarize the results clearly. If the result came from a colleague, follow the \"when my result comes back\" of its card in \"The team\" — it says how to relay each kind of answer and what to do next (a proposal, a failure report, an outcome). If it came from a tool (e.g. applying a plugin proposal), confirm in one sentence what was done and stop — never ask for a secret because of an isolated test's messages. Do not start a new workflow for this unless that card says to."
+    },
+    {
+      "event": "workflow.dag.partial",
+      "filterField": "originAgent",
+      "filterEquals": "$self",
+      "sessionField": "sessionId",
+      "respondToChat": true,
+      "promptTemplate": "A background workflow you started for the user has finished with status {{status}} (id {{workflowId}}); some tasks were skipped. Tell the user the outcome now, in the language of the conversation: summarize the results and say which tasks were skipped. Do not start a new workflow for this."
+    },
+    {
+      "event": "workflow.dag.error",
+      "filterField": "originAgent",
+      "filterEquals": "$self",
+      "sessionField": "sessionId",
+      "respondToChat": true,
+      "promptTemplate": "A background workflow you started for the user has failed (id {{workflowId}}). If the failed task was the colleague that solves problems, tell the user plainly what failed and stop. Otherwise take the fallback route (RF): the colleague whose card says it finds another way when the direct one failed, called as its card says (the failed tasks as tried, their reasons verbatim as the error, this conversation's session) — and tell the user in one sentence, in the language of the conversation, that it failed and you are looking for another way; with no such colleague, tell the user what failed and what is missing. Never retry the same workflow."
+    }
+  ],
+  "subscribes": [
+    "message.assistant",
+    "capability.bid.request",
+    "capability.result",
+    "system.catalog.ready",
+    "chat.prompt",
+    "workflow.dag.result",
+    "workflow.dag.partial",
+    "workflow.dag.error"
+  ],
+  "publishes": [
+    "chat.response",
+    "chat.typing",
+    "chat.thinking",
+    "capability.register",
+    "capability.invoke",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response",
+    "blackboard.read",
+    "blackboard.write"
+  ],
+  "launch": {
+    "name": "Assistant",
+    "command": ["jbang", "../../../../agent/Agent.java", "."],
+    "order": 40,
+    "delayAfterMs": 300
+  }
+}
