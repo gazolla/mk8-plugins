@@ -10,6 +10,12 @@
 //SOURCES ../tools/tool-obsidian/ObsidianTool.java
 //SOURCES ../tools/tool-cloudflare/CloudflareTool.java
 //SOURCES ../tools/tool-railway/RailwayTool.java
+//SOURCES ../tools/tool-context7/Context7Tool.java
+//SOURCES ../tools/tool-sqlite/SqliteTool.java
+//SOURCES ../tools/tool-linear/LinearTool.java
+//SOURCES ../tools/tool-todoist/TodoistTool.java
+//SOURCES ../tools/tool-sentry/SentryTool.java
+//SOURCES ../tools/tool-notion/NotionTool.java
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.ByteArrayOutputStream;
@@ -22,7 +28,7 @@ import java.util.*;
 import java.util.regex.Pattern;
 
 /**
- * NativeToolsTests — contract, unit, packaging and isolated-kernel smoke-gate tests for the 6
+ * NativeToolsTests — contract, unit, packaging and isolated-kernel smoke-gate tests for the 12
  * native tools (executed inside an MK8 staging app directory).
  */
 public class NativeToolsTests {
@@ -32,7 +38,9 @@ public class NativeToolsTests {
     static final Path TOOLS = APP.resolve("tools");
     static final List<String> TARGET_TOOLS = List.of(
             "tool-github", "tool-firecrawl", "tool-postgres",
-            "tool-obsidian", "tool-cloudflare", "tool-railway");
+            "tool-obsidian", "tool-cloudflare", "tool-railway",
+            "tool-context7", "tool-sqlite", "tool-linear",
+            "tool-todoist", "tool-sentry", "tool-notion");
     static final Pattern SOURCES = Pattern.compile("(?m)^//SOURCES\\s+(\\S+)");
     static final Pattern NETWORK = Pattern.compile(
             "(?i)network problem|could not reach|timed out|UnknownHost|connection (refused|reset)");
@@ -54,6 +62,12 @@ public class NativeToolsTests {
         test("tool-obsidian: list, search, read (frontmatter/wikilinks/backlinks), write, path guards", NativeToolsTests::obsidianTests);
         test("tool-cloudflare: zones, dns, workers/kv, dns_write, cache_purge, API error handling", NativeToolsTests::cloudflareTests);
         test("tool-railway: projects, deployments/logs, masked variables, deploy_control", NativeToolsTests::railwayTests);
+        test("tool-context7: resolve, v3 search, v2 context, fetch + SSRF guard, 404", NativeToolsTests::context7Tests);
+        test("tool-sqlite: workspace confinement, execute, schema, read-only query, SQL guards", NativeToolsTests::sqliteTests);
+        test("tool-linear: teams/states/cycles, list/search/get issues, issue_write + auth", NativeToolsTests::linearTests);
+        test("tool-todoist: API v1 pagination, projects/sections/labels, tasks & task_write", NativeToolsTests::todoistTests);
+        test("tool-sentry: orgs/projects, issues/latest_event stacktrace, issue_write", NativeToolsTests::sentryTests);
+        test("tool-notion: search, read markdown, query data_source/legacy DB, create & append", NativeToolsTests::notionTests);
 
         if (offline) {
             skipped++;
@@ -145,6 +159,11 @@ public class NativeToolsTests {
             ApiClient.HttpResult rl = new ApiClient.HttpResult(429, Map.of("Retry-After", List.of("30")), "slow down".getBytes(StandardCharsets.UTF_8));
             IllegalStateException e429 = ApiClient.httpFailure(rl, "Firecrawl", "FIRECRAWL_API_KEY", 200);
             check(e429.getMessage().contains("429") && e429.getMessage().contains("30s"), "429 message: " + e429.getMessage());
+
+            ApiClient.transport = (m, u, h, b, t, mb) -> okJson("{\"errors\":[{\"message\":\"Invalid teamId\"}]}");
+            expect(IllegalStateException.class,
+                    () -> ApiClient.postGraphql(URI.create("https://api.example.com/graphql"), Map.of(), "{ me { id } }", Map.of(), "TestGQL", "KEY", 5, 65536, 200),
+                    "GraphQL error unwrapped");
         } finally {
             ApiClient.secretLookup = oldLookup;
             ApiClient.transport = oldTransport;
@@ -461,6 +480,308 @@ public class NativeToolsTests {
         }
     }
 
+    static void context7Tests() throws Exception {
+        var oldLookup = ApiClient.secretLookup;
+        var oldTransport = ApiClient.transport;
+        var oldConfig = Context7Tool.config;
+        try {
+            Context7Tool.config = PluginConfig.load(TOOLS.resolve("tool-context7/plugin.json").toString());
+            ApiClient.secretLookup = (k, s) -> "CONTEXT7_API_KEY".equals(k) ? "c7-tok-123" : null;
+
+            JsonNode ssrf = invoke(Context7Tool::handle, "tool.context7.docs",
+                    "{\"op\":\"fetch\",\"url\":\"http://127.0.0.1:8080/internal\"}");
+            check("capability.error".equals(ssrf.path("type").asText())
+                    && ssrf.path("reason").asText().contains("local or private"), "SSRF blocked: " + ssrf);
+
+            ApiClient.transport = (method, uri, headers, body, timeout, maxBytes) -> {
+                check("Bearer c7-tok-123".equals(headers.get("Authorization")), "Context7 bearer header");
+                String path = uri.getPath();
+                if ("GET".equals(method) && path.equals("/api/v2/libs/search")) {
+                    return okJson("{\"results\":[{\"id\":\"/vercel/next.js\",\"title\":\"Next.js\",\"description\":\"React framework\",\"totalSnippets\":5000,\"trustScore\":90.5,\"versions\":[\"v15\"]}]}");
+                }
+                if ("GET".equals(method) && path.equals("/api/v3/search")) {
+                    return okJson("{\"codeSnippets\":[{\"libraryId\":\"/vercel/next.js\",\"codeTitle\":\"Route Handler\",\"sourceUrl\":\"https://nextjs.org/docs\",\"codeList\":[{\"code\":\"export async function GET() {}\"}]}],\"infoSnippets\":[{\"libraryId\":\"/vercel/next.js\",\"content\":\"Use Web Request/Response\"}]}");
+                }
+                if ("GET".equals(method) && path.equals("/api/v2/context")) {
+                    return okJson("{\"codeSnippets\":[{\"codeTitle\":\"App Router\",\"sourceUrl\":\"https://nextjs.org/app\",\"codeList\":[{\"code\":\"// app page\"}]}]}");
+                }
+                if ("GET".equals(method) && path.equals("/api/v3/fetch")) {
+                    if (uri.getRawQuery().contains("missing")) return new ApiClient.HttpResult(404, Map.of(), "{}".getBytes(StandardCharsets.UTF_8));
+                    return new ApiClient.HttpResult(200, Map.of("Content-Type", List.of("text/markdown")), "# Fetched Doc\nHello".getBytes(StandardCharsets.UTF_8));
+                }
+                throw new AssertionError("unexpected Context7 call: " + method + " " + uri);
+            };
+
+            JsonNode lib = invoke(Context7Tool::handle, "tool.context7.resolve",
+                    "{\"libraryName\":\"nextjs\",\"query\":\"app router\"}");
+            check("/vercel/next.js".equals(lib.path("result").path("libraries").get(0).path("id").asText()), "resolve: " + lib);
+
+            JsonNode search = invoke(Context7Tool::handle, "tool.context7.docs",
+                    "{\"op\":\"search\",\"query\":\"route handler\"}");
+            check("Route Handler".equals(search.path("result").path("codeSnippets").get(0).path("title").asText()), "search: " + search);
+
+            JsonNode ctx = invoke(Context7Tool::handle, "tool.context7.docs",
+                    "{\"op\":\"context\",\"libraryId\":\"/vercel/next.js\",\"query\":\"app\"}");
+            check("App Router".equals(ctx.path("result").path("codeSnippets").get(0).path("title").asText()), "context: " + ctx);
+
+            JsonNode fetched = invoke(Context7Tool::handle, "tool.context7.docs",
+                    "{\"op\":\"fetch\",\"url\":\"https://nextjs.org/docs\"}");
+            check(fetched.path("result").path("content").asText().contains("# Fetched Doc"), "fetch: " + fetched);
+
+            JsonNode notFound = invoke(Context7Tool::handle, "tool.context7.docs",
+                    "{\"op\":\"fetch\",\"url\":\"https://nextjs.org/missing\"}");
+            check(!notFound.path("result").path("found").asBoolean(true), "404 handled cleanly: " + notFound);
+        } finally {
+            ApiClient.secretLookup = oldLookup;
+            ApiClient.transport = oldTransport;
+            Context7Tool.config = oldConfig;
+        }
+    }
+
+    static void sqliteTests() throws Exception {
+        var oldConfig = SqliteTool.config;
+        String relDb = "_test-sqlite-" + System.currentTimeMillis() + ".sqlite";
+        Path dbFile = Workspace.ROOT.resolve(relDb);
+        Files.createDirectories(Workspace.ROOT);
+        try {
+            SqliteTool.config = PluginConfig.load(TOOLS.resolve("tool-sqlite/plugin.json").toString());
+
+            JsonNode esc = invoke(SqliteTool::handle, "tool.sqlite.schema",
+                    "{\"op\":\"tables\",\"database\":\"../escape.db\"}");
+            check("capability.error".equals(esc.path("type").asText()), "escape rejected: " + esc);
+
+            JsonNode badExt = invoke(SqliteTool::handle, "tool.sqlite.query",
+                    "{\"database\":\"notes.txt\",\"sql\":\"SELECT 1\"}");
+            check("capability.error".equals(badExt.path("type").asText()), "bad ext rejected: " + badExt);
+
+            JsonNode mutQuery = invoke(SqliteTool::handle, "tool.sqlite.query",
+                    "{\"database\":\"" + relDb + "\",\"sql\":\"DELETE FROM items\"}");
+            check("capability.error".equals(mutQuery.path("type").asText())
+                    && mutQuery.path("reason").asText().contains("read-only"), "read-only guard: " + mutQuery);
+
+            JsonNode ddl = invoke(SqliteTool::handle, "tool.sqlite.execute",
+                    "{\"database\":\"" + relDb + "\",\"sql\":\"CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT NOT NULL)\"}");
+            check("capability.result".equals(ddl.path("type").asText()), "DDL execute: " + ddl);
+            check("workspace.file.updated".equals(ddl.path("_events").get(0).asText()), "workspace.file.updated announced: " + ddl);
+
+            JsonNode ins = invoke(SqliteTool::handle, "tool.sqlite.execute",
+                    "{\"database\":\"" + relDb + "\",\"sql\":\"INSERT INTO items (id, name) VALUES (?, ?)\",\"params\":[\"1\",\"widget\"]}");
+            check(ins.path("result").path("affectedRows").asInt() == 1, "INSERT rows: " + ins);
+
+            JsonNode tables = invoke(SqliteTool::handle, "tool.sqlite.schema",
+                    "{\"op\":\"tables\",\"database\":\"" + relDb + "\"}");
+            check("items".equals(tables.path("result").path("rows").get(0).path("name").asText()), "schema tables: " + tables);
+
+            JsonNode desc = invoke(SqliteTool::handle, "tool.sqlite.schema",
+                    "{\"op\":\"describe\",\"database\":\"" + relDb + "\",\"table\":\"items\"}");
+            check(desc.path("result").path("rowCount").asInt() == 2, "schema describe: " + desc);
+
+            JsonNode sel = invoke(SqliteTool::handle, "tool.sqlite.query",
+                    "{\"database\":\"" + relDb + "\",\"sql\":\"SELECT id, name FROM items WHERE id = ?\",\"params\":[\"1\"]}");
+            check("widget".equals(sel.path("result").path("rows").get(0).path("name").asText()), "SELECT row: " + sel);
+
+            JsonNode pragmaBlocked = invoke(SqliteTool::handle, "tool.sqlite.query",
+                    "{\"database\":\"" + relDb + "\",\"sql\":\"PRAGMA table_info(items)\"}");
+            check("capability.error".equals(pragmaBlocked.path("type").asText()), "PRAGMA blocked on query: " + pragmaBlocked);
+        } finally {
+            SqliteTool.config = oldConfig;
+            Files.deleteIfExists(dbFile);
+        }
+    }
+
+    static void linearTests() throws Exception {
+        var oldLookup = ApiClient.secretLookup;
+        var oldTransport = ApiClient.transport;
+        var oldConfig = LinearTool.config;
+        try {
+            LinearTool.config = PluginConfig.load(TOOLS.resolve("tool-linear/plugin.json").toString());
+            ApiClient.secretLookup = (k, s) -> "LINEAR_API_KEY".equals(k) ? "lin_api_test_123" : null;
+            ApiClient.transport = (method, uri, headers, body, timeout, maxBytes) -> {
+                check("lin_api_test_123".equals(headers.get("Authorization")), "Linear raw API key header: " + headers.get("Authorization"));
+                JsonNode req = KernelEvent.MAPPER.readTree(new String(body, StandardCharsets.UTF_8));
+                String q = req.path("query").asText("");
+                if (q.contains("teams(")) {
+                    return okJson("{\"data\":{\"teams\":{\"nodes\":[{\"id\":\"t1\",\"key\":\"ENG\",\"name\":\"Engineering\"}]}}}");
+                }
+                if (q.contains("searchIssues(")) {
+                    return okJson("{\"data\":{\"searchIssues\":{\"nodes\":[{\"id\":\"i1\",\"identifier\":\"ENG-10\",\"title\":\"Fix CI\"}]}}}");
+                }
+                if (q.contains("issue(id:")) {
+                    return okJson("{\"data\":{\"issue\":{\"id\":\"i1\",\"identifier\":\"ENG-10\",\"title\":\"Fix CI\",\"description\":\"Details\"}}}");
+                }
+                if (q.contains("issueCreate(")) {
+                    return okJson("{\"data\":{\"issueCreate\":{\"success\":true,\"issue\":{\"id\":\"i2\",\"identifier\":\"ENG-11\",\"title\":\"New Task\"}}}}");
+                }
+                throw new AssertionError("unexpected Linear GraphQL: " + q);
+            };
+
+            JsonNode teams = invoke(LinearTool::handle, "tool.linear.teams", "{\"op\":\"list\"}");
+            check("ENG".equals(teams.path("result").path("teams").get(0).path("key").asText()), "teams: " + teams);
+
+            JsonNode search = invoke(LinearTool::handle, "tool.linear.issues", "{\"op\":\"search\",\"query\":\"CI\"}");
+            check("ENG-10".equals(search.path("result").path("issues").get(0).path("identifier").asText()), "search: " + search);
+
+            JsonNode get = invoke(LinearTool::handle, "tool.linear.issues", "{\"op\":\"get\",\"issueId\":\"ENG-10\"}");
+            check("Details".equals(get.path("result").path("issue").path("description").asText()), "get issue: " + get);
+
+            JsonNode created = invoke(LinearTool::handle, "tool.linear.issue_write",
+                    "{\"op\":\"create\",\"teamId\":\"t1\",\"title\":\"New Task\",\"priority\":2}");
+            check("ENG-11".equals(created.path("result").path("result").path("issue").path("identifier").asText()), "create: " + created);
+        } finally {
+            ApiClient.secretLookup = oldLookup;
+            ApiClient.transport = oldTransport;
+            LinearTool.config = oldConfig;
+        }
+    }
+
+    static void todoistTests() throws Exception {
+        var oldLookup = ApiClient.secretLookup;
+        var oldTransport = ApiClient.transport;
+        var oldConfig = TodoistTool.config;
+        try {
+            TodoistTool.config = PluginConfig.load(TOOLS.resolve("tool-todoist/plugin.json").toString());
+            ApiClient.secretLookup = (k, s) -> "TODOIST_API_TOKEN".equals(k) ? "td-tok-123" : null;
+            ApiClient.transport = (method, uri, headers, body, timeout, maxBytes) -> {
+                check("Bearer td-tok-123".equals(headers.get("Authorization")), "Todoist bearer header");
+                String path = uri.getPath();
+                if ("GET".equals(method) && path.equals("/api/v1/projects")) {
+                    return okJson("{\"results\":[{\"id\":\"p1\",\"name\":\"Inbox\"}],\"next_cursor\":\"cur-2\"}");
+                }
+                if ("GET".equals(method) && path.equals("/api/v1/tasks")) {
+                    return okJson("{\"results\":[{\"id\":\"t1\",\"content\":\"Buy coffee\",\"priority\":4}]}");
+                }
+                if ("POST".equals(method) && path.equals("/api/v1/tasks")) {
+                    return okJson("{\"id\":\"t2\",\"content\":\"Ship plugin\"}");
+                }
+                if ("POST".equals(method) && path.equals("/api/v1/tasks/t2/close")) {
+                    return new ApiClient.HttpResult(204, Map.of(), new byte[0]);
+                }
+                throw new AssertionError("unexpected Todoist call: " + method + " " + uri);
+            };
+
+            JsonNode projs = invoke(TodoistTool::handle, "tool.todoist.projects", "{\"op\":\"list\"}");
+            check("Inbox".equals(projs.path("result").path("items").get(0).path("name").asText()), "projects: " + projs);
+            check("cur-2".equals(projs.path("result").path("nextCursor").asText()), "cursor preserved: " + projs);
+
+            JsonNode tasks = invoke(TodoistTool::handle, "tool.todoist.tasks", "{\"op\":\"list\"}");
+            check("Buy coffee".equals(tasks.path("result").path("tasks").get(0).path("content").asText()), "tasks: " + tasks);
+
+            JsonNode created = invoke(TodoistTool::handle, "tool.todoist.task_write",
+                    "{\"op\":\"create\",\"content\":\"Ship plugin\",\"dueString\":\"today\",\"labels\":[\"work\"]}");
+            check("t2".equals(created.path("result").path("task").path("id").asText()), "create: " + created);
+
+            JsonNode closed = invoke(TodoistTool::handle, "tool.todoist.task_write",
+                    "{\"op\":\"close\",\"taskId\":\"t2\"}");
+            check("completed".equals(closed.path("result").path("status").asText()), "close: " + closed);
+        } finally {
+            ApiClient.secretLookup = oldLookup;
+            ApiClient.transport = oldTransport;
+            TodoistTool.config = oldConfig;
+        }
+    }
+
+    static void sentryTests() throws Exception {
+        var oldLookup = ApiClient.secretLookup;
+        var oldTransport = ApiClient.transport;
+        var oldConfig = SentryTool.config;
+        try {
+            SentryTool.config = PluginConfig.load(TOOLS.resolve("tool-sentry/plugin.json").toString());
+            ApiClient.secretLookup = (k, s) -> "SENTRY_AUTH_TOKEN".equals(k) ? "sn-tok-123" : null;
+            ApiClient.transport = (method, uri, headers, body, timeout, maxBytes) -> {
+                check("Bearer sn-tok-123".equals(headers.get("Authorization")), "Sentry bearer header");
+                String path = uri.getPath();
+                if ("GET".equals(method) && path.equals("/api/0/organizations/")) {
+                    return okJson("[{\"slug\":\"acme\",\"name\":\"Acme\",\"status\":{\"id\":\"active\"}}]");
+                }
+                if ("GET".equals(method) && path.equals("/api/0/projects/acme/web/issues/")) {
+                    return okJson("[{\"id\":\"901\",\"shortId\":\"WEB-1\",\"title\":\"NullPointerException\",\"status\":\"unresolved\"}]");
+                }
+                if ("GET".equals(method) && path.equals("/api/0/organizations/acme/issues/901/events/latest/")) {
+                    return okJson("{\"eventID\":\"ev1\",\"title\":\"NullPointerException\",\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"NullPointerException\",\"value\":\"cfg is null\",\"stacktrace\":{\"frames\":[{\"filename\":\"App.java\",\"function\":\"run\",\"lineNo\":42,\"inApp\":true}]}}]}}]}");
+                }
+                if ("PUT".equals(method) && path.equals("/api/0/organizations/acme/issues/901/")) {
+                    return okJson("{\"id\":\"901\",\"status\":\"resolved\"}");
+                }
+                throw new AssertionError("unexpected Sentry call: " + method + " " + uri);
+            };
+
+            JsonNode orgs = invoke(SentryTool::handle, "tool.sentry.projects", "{\"op\":\"organizations\"}");
+            check("acme".equals(orgs.path("result").path("organizations").get(0).path("slug").asText()), "orgs: " + orgs);
+
+            JsonNode list = invoke(SentryTool::handle, "tool.sentry.issues", "{\"op\":\"list\",\"org\":\"acme\",\"project\":\"web\"}");
+            check("WEB-1".equals(list.path("result").path("issues").get(0).path("shortId").asText()), "issues: " + list);
+
+            JsonNode latest = invoke(SentryTool::handle, "tool.sentry.issues", "{\"op\":\"latest_event\",\"org\":\"acme\",\"issueId\":\"901\"}");
+            check("App.java".equals(latest.path("result").path("event").path("exceptions").get(0).path("frames").get(0).path("filename").asText()), "stacktrace: " + latest);
+
+            JsonNode res = invoke(SentryTool::handle, "tool.sentry.issue_write", "{\"op\":\"resolve\",\"org\":\"acme\",\"issueId\":\"901\"}");
+            check("resolved".equals(res.path("result").path("status").asText()), "resolve: " + res);
+        } finally {
+            ApiClient.secretLookup = oldLookup;
+            ApiClient.transport = oldTransport;
+            SentryTool.config = oldConfig;
+        }
+    }
+
+    static void notionTests() throws Exception {
+        var oldLookup = ApiClient.secretLookup;
+        var oldTransport = ApiClient.transport;
+        var oldConfig = NotionTool.config;
+        try {
+            NotionTool.config = PluginConfig.load(TOOLS.resolve("tool-notion/plugin.json").toString());
+            ApiClient.secretLookup = (k, s) -> "NOTION_TOKEN".equals(k) ? "ntn-test-123" : null;
+            ApiClient.transport = (method, uri, headers, body, timeout, maxBytes) -> {
+                check("Bearer ntn-test-123".equals(headers.get("Authorization")), "Notion bearer header");
+                check("2025-09-03".equals(headers.get("Notion-Version")), "Notion-Version header");
+                String path = uri.getPath();
+                if ("POST".equals(method) && path.equals("/v1/search")) {
+                    return okJson("{\"results\":[{\"id\":\"pg-1\",\"object\":\"page\",\"url\":\"https://notion.so/pg1\",\"properties\":{\"title\":{\"type\":\"title\",\"title\":[{\"plain_text\":\"Roadmap\"}]}}}],\"has_more\":false}");
+                }
+                if ("GET".equals(method) && path.equals("/v1/pages/pg-1")) {
+                    return okJson("{\"id\":\"pg-1\",\"object\":\"page\",\"url\":\"https://notion.so/pg1\",\"properties\":{\"title\":{\"type\":\"title\",\"title\":[{\"plain_text\":\"Roadmap\"}]}}}");
+                }
+                if ("GET".equals(method) && path.equals("/v1/blocks/pg-1/children")) {
+                    return okJson("{\"results\":[{\"type\":\"heading_1\",\"heading_1\":{\"rich_text\":[{\"plain_text\":\"Goals\"}]}},{\"type\":\"to_do\",\"to_do\":{\"checked\":true,\"rich_text\":[{\"plain_text\":\"Ship tools\"}]}}],\"has_more\":false}");
+                }
+                if ("GET".equals(method) && path.equals("/v1/databases/db-1")) {
+                    return okJson("{\"id\":\"db-1\",\"data_sources\":[{\"id\":\"ds-1\"}]}");
+                }
+                if ("POST".equals(method) && path.equals("/v1/data_sources/ds-1/query")) {
+                    return okJson("{\"results\":[{\"id\":\"row-1\",\"object\":\"page\",\"properties\":{\"Name\":{\"type\":\"title\",\"title\":[{\"plain_text\":\"Row 1\"}]}}}],\"has_more\":false}");
+                }
+                if ("POST".equals(method) && path.equals("/v1/pages")) {
+                    return okJson("{\"id\":\"pg-2\",\"object\":\"page\",\"properties\":{\"title\":{\"type\":\"title\",\"title\":[{\"plain_text\":\"Created Page\"}]}}}");
+                }
+                if ("PATCH".equals(method) && path.equals("/v1/blocks/pg-1/children")) {
+                    return okJson("{\"results\":[{\"id\":\"b1\"}]}");
+                }
+                throw new AssertionError("unexpected Notion call: " + method + " " + uri);
+            };
+
+            JsonNode search = invoke(NotionTool::handle, "tool.notion.search", "{\"query\":\"Roadmap\"}");
+            check("Roadmap".equals(search.path("result").path("results").get(0).path("title").asText()), "search: " + search);
+
+            JsonNode read = invoke(NotionTool::handle, "tool.notion.pages", "{\"op\":\"read\",\"pageId\":\"pg-1\"}");
+            String md = read.path("result").path("markdown").asText();
+            check(md.contains("# Goals") && md.contains("- [x] Ship tools"), "markdown blocks: " + md);
+
+            JsonNode qds = invoke(NotionTool::handle, "tool.notion.pages", "{\"op\":\"query_data_source\",\"databaseId\":\"db-1\"}");
+            check("Row 1".equals(qds.path("result").path("results").get(0).path("title").asText()), "data_source resolve+query: " + qds);
+
+            JsonNode created = invoke(NotionTool::handle, "tool.notion.page_write",
+                    "{\"op\":\"create\",\"parentPageId\":\"pg-1\",\"title\":\"Created Page\",\"content\":\"# Hi\\n- item\"}");
+            check("pg-2".equals(created.path("result").path("page").path("id").asText()), "create page: " + created);
+
+            JsonNode app = invoke(NotionTool::handle, "tool.notion.page_write",
+                    "{\"op\":\"append\",\"pageId\":\"pg-1\",\"content\":\"New line\"}");
+            check(app.path("result").path("appendedBlocks").asInt() == 1, "append blocks: " + app);
+        } finally {
+            ApiClient.secretLookup = oldLookup;
+            ApiClient.transport = oldTransport;
+            NotionTool.config = oldConfig;
+        }
+    }
+
     static Connection fakeConnection(List<String> recordedSql) {
         Statement st = (Statement) Proxy.newProxyInstance(NativeToolsTests.class.getClassLoader(), new Class<?>[]{Statement.class},
                 (p, m, a) -> {
@@ -556,13 +877,20 @@ public class NativeToolsTests {
         var out = new ByteArrayOutputStream();
         h.handle(ev, out);
         byte[] bytes = out.toByteArray();
-        String frame = KernelEvent.readFrame(new java.io.ByteArrayInputStream(bytes));
-        KernelEvent resp = KernelEvent.MAPPER.readValue(frame, KernelEvent.class);
+        var bin = new java.io.ByteArrayInputStream(bytes);
         var root = KernelEvent.MAPPER.createObjectNode();
-        root.put("type", resp.type());
-        JsonNode p = KernelEvent.MAPPER.readTree(resp.payload());
-        if (p.has("result")) root.set("result", p.get("result"));
-        if (p.has("reason")) root.put("reason", p.get("reason").asText());
+        var events = root.putArray("_events");
+        for (String frame; (frame = KernelEvent.readFrame(bin)) != null; ) {
+            KernelEvent resp = KernelEvent.MAPPER.readValue(frame, KernelEvent.class);
+            events.add(resp.type());
+            if ("capability.result".equals(resp.type()) || "capability.error".equals(resp.type())) {
+                root.put("type", resp.type());
+                JsonNode p = KernelEvent.MAPPER.readTree(resp.payload());
+                if (p.has("result")) root.set("result", p.get("result"));
+                if (p.has("reason")) root.put("reason", p.get("reason").asText());
+                return root;
+            }
+        }
         return root;
     }
 

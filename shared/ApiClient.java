@@ -94,6 +94,31 @@ public final class ApiClient {
         return new HttpResult(resp.statusCode(), resp.headers().map(), resp.body());
     }
 
+    /** Send a parameterized GraphQL POST request and unwrap "data", failing cleanly on HTTP or GraphQL errors. */
+    public static JsonNode postGraphql(URI uri, Map<String, String> headers, String query,
+                                       Map<String, ?> variables, String serviceName,
+                                       String secretKey, int timeoutSeconds, long maxBytes,
+                                       int maxErrChars) throws Exception {
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("query", query);
+        if (variables != null && !variables.isEmpty()) body.put("variables", variables);
+        Map<String, String> allHeaders = new java.util.LinkedHashMap<>();
+        if (headers != null) allHeaders.putAll(headers);
+        allHeaders.putIfAbsent("Content-Type", "application/json");
+        allHeaders.putIfAbsent("Accept", "application/json");
+        HttpResult r = request("POST", uri, allHeaders,
+                KernelEvent.MAPPER.writeValueAsString(body), timeoutSeconds, maxBytes);
+        JsonNode root = parseJsonOrError(r, serviceName, secretKey, maxErrChars);
+        JsonNode errs = root.path("errors");
+        if (errs.isArray() && !errs.isEmpty()) {
+            List<String> msgs = new java.util.ArrayList<>();
+            for (JsonNode e : errs) msgs.add(e.path("message").asText(e.toString()));
+            throw new IllegalStateException(serviceName + " GraphQL error: "
+                    + ToolKit.cut(String.join("; ", msgs), maxErrChars));
+        }
+        return root.path("data");
+    }
+
     public static JsonNode parseJsonOrError(HttpResult r, String serviceName, String secretKey, int maxErrChars) throws Exception {
         String body = r.text();
         if (r.status() >= 200 && r.status() < 300) {

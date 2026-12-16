@@ -1,0 +1,18 @@
+{
+  "cases": [
+    {
+      "capability": "tool.context7.docs",
+      "input": { "op": "fetch", "url": "http://127.0.0.1:8080/docs" },
+      "error": true,
+      "contains": ["local or private"],
+      "timeoutSec": 20
+    },
+    {
+      "capability": "tool.context7.resolve",
+      "input": { "query": "routing" },
+      "error": true,
+      "contains": ["libraryName"],
+      "timeoutSec": 20
+    }
+  ]
+}

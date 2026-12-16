@@ -1,0 +1,113 @@
+{
+  "id": "tool-context7",
+  "type": "tool",
+  "version": "1.0.0",
+  "requires": {
+    "platform": ">=1.0.3",
+    "capabilities": ["secret.get"]
+  },
+  "description": "Native Upstash Context7 client: resolve library IDs and retrieve up-to-date version-specific framework documentation, API references, and code snippets.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "config": {
+    "apiBaseUrl": "https://context7.com",
+    "userAgent": "MK8-Context7Tool",
+    "requireApiKey": false,
+    "timeoutSeconds": 20,
+    "defaultLimit": 10,
+    "maxLimit": 25,
+    "maxChars": 16000,
+    "maxResponseBytes": 2097152
+  },
+  "envFrom": ["CONTEXT7_API_URL"],
+  "envMeta": {
+    "CONTEXT7_API_URL": {
+      "prompt": "Context7 API base URL override (optional; defaults to https://context7.com)",
+      "secret": false,
+      "optional": true
+    }
+  },
+  "secrets": [
+    {
+      "key": "CONTEXT7_API_KEY",
+      "optional": true,
+      "prompt": "Context7 API key (optional)",
+      "help": "Create an API key at https://context7.com/dashboard for higher rate limits. Kept encrypted in the vault."
+    }
+  ],
+  "capabilities": [
+    {
+      "name": "tool.context7.resolve",
+      "description": "Search Context7 to resolve a library or framework name into its exact Context7 libraryId.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.context7.resolve",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 600,
+      "tags": ["tool", "context7", "docs", "code"],
+      "inputSchema": {
+        "required": ["libraryName", "query"],
+        "optional": ["limit"],
+        "properties": {
+          "libraryName": { "type": "string", "description": "Library or framework name (e.g. next.js, react, postgresql)" },
+          "query": { "type": "string", "description": "Topic or question used to rank library matches" },
+          "limit": { "type": "integer", "description": "Maximum candidate libraries to return" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.context7.docs",
+      "description": "Fetch current documentation snippets from Context7 via natural-language search (v3), libraryId context lookup (v2), or direct documentation URL fetch.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.context7.docs",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 300,
+      "tags": ["tool", "context7", "docs", "code"],
+      "inputSchema": {
+        "required": ["op"],
+        "optional": ["query", "libraryId", "libraryName", "url", "limit", "maxChars"],
+        "properties": {
+          "op": { "type": "string", "enum": ["search", "context", "fetch"], "description": "Documentation lookup mode" },
+          "query": { "type": "string", "description": "Question or API topic (required for search and context; optional filter for fetch)" },
+          "libraryId": { "type": "string", "description": "Resolved Context7 library ID such as /vercel/next.js (required for context)" },
+          "libraryName": { "type": "string", "description": "Optional library hint for search mode" },
+          "url": { "type": "string", "description": "Public documentation page URL (required for fetch)" },
+          "limit": { "type": "integer", "description": "Maximum code/info snippets to return" },
+          "maxChars": { "type": "integer", "description": "Maximum output characters" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    }
+  ],
+  "subscribes": [
+    "capability.tool.context7.resolve",
+    "capability.tool.context7.docs",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "Context7",
+    "command": ["jbang", "Context7Tool.java"],
+    "order": 30,
+    "delayAfterMs": 0
+  }
+}

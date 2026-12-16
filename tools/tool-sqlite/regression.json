@@ -1,0 +1,18 @@
+{
+  "cases": [
+    {
+      "capability": "tool.sqlite.query",
+      "input": { "database": "app.db", "sql": "DELETE FROM users" },
+      "error": true,
+      "contains": ["read-only"],
+      "timeoutSec": 25
+    },
+    {
+      "capability": "tool.sqlite.schema",
+      "input": { "op": "tables", "database": "../escape.db" },
+      "error": true,
+      "contains": ["outside"],
+      "timeoutSec": 25
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "cases": [
+    {
+      "capability": "tool.linear.issue_write",
+      "input": { "op": "create" },
+      "error": true,
+      "contains": ["title"],
+      "timeoutSec": 20
+    },
+    {
+      "capability": "tool.linear.issues",
+      "input": { "op": "list" },
+      "error": true,
+      "contains": ["LINEAR_API_KEY"],
+      "timeoutSec": 20
+    }
+  ]
+}

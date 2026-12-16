@@ -1,0 +1,147 @@
+{
+  "id": "tool-notion",
+  "type": "tool",
+  "version": "1.0.0",
+  "requires": {
+    "platform": ">=1.0.3",
+    "capabilities": ["secret.get"]
+  },
+  "description": "Native Notion REST API client: search pages and data sources, read page blocks as Markdown, query database/data-source views, and create or append pages.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "config": {
+    "apiBaseUrl": "https://api.notion.com/v1",
+    "notionVersion": "2025-09-03",
+    "userAgent": "MK8-NotionTool",
+    "timeoutSeconds": 20,
+    "defaultLimit": 25,
+    "maxLimit": 100,
+    "maxChars": 12000,
+    "maxResponseBytes": 2097152
+  },
+  "envFrom": ["NOTION_API_URL", "NOTION_VERSION"],
+  "envMeta": {
+    "NOTION_API_URL": {
+      "prompt": "Notion API base URL override (optional; defaults to https://api.notion.com/v1)",
+      "secret": false,
+      "optional": true
+    },
+    "NOTION_VERSION": {
+      "prompt": "Notion-Version header override (optional; defaults to 2025-09-03)",
+      "secret": false,
+      "optional": true
+    }
+  },
+  "secrets": [
+    {
+      "key": "NOTION_TOKEN",
+      "prompt": "Notion internal integration secret",
+      "help": "Create an internal integration in Notion and share target pages/databases with it. Kept encrypted in the vault."
+    }
+  ],
+  "capabilities": [
+    {
+      "name": "tool.notion.search",
+      "description": "Search shared Notion pages and data sources/databases by text.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.notion.search",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 180,
+      "tags": ["tool", "notion", "notes", "knowledge"],
+      "inputSchema": {
+        "required": [],
+        "optional": ["query", "objectType", "limit", "startCursor"],
+        "properties": {
+          "query": { "type": "string", "description": "Optional title/text search query" },
+          "objectType": { "type": "string", "enum": ["page", "data_source"], "description": "Restrict results to pages or data sources" },
+          "limit": { "type": "integer", "description": "Maximum results per page (1-100)" },
+          "startCursor": { "type": "string", "description": "Pagination cursor from previous response" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.notion.pages",
+      "description": "Read a Notion page and render its blocks as Markdown, fetch block children, or query a database/data source.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.notion.pages",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 120,
+      "tags": ["tool", "notion", "notes", "knowledge"],
+      "inputSchema": {
+        "required": ["op"],
+        "optional": ["pageId", "databaseId", "dataSourceId", "filterJson", "limit", "startCursor"],
+        "properties": {
+          "op": { "type": "string", "enum": ["read", "blocks", "query_data_source"], "description": "Page or data-source read operation" },
+          "pageId": { "type": "string", "description": "Page or block UUID (required for read and blocks)" },
+          "databaseId": { "type": "string", "description": "Database container UUID (resolved automatically to its data_source under 2025-09-03)" },
+          "dataSourceId": { "type": "string", "description": "Data source UUID for query_data_source" },
+          "filterJson": { "type": "string", "description": "Optional Notion JSON filter object for query_data_source" },
+          "limit": { "type": "integer", "description": "Maximum blocks or rows to return" },
+          "startCursor": { "type": "string", "description": "Pagination cursor from previous response" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.notion.page_write",
+      "description": "Create a new Notion page (under a parent page or data source) or append Markdown content blocks to an existing page. Guarded external write capability.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.notion.page_write",
+      "replyEvent": "capability.result",
+      "sensitive": true,
+      "guarded": true,
+      "tags": ["tool", "notion", "notes", "external"],
+      "inputSchema": {
+        "required": ["op"],
+        "optional": ["parentPageId", "dataSourceId", "pageId", "title", "content", "propertiesJson"],
+        "properties": {
+          "op": { "type": "string", "enum": ["create", "append"], "description": "Create a page or append content blocks" },
+          "parentPageId": { "type": "string", "description": "Parent page UUID (for create)" },
+          "dataSourceId": { "type": "string", "description": "Parent data source / database UUID (for create)" },
+          "pageId": { "type": "string", "description": "Target page UUID (required for append)" },
+          "title": { "type": "string", "description": "Page title (required for create)" },
+          "content": { "type": "string", "description": "Markdown lines converted to Notion blocks" },
+          "propertiesJson": { "type": "string", "description": "Optional Notion JSON properties object for database rows" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    }
+  ],
+  "subscribes": [
+    "capability.tool.notion.search",
+    "capability.tool.notion.pages",
+    "capability.tool.notion.page_write",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "Notion",
+    "command": ["jbang", "NotionTool.java"],
+    "order": 30,
+    "delayAfterMs": 0
+  }
+}

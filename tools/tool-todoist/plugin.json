@@ -1,0 +1,150 @@
+{
+  "id": "tool-todoist",
+  "type": "tool",
+  "version": "1.0.0",
+  "requires": {
+    "platform": ">=1.0.3",
+    "capabilities": ["secret.get"]
+  },
+  "description": "Native Todoist Unified API v1 client: list projects/sections/labels, inspect and filter active tasks or comments, and create, update, close, reopen, or comment on tasks.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "config": {
+    "apiBaseUrl": "https://api.todoist.com/api/v1",
+    "userAgent": "MK8-TodoistTool",
+    "defaultProjectId": "",
+    "timeoutSeconds": 20,
+    "defaultLimit": 50,
+    "maxLimit": 100,
+    "maxResponseBytes": 2097152
+  },
+  "envFrom": ["TODOIST_API_URL", "TODOIST_PROJECT_ID"],
+  "envMeta": {
+    "TODOIST_API_URL": {
+      "prompt": "Todoist API v1 base URL override (optional; defaults to https://api.todoist.com/api/v1)",
+      "secret": false,
+      "optional": true
+    },
+    "TODOIST_PROJECT_ID": {
+      "prompt": "Default Todoist project ID when omitted in calls (optional)",
+      "secret": false,
+      "optional": true
+    }
+  },
+  "secrets": [
+    {
+      "key": "TODOIST_API_TOKEN",
+      "prompt": "Todoist API token",
+      "help": "Find your API token in Todoist Settings -> Integrations -> Developer. Kept encrypted in the vault."
+    }
+  ],
+  "capabilities": [
+    {
+      "name": "tool.todoist.projects",
+      "description": "List Todoist projects, inspect one project, or list sections and labels.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.todoist.projects",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 300,
+      "tags": ["tool", "todoist", "tasks", "productivity"],
+      "inputSchema": {
+        "required": ["op"],
+        "optional": ["projectId", "limit", "cursor"],
+        "properties": {
+          "op": { "type": "string", "enum": ["list", "get", "sections", "labels"], "description": "Project inspection operation" },
+          "projectId": { "type": "string", "description": "Project ID (required for get; optional filter for sections)" },
+          "limit": { "type": "integer", "description": "Maximum items to return" },
+          "cursor": { "type": "string", "description": "Pagination cursor from previous response" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.todoist.tasks",
+      "description": "List active Todoist tasks, inspect one task by ID, or list task/project comments.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.todoist.tasks",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 60,
+      "tags": ["tool", "todoist", "tasks", "productivity"],
+      "inputSchema": {
+        "required": ["op"],
+        "optional": ["taskId", "projectId", "sectionId", "label", "limit", "cursor"],
+        "properties": {
+          "op": { "type": "string", "enum": ["list", "get", "comments"], "description": "Task inspection operation" },
+          "taskId": { "type": "string", "description": "Task ID (required for get; optional for comments)" },
+          "projectId": { "type": "string", "description": "Optional project ID filter" },
+          "sectionId": { "type": "string", "description": "Optional section ID filter" },
+          "label": { "type": "string", "description": "Optional label name filter" },
+          "limit": { "type": "integer", "description": "Maximum items to return" },
+          "cursor": { "type": "string", "description": "Pagination cursor from previous response" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.todoist.task_write",
+      "description": "Create, update, complete (close), reopen, or comment on a Todoist task. Guarded external write capability.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.todoist.task_write",
+      "replyEvent": "capability.result",
+      "sensitive": true,
+      "guarded": true,
+      "tags": ["tool", "todoist", "tasks", "external"],
+      "inputSchema": {
+        "required": ["op"],
+        "optional": ["taskId", "projectId", "sectionId", "content", "description", "priority", "dueString", "dueDate", "labels", "body"],
+        "properties": {
+          "op": { "type": "string", "enum": ["create", "update", "close", "reopen", "comment"], "description": "Write action" },
+          "taskId": { "type": "string", "description": "Task ID (required for update, close, reopen, comment)" },
+          "projectId": { "type": "string", "description": "Target project ID for create" },
+          "sectionId": { "type": "string", "description": "Target section ID for create" },
+          "content": { "type": "string", "description": "Task title (required for create)" },
+          "description": { "type": "string", "description": "Task description/notes" },
+          "priority": { "type": "integer", "description": "Priority 1 (normal/P4) to 4 (urgent/P1)" },
+          "dueString": { "type": "string", "description": "Natural-language due date (e.g. tomorrow at 9am)" },
+          "dueDate": { "type": "string", "description": "Exact due date in YYYY-MM-DD format" },
+          "labels": { "type": "array", "items": { "type": "string" }, "description": "Label names applied to the task" },
+          "body": { "type": "string", "description": "Comment text (required for comment)" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    }
+  ],
+  "subscribes": [
+    "capability.tool.todoist.projects",
+    "capability.tool.todoist.tasks",
+    "capability.tool.todoist.task_write",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "Todoist",
+    "command": ["jbang", "TodoistTool.java"],
+    "order": 30,
+    "delayAfterMs": 0
+  }
+}

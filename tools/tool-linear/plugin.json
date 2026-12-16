@@ -1,0 +1,148 @@
+{
+  "id": "tool-linear",
+  "type": "tool",
+  "version": "1.0.0",
+  "requires": {
+    "platform": ">=1.0.3",
+    "capabilities": ["secret.get"]
+  },
+  "description": "Native Linear GraphQL client: inspect teams, workflow states and cycles, list/search/read issues, and perform guarded issue creation, updates, and comments.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "config": {
+    "apiBaseUrl": "https://api.linear.app/graphql",
+    "userAgent": "MK8-LinearTool",
+    "authHeaderPrefix": "",
+    "defaultTeamId": "",
+    "timeoutSeconds": 20,
+    "defaultLimit": 20,
+    "maxLimit": 50,
+    "maxBodyChars": 8000,
+    "maxResponseBytes": 2097152
+  },
+  "envFrom": ["LINEAR_API_URL", "LINEAR_TEAM_ID"],
+  "envMeta": {
+    "LINEAR_API_URL": {
+      "prompt": "Linear GraphQL endpoint override (optional; defaults to https://api.linear.app/graphql)",
+      "secret": false,
+      "optional": true
+    },
+    "LINEAR_TEAM_ID": {
+      "prompt": "Default Linear team UUID when omitted in calls (optional)",
+      "secret": false,
+      "optional": true
+    }
+  },
+  "secrets": [
+    {
+      "key": "LINEAR_API_KEY",
+      "prompt": "Linear Personal API key",
+      "help": "Create a Personal API Key in Linear Settings -> API. Kept encrypted in the vault."
+    }
+  ],
+  "capabilities": [
+    {
+      "name": "tool.linear.teams",
+      "description": "List Linear teams or inspect a team's workflow states and cycles.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.linear.teams",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 300,
+      "tags": ["tool", "linear", "issues", "planning"],
+      "inputSchema": {
+        "required": ["op"],
+        "optional": ["teamId", "limit"],
+        "properties": {
+          "op": { "type": "string", "enum": ["list", "states", "cycles"], "description": "Team inspection operation" },
+          "teamId": { "type": "string", "description": "Team UUID (required for states/cycles unless LINEAR_TEAM_ID is set)" },
+          "limit": { "type": "integer", "description": "Maximum items to return" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.linear.issues",
+      "description": "List, search, or read full details and comments for a Linear issue (by UUID or key such as ENG-123).",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.linear.issues",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 120,
+      "tags": ["tool", "linear", "issues", "planning"],
+      "inputSchema": {
+        "required": ["op"],
+        "optional": ["issueId", "teamId", "state", "query", "limit"],
+        "properties": {
+          "op": { "type": "string", "enum": ["list", "search", "get"], "description": "Issue lookup operation" },
+          "issueId": { "type": "string", "description": "Issue UUID or identifier e.g. ENG-42 (required for get)" },
+          "teamId": { "type": "string", "description": "Optional team UUID filter for list" },
+          "state": { "type": "string", "description": "Optional workflow state name filter for list (case-insensitive)" },
+          "query": { "type": "string", "description": "Search text (required for search)" },
+          "limit": { "type": "integer", "description": "Maximum issues to return" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.linear.issue_write",
+      "description": "Create or update a Linear issue, or add a comment. Guarded external write capability.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.linear.issue_write",
+      "replyEvent": "capability.result",
+      "sensitive": true,
+      "guarded": true,
+      "tags": ["tool", "linear", "issues", "external"],
+      "inputSchema": {
+        "required": ["op"],
+        "optional": ["teamId", "issueId", "title", "description", "stateId", "priority", "assigneeId", "body"],
+        "properties": {
+          "op": { "type": "string", "enum": ["create", "update", "comment"], "description": "Write action" },
+          "teamId": { "type": "string", "description": "Target team UUID (required for create unless LINEAR_TEAM_ID is set)" },
+          "issueId": { "type": "string", "description": "Target issue UUID (required for update and comment)" },
+          "title": { "type": "string", "description": "Issue title (required for create)" },
+          "description": { "type": "string", "description": "Markdown issue description" },
+          "stateId": { "type": "string", "description": "Workflow state UUID" },
+          "priority": { "type": "integer", "description": "Priority 0 (none), 1 (urgent), 2 (high), 3 (normal), 4 (low)" },
+          "assigneeId": { "type": "string", "description": "Assignee user UUID" },
+          "body": { "type": "string", "description": "Markdown comment body (required for comment)" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    }
+  ],
+  "subscribes": [
+    "capability.tool.linear.teams",
+    "capability.tool.linear.issues",
+    "capability.tool.linear.issue_write",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "Linear",
+    "command": ["jbang", "LinearTool.java"],
+    "order": 30,
+    "delayAfterMs": 0
+  }
+}

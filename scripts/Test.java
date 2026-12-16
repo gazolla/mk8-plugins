@@ -28,7 +28,9 @@ public class Test {
 
         Set<String> nativeTools = Set.of(
                 "tool-github", "tool-firecrawl", "tool-postgres",
-                "tool-obsidian", "tool-cloudflare", "tool-railway");
+                "tool-obsidian", "tool-cloudflare", "tool-railway",
+                "tool-context7", "tool-sqlite", "tool-linear",
+                "tool-todoist", "tool-sentry", "tool-notion");
         boolean runNative = filter.isEmpty() || filter.stream().anyMatch(nativeTools::contains);
         Set<String> stageFilter = new LinkedHashSet<>(filter);
         if (!stageFilter.isEmpty() && runNative) stageFilter.addAll(nativeTools);

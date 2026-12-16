@@ -1,0 +1,18 @@
+{
+  "cases": [
+    {
+      "capability": "tool.notion.page_write",
+      "input": { "op": "append" },
+      "error": true,
+      "contains": ["pageId"],
+      "timeoutSec": 20
+    },
+    {
+      "capability": "tool.notion.search",
+      "input": { "query": "roadmap" },
+      "error": true,
+      "contains": ["NOTION_TOKEN"],
+      "timeoutSec": 20
+    }
+  ]
+}

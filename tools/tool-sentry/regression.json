@@ -1,0 +1,18 @@
+{
+  "cases": [
+    {
+      "capability": "tool.sentry.issue_write",
+      "input": { "op": "resolve", "org": "acme" },
+      "error": true,
+      "contains": ["issueId"],
+      "timeoutSec": 20
+    },
+    {
+      "capability": "tool.sentry.projects",
+      "input": { "op": "organizations" },
+      "error": true,
+      "contains": ["SENTRY_AUTH_TOKEN"],
+      "timeoutSec": 20
+    }
+  ]
+}

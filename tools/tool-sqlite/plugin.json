@@ -1,0 +1,131 @@
+{
+  "id": "tool-sqlite",
+  "type": "tool",
+  "version": "1.0.0",
+  "requires": {
+    "platform": ">=1.0.3",
+    "capabilities": []
+  },
+  "description": "Native SQLite JDBC tool confined to MK8 workspace areas: inspect tables, columns, indexes and views, run read-only parameterized SQL queries, and run guarded write statements.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "config": {
+    "defaultDbPath": "",
+    "allowedExtensions": [".db", ".sqlite", ".sqlite3"],
+    "queryTimeoutSeconds": 30,
+    "defaultMaxRows": 100,
+    "maxRowsLimit": 1000,
+    "maxCellChars": 1000,
+    "allowWriteStatements": true,
+    "allowCreateDatabase": true
+  },
+  "envFrom": ["SQLITE_DB_PATH"],
+  "envMeta": {
+    "SQLITE_DB_PATH": {
+      "prompt": "Default SQLite database path relative to workspace (optional, e.g. data/app.sqlite)",
+      "secret": false,
+      "optional": true
+    }
+  },
+  "secrets": [],
+  "capabilities": [
+    {
+      "name": "tool.sqlite.schema",
+      "description": "Inspect SQLite tables, columns, indexes or views in a workspace SQLite database.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.sqlite.schema",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 300,
+      "tags": ["tool", "sqlite", "database", "sql", "filesystem"],
+      "inputSchema": {
+        "required": ["op"],
+        "optional": ["database", "table"],
+        "properties": {
+          "op": { "type": "string", "enum": ["tables", "describe", "indexes", "views"], "description": "Schema inspection operation" },
+          "database": { "type": "string", "description": "Database path relative to workspace (falls back to SQLITE_DB_PATH)" },
+          "table": { "type": "string", "description": "Table name (required for describe; optional filter for indexes)" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.sqlite.query",
+      "description": "Execute a read-only SQLite query (SELECT, WITH or EXPLAIN) using positional PreparedStatement parameters (?) and row/timeout limits.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.sqlite.query",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 120,
+      "tags": ["tool", "sqlite", "database", "sql", "filesystem"],
+      "inputSchema": {
+        "required": ["sql"],
+        "optional": ["database", "params", "maxRows", "timeoutSeconds"],
+        "properties": {
+          "database": { "type": "string", "description": "Database path relative to workspace (falls back to SQLITE_DB_PATH)" },
+          "sql": { "type": "string", "description": "Single read-only SELECT, WITH or EXPLAIN SQL statement (use ? placeholders with params)" },
+          "params": { "type": "array", "items": { "type": "string" }, "description": "Optional positional parameters bound to ? placeholders" },
+          "maxRows": { "type": "integer", "description": "Maximum rows returned (capped by maxRowsLimit)" },
+          "timeoutSeconds": { "type": "integer", "description": "Query timeout in seconds" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.sqlite.execute",
+      "description": "Execute a single parameterized write SQLite statement (INSERT, UPDATE, DELETE or DDL) in a transaction. Guarded capability for owner-approved changes.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.sqlite.execute",
+      "replyEvent": "capability.result",
+      "sensitive": true,
+      "guarded": true,
+      "tags": ["tool", "sqlite", "database", "filesystem"],
+      "inputSchema": {
+        "required": ["sql"],
+        "optional": ["database", "params", "timeoutSeconds"],
+        "properties": {
+          "database": { "type": "string", "description": "Database path relative to workspace (falls back to SQLITE_DB_PATH)" },
+          "sql": { "type": "string", "description": "Single parameterized SQL write statement (use ? placeholders with params)" },
+          "params": { "type": "array", "items": { "type": "string" }, "description": "Optional positional parameters bound to ? placeholders" },
+          "timeoutSeconds": { "type": "integer", "description": "Statement timeout in seconds" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    }
+  ],
+  "subscribes": [
+    "capability.tool.sqlite.schema",
+    "capability.tool.sqlite.query",
+    "capability.tool.sqlite.execute",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "workspace.file.updated",
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "SQLite",
+    "command": ["jbang", "SqliteTool.java"],
+    "order": 30,
+    "delayAfterMs": 0
+  }
+}

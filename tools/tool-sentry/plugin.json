@@ -1,0 +1,145 @@
+{
+  "id": "tool-sentry",
+  "type": "tool",
+  "version": "1.0.0",
+  "requires": {
+    "platform": ">=1.0.3",
+    "capabilities": ["secret.get"]
+  },
+  "description": "Native Sentry REST API v0 client: list organizations and projects, inspect issues and summarized stacktraces from latest events, and perform guarded resolve/ignore/reopen updates.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "config": {
+    "apiBaseUrl": "https://sentry.io/api/0",
+    "userAgent": "MK8-SentryTool",
+    "defaultOrg": "",
+    "defaultStatsPeriod": "24h",
+    "timeoutSeconds": 20,
+    "defaultLimit": 25,
+    "maxLimit": 100,
+    "maxFrames": 15,
+    "maxBodyChars": 8000,
+    "maxResponseBytes": 2097152
+  },
+  "envFrom": ["SENTRY_API_URL", "SENTRY_ORG"],
+  "envMeta": {
+    "SENTRY_API_URL": {
+      "prompt": "Sentry API base URL override for SaaS or self-hosted (optional; defaults to https://sentry.io/api/0)",
+      "secret": false,
+      "optional": true
+    },
+    "SENTRY_ORG": {
+      "prompt": "Default Sentry organization slug when omitted in calls (optional)",
+      "secret": false,
+      "optional": true
+    }
+  },
+  "secrets": [
+    {
+      "key": "SENTRY_AUTH_TOKEN",
+      "prompt": "Sentry Auth Token",
+      "help": "Create an Auth Token in Sentry Developer Settings (scopes: project:read, event:read, event:write). Kept encrypted in the vault."
+    }
+  ],
+  "capabilities": [
+    {
+      "name": "tool.sentry.projects",
+      "description": "List accessible Sentry organizations or projects within an organization.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.sentry.projects",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 300,
+      "tags": ["tool", "sentry", "errors", "observability"],
+      "inputSchema": {
+        "required": ["op"],
+        "optional": ["org", "limit"],
+        "properties": {
+          "op": { "type": "string", "enum": ["organizations", "list"], "description": "List organizations or list projects in an organization" },
+          "org": { "type": "string", "description": "Sentry organization slug (required for list unless SENTRY_ORG is set)" },
+          "limit": { "type": "integer", "description": "Maximum items to return" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.sentry.issues",
+      "description": "List Sentry error issues, get issue details, or retrieve a compact stacktrace summary from the latest event.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.sentry.issues",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 60,
+      "tags": ["tool", "sentry", "errors", "observability"],
+      "inputSchema": {
+        "required": ["op"],
+        "optional": ["org", "project", "issueId", "query", "sort", "statsPeriod", "limit"],
+        "properties": {
+          "op": { "type": "string", "enum": ["list", "get", "latest_event"], "description": "Issue lookup operation" },
+          "org": { "type": "string", "description": "Organization slug (required for list unless SENTRY_ORG is set)" },
+          "project": { "type": "string", "description": "Optional project slug filter for list" },
+          "issueId": { "type": "string", "description": "Sentry issue ID (required for get and latest_event)" },
+          "query": { "type": "string", "description": "Sentry search query (default is:unresolved)" },
+          "sort": { "type": "string", "enum": ["date", "new", "freq", "user"], "description": "Sort order for list" },
+          "statsPeriod": { "type": "string", "description": "Time window e.g. 24h, 7d, 14d" },
+          "limit": { "type": "integer", "description": "Maximum issues to return" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "tool.sentry.issue_write",
+      "description": "Update a Sentry issue status (resolve, ignore, or reopen). Guarded external write capability.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.sentry.issue_write",
+      "replyEvent": "capability.result",
+      "sensitive": true,
+      "guarded": true,
+      "tags": ["tool", "sentry", "errors", "external"],
+      "inputSchema": {
+        "required": ["op", "issueId"],
+        "optional": ["org"],
+        "properties": {
+          "op": { "type": "string", "enum": ["resolve", "ignore", "reopen"], "description": "Status change to apply" },
+          "issueId": { "type": "string", "description": "Sentry issue ID" },
+          "org": { "type": "string", "description": "Optional organization slug override" }
+        }
+      },
+      "outputSchema": {
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    }
+  ],
+  "subscribes": [
+    "capability.tool.sentry.projects",
+    "capability.tool.sentry.issues",
+    "capability.tool.sentry.issue_write",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "Sentry",
+    "command": ["jbang", "SentryTool.java"],
+    "order": 30,
+    "delayAfterMs": 0
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "cases": [
+    {
+      "capability": "tool.todoist.task_write",
+      "input": { "op": "close" },
+      "error": true,
+      "contains": ["taskId"],
+      "timeoutSec": 20
+    },
+    {
+      "capability": "tool.todoist.tasks",
+      "input": { "op": "list" },
+      "error": true,
+      "contains": ["TODOIST_API_TOKEN"],
+      "timeoutSec": 20
+    }
+  ]
+}
