@@ -739,6 +739,15 @@ public class PluginInstallerTool {
                     if (!m.path(f).asText("").isBlank()) p.put(f, m.path(f).asText());
                 Path diff = d.resolve("diff.txt");
                 if (Files.isRegularFile(diff)) p.put("change", diffStat(Files.readString(diff)));
+                Path installed = kiwiRoot.resolve(m.path("target").asText("-")).normalize().resolve("plugin.json");
+                if (Files.isRegularFile(installed)) {                  // the names its incidents and logs carry
+                    JsonNode pj = KernelEvent.MAPPER.readTree(Files.readString(installed));
+                    if (!pj.path("id").asText("").isBlank()) p.put("plugin", pj.path("id").asText());
+                    if (!pj.path("launch").path("name").asText("").isBlank()) p.put("logName", pj.path("launch").path("name").asText());
+                    List<String> caps = new ArrayList<>();                 // the kernel names one that never came up by its capability
+                    pj.path("capabilities").forEach(c -> { if (!c.path("name").asText("").isBlank()) caps.add(c.path("name").asText()); });
+                    if (!caps.isEmpty()) p.put("capabilities", caps);
+                }
                 all.add(p);
             }
         }

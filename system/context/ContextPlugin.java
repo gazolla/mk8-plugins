@@ -358,8 +358,12 @@ public class ContextPlugin {
         }
     }
 
-    /** How many times a counted lesson was saved, kept at the end of its line: " (×N)" (none: once). */
-    static final java.util.regex.Pattern SEEN = java.util.regex.Pattern.compile("\\s*\\(×(\\d+)\\)\\s*$");
+    /**
+     * How many times a counted lesson was saved and when last, kept at the end of its line:
+     * " (×N, AAAA-MM-DD)". Lines written before the date was kept (" (×N)", or nothing: once) are read too.
+     */
+    static final java.util.regex.Pattern SEEN = java.util.regex.Pattern.compile("\\s*\\(×(\\d+)(?:,\\s*(\\d{4}-\\d{2}-\\d{2}))?\\)\\s*$");
+    static volatile java.util.function.Supplier<java.time.LocalDate> today = java.time.LocalDate::now;
 
     /**
      * A counted lesson: its theme (before ':') names it. Saved again, its line is replaced by the
@@ -373,20 +377,25 @@ public class ContextPlugin {
         List<String> lines = new ArrayList<>(List.of(current.stripTrailing().split("\n", -1)));
         int seen = 1;
         int at = -1;
+        String lastSeen = "";
         for (int i = 0; i < lines.size(); i++) {
             String l = lines.get(i).strip();
             if (l.startsWith("- ") && theme(SEEN.matcher(l).replaceFirst("")).equals(theme)) {
                 var m = SEEN.matcher(l);
-                seen = (m.find() ? Integer.parseInt(m.group(1)) : 1) + 1;
+                boolean counted = m.find();
+                seen = (counted ? Integer.parseInt(m.group(1)) : 1) + 1;
+                if (counted && m.group(2) != null) lastSeen = m.group(2);
                 at = i;
                 break;
             }
         }
-        String stored = seen == 1 ? line : line + " (×" + seen + ")";
+        String stored = line + " (×" + seen + ", " + today.get() + ")";
         if (at >= 0) lines.set(at, stored); else lines.add(stored);
         write(f, String.join("\n", lines) + "\n");
         Log.rawInfo("[CONTEXT] counted lesson '" + theme + "' seen " + seen);
-        return Map.of("saved", "lessons", "seen", seen, "recurring", seen == lessonsRecurringAfter);
+        Map<String, Object> r = new java.util.LinkedHashMap<>(Map.of("saved", "lessons", "seen", seen, "recurring", seen == lessonsRecurringAfter));
+        if (!lastSeen.isEmpty()) r.put("lastSeen", lastSeen);
+        return r;
     }
 
     /** A lesson line's theme, accents, case and spacing aside: "- Tema X: …" → "tema-x"; none → "". */

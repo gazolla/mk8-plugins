@@ -10,7 +10,7 @@ the troubleshooter agent, one at a time, within its budget, and the incident clo
 
 | Capability | What it does |
 |---|---|
-| `system.triage.incidents` | incidents: one with its steps, the open ones, or today's |
+| `system.triage.incidents` | incidents: one with its steps, the open ones, one plugin's (`source`), those after a time (`since`), or today's |
 | `system.triage.level` | how much the owner hears (detalhado, normal, mínimo) |
 | `system.triage.learn` | the owner teaches it the answer to a problem |
 | `system.triage.resolve` | close an incident |

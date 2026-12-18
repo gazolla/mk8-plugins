@@ -1,7 +1,7 @@
 {
   "id": "triage",
   "type": "system",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "requires": { "platform": ">=1.0.0" },
   "core": true,
   "description": "First line for problems, no LLM: every unresolved problem (system.error) and every failed routine run becomes a numbered incident (#N) the owner can follow; known problems are answered from runbook.json (the exact step for the owner, or wait if transient); a sweep (system.health) finds plugins down, stuck workflows, approvals expiring, budgets used up and repeated security blocks; the rest go to the troubleshooter (one at a time, budget gated, a few tries a day) and the incident closes with its outcome. While it is alive (triage.alive) the channels show its notes instead of raw errors.",
@@ -21,15 +21,17 @@
   "capabilities": [
     {
       "name": "system.triage.incidents",
-      "description": "The owner's problems as numbered incidents (#N). {id: \"#12\"} → that incident with its steps (what failed, what was tried, how it ended); {open: true} → those still open or waiting for the owner; {} → the last days' incidents. Each has id, title, status (aberto, na fila, tentando, resolvido, proposta, precisa de você, informado), count (repetitions) and its last step.",
-      "version": "1.0.0",
+      "description": "The owner's problems as numbered incidents (#N). {id: \"#12\"} → that incident with its steps (what failed, what was tried, how it ended); {open: true} → those still open or waiting for the owner; {source} → only one plugin's (its id or log name); {since: \"2026-12-18T10:00:00\"} → only those that happened after that local time; {} → the last days' incidents. Each has id, title, status (aberto, na fila, tentando, resolvido, proposta, precisa de você, informado), count (repetitions), source, opened, updated and its last step.",
+      "version": "1.1.0",
       "triggerEvent": "capability.system.triage.incidents",
       "replyEvent": "capability.result",
       "inputSchema": {
-        "optional": ["id", "open"],
+        "optional": ["id", "open", "source", "since"],
         "properties": {
-          "id":   { "type": "string", "description": "An incident number, e.g. \"#12\"" },
-          "open": { "type": "boolean", "description": "Only the open ones" }
+          "id":     { "type": "string", "description": "An incident number, e.g. \"#12\"" },
+          "open":   { "type": "boolean", "description": "Only the open ones" },
+          "source": { "type": "string", "description": "Only this plugin's incidents (its id or log name)" },
+          "since":  { "type": "string", "description": "Only incidents that happened after this local time (ISO, e.g. 2026-12-18T10:00:00)" }
         }
       },
       "outputSchema": { "properties": { "result": { "type": "object" } } },

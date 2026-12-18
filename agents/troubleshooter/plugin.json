@@ -1,7 +1,7 @@
 {
   "id": "troubleshooter",
   "type": "agent",
-  "version": "1.1.5",
+  "version": "1.1.6",
   "requires": {"platform": ">=1.0.0", "plugins": ["workflow"]},
   "description": "Problem solver. When a request could not be served the direct way, a delegation, tool, workflow or routine failed, or a plugin is down, it finds another way with the capabilities that exist and carries it out (reversible steps only), or says exactly what is missing: a capability to create, or a step only the owner can take. It always answers with one outcome: resolved, proposal or needs_owner.",
   "lifecycle": {

@@ -1,0 +1,75 @@
+{
+  "id": "evolver",
+  "type": "system",
+  "version": "1.0.0",
+  "requires": { "platform": ">=1.0.0", "plugins": ["plugin-installer", "triage"] },
+  "description": "Follows each change the owner accepted to the Kiwi's own plugins, no LLM: after a proposal is applied it watches that plugin's incidents (system.triage.incidents) for observeHours; a new problem rolls the change back (tool.plugin.rollback, when autoRollback) and tells the owner; none, and its regression cases still pass (tool.plugin.check, when recheck), the change is verified. A proposal waiting for the owner is reminded a few times, then left alone. Applying stays the owner's decision.",
+  "lifecycle": { "mode": "persistent" },
+
+  "evolver": {
+    "checkEverySeconds": 900,
+    "firstCheckSeconds": 180,
+    "observeHours": 24,
+    "graceMinutes": 10,
+    "autoRollback": true,
+    "recheck": true,
+    "checkTimeoutSeconds": 600,
+    "ignoreStatuses": ["informado"],
+    "remindAfterHours": 24,
+    "maxReminders": 2,
+    "expireAfterDays": 7,
+    "maxNotesPerRound": 3,
+    "messages": {
+      "rolledBack":     "↩️ Reverti a proposta {id} ({plugin}): depois dela apareceu {problem}. O plugin voltou à versão anterior.",
+      "regressed":      "⚠️ Depois da proposta {id} ({plugin}) apareceu {problem}. Para desfazer: \"reverta a proposta {id}\".",
+      "rollbackFailed": "⚠️ Depois da proposta {id} ({plugin}) apareceu {problem}, e não consegui revertê-la: {reason}",
+      "persists":       "ℹ️ A proposta {id} ({plugin}) está aplicada, mas {problem} continua acontecendo.",
+      "verified":       "✅ Proposta {id} ({plugin}): {hours} h aplicada sem nenhum problema novo nesse plugin.",
+      "remind":         "📝 A proposta {id} ({plugin}) espera sua decisão desde {date}. Para instalar: \"aplique a proposta {id}\".",
+      "expired":        "🗂️ A proposta {id} ({plugin}) espera há {days} dias; não vou lembrar de novo. Ela continua valendo: \"aplique a proposta {id}\".",
+      "checkFailed":    "a verificação dos casos de regressão ({reason})",
+      "incident":       "o incidente {incident} ({title})"
+    }
+  },
+
+  "capabilities": [
+    {
+      "name": "system.evolver.status",
+      "description": "How the changes the owner accepted are doing, read-only: for each proposal the evolver follows, its verdict (watching, verified, rolled_back, regressed, persists, before) and when, and the proposals waiting for the owner with how many reminders went out. {proposalId} → only that one. For \"a proposta p-… funcionou?\".",
+      "version": "1.0.0",
+      "triggerEvent": "capability.system.evolver.status",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "optional": ["proposalId"],
+        "properties": {
+          "proposalId": { "type": "string", "description": "One proposal, e.g. p-tool-datetime-1797554166379" }
+        }
+      },
+      "outputSchema": { "properties": { "result": { "type": "object" } } },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["troubleshooting"]
+    }
+  ],
+
+  "subscribes": [
+    "capability.bid.request",
+    "capability.system.evolver.status"
+  ],
+
+  "publishes": [
+    "owner.notify",
+    "capability.invoke",
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+
+  "launch": {
+    "name":         "Evolver",
+    "command":      ["jbang", "EvolverPlugin.java"],
+    "order":        32,
+    "delayAfterMs": 0
+  }
+}

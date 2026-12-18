@@ -27,6 +27,9 @@ A proposal lives in `data/proposals/<id>/`: `diff.txt`, `request.json`, `meta.js
 `proposed` → `applied` → `rolled_back`, or `failed`). Applying keeps the replaced version in
 `previous/` and the hash of what it installed (`appliedHash`). The owner says *"aplique a proposta
 p-…"* or *"reverta a proposta p-…"*; the front door runs it as a one-task workflow.
+`tool.plugin.proposals` lists them, each with the installed plugin's `plugin` id, `logName` and
+`capabilities` (the names its incidents and logs carry), so a watcher such as the evolver can tell what happened
+to that plugin after the change.
 
 `tool.plugin.rollback` puts `previous/` back only when the proposal is `applied`, the plugin is
 still exactly what it installed (a later change is never lost) and `previous/` is still the version

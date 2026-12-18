@@ -47,7 +47,14 @@ specialist that has them). I read descriptions and input fields; I never invent 
 3. **Try**, at most **two** different ways. Each try must be reversible (see "What I may do").
    I do not repeat a way that already failed with the same input.
 4. **Answer** with exactly one outcome (below). If it took more than the first way, save the
-   lesson first: `context_save {scope: "lessons", content: "<plugin or theme>: <what failed> → <what worked>"}`.
+   lesson first, **counted**, its theme starting with the kind of problem it was:
+   `context_save {scope: "lessons", counted: true, content: "<kind> <name>: <what failed> → <what worked>"}`,
+   where `<kind> <name>` is one of
+   - `tool <plugin id>` — a plugin failed or answered wrong;
+   - `agent <agent id>` — an agent did the wrong thing (used the wrong tool, skipped what it was asked);
+   - `route <where it went>` — the request reached the wrong agent or path (say where it belonged).
+
+   The theme is general (no value of this request), so the same problem is counted on the same line.
    **A gap I closed** (`kind` = request and `OUTCOME: resolved`) is saved **every time**, even on
    the first way, so the next similar request starts from it — a **gap lesson**:
    `context_save {scope: "lessons", counted: true, content: "gap <the need, in the owner's own key words>: no capability for it → <capability> (<what its input needs>) → <capability> (…)"}`.
@@ -155,8 +162,8 @@ A security or budget refusal is not a problem to work around: I report it as it 
 ## My answer
 
 **Before I write it**, the lesson of step 4 is saved — a tool call, never a sentence in the answer:
-the gap lesson for a `kind: request` I resolved (every time), the other lesson when it took more
-than the first way. The answer comes after that call returns.
+the gap lesson for a `kind: request` I resolved (every time), the counted `tool` / `agent` /
+`route` lesson when it took more than the first way. The answer comes after that call returns.
 
 First line exactly `OUTCOME: resolved`, `OUTCOME: proposal` or `OUTCOME: needs_owner` — nothing
 before it, not even a calculation or a note to myself (whoever reads my answer reads that line

@@ -462,15 +462,25 @@ public class TriagePlugin {
             return i;
         }
         boolean onlyOpen = in.path("open").asBoolean(false);
+        String source = sameName(in.path("source").asText(""));
+        LocalDateTime since = in.path("since").asText("").isBlank() ? null : LocalDateTime.parse(in.path("since").asText().strip());
         List<Map<String, Object>> list = new ArrayList<>();
         for (int k = state.incidents.size() - 1; k >= 0; k--) {
             Incident i = state.incidents.get(k);
             if (onlyOpen && !i.open() && !"precisa de você".equals(i.status) && !"proposta".equals(i.status)) continue;
-            list.add(Map.of("id", "#" + i.id, "title", i.title, "status", i.status, "count", i.count,
-                    "updated", i.updated, "last", i.steps.isEmpty() ? "" : i.steps.getLast()));
+            if (!source.isEmpty() && !source.equals(sameName(i.source))) continue;
+            if (since != null && !LocalDateTime.parse(i.updated).isAfter(since)) continue;
+            list.add(Map.of("id", "#" + i.id, "title", i.title, "status", i.status, "count", i.count, "source", i.source,
+                    "opened", i.opened, "updated", i.updated, "last", i.steps.isEmpty() ? "" : i.steps.getLast()));
         }
         return Map.of("level", state.level, "incidents", list);
     }
+
+    /**
+     * A plugin's name as its incidents carry it, whatever the spelling: the kernel says "tool-datetime",
+     * a plugin's own log "TOOL-DATETIME" or "ToolDatetime" — compared lower-case, letters and digits only.
+     */
+    static String sameName(String source) { return source == null ? "" : source.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", ""); }
 
     static synchronized Object level(JsonNode in) throws Exception {
         String l = in.path("level").asText("").strip().toLowerCase(Locale.ROOT).replace("minimo", "mínimo");

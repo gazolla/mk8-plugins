@@ -1,7 +1,7 @@
 {
   "id": "plugin-installer",
   "type": "system",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "requires": {
     "platform": ">=1.0.3"
   },
@@ -265,7 +265,7 @@
     },
     {
       "name": "tool.plugin.proposals",
-      "description": "List the plugin proposals (changes to installed plugins), newest first: id, plugin (type, name), status (proposed: waiting for the owner; applied; rolled_back; failed), when it was made, applied or rolled back, and a one-line summary of the change. Read-only. Use it to find the proposalId the owner refers to, or what is still waiting for the owner's decision.",
+      "description": "List the plugin proposals (changes to installed plugins), newest first: id, plugin (type, name), status (proposed: waiting for the owner; applied; rolled_back; failed), when it was made, applied or rolled back, a one-line summary of the change, and the installed plugin's id, logName and capabilities (the names its incidents and logs carry). Read-only. Use it to find the proposalId the owner refers to, or what is still waiting for the owner's decision.",
       "version": "1.0.0",
       "triggerEvent": "capability.tool.plugin.proposals",
       "replyEvent": "capability.result",

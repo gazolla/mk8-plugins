@@ -29,6 +29,9 @@ Java code. Agents call it as a tool; the owner talks to the assistant, which del
   by any agent, starts from that way instead of searching again. A gap is counted each time it
   comes back (`context.save` with `counted`); when the context plugin says it recurs (its
   configured number of times), the answer also offers the owner a capability of its own for it.
+  A problem that took more than one way is saved counted too, its theme saying what kind it was
+  (`tool <plugin>`, `agent <agent>` or `route <where it went>`), so the lessons show which plugins,
+  agents and paths keep failing.
 
 `plugin.json` → `requires` lists what must be installed first: `{"plugins": ["workflow"]}`. The
 installer checks it and refuses with the reason when something is missing.

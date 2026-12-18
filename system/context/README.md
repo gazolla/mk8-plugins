@@ -21,7 +21,9 @@ only they write it; a save carries the version it read, so a changed file is nev
 ## Counted lessons
 
 `context.save {scope: lessons, counted: true}` keeps one line per theme (the text before `:`):
-saved again, the line is replaced by the newest and its count goes up (shown as `(×N)` at its end).
+saved again, the line is replaced by the newest and its count goes up, with the day it was last
+seen (shown as `(×N, AAAA-MM-DD)` at its end; older lines with `(×N)` or nothing are read too).
+The answer adds `lastSeen`, the previous time, when the line had one.
 The answer is `{saved, seen, recurring}`; `recurring` is true once, when `seen` reaches
 `context.lessonsRecurringAfter` in `plugin.json`, so whoever saves it can act on a repetition
 (for example, offer the owner a capability of its own). Without `counted`, a lesson is appended as
