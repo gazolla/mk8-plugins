@@ -21,7 +21,7 @@
   "capabilities": [
     {
       "name": "system.triage.incidents",
-      "description": "The owner's problems as numbered incidents (#N). {id: \"#12\"} → that incident with its steps (what failed, what was tried, how it ended); {open: true} → those still open or waiting for the owner; {source} → only one plugin's (its id or log name); {since: \"2026-12-18T10:00:00\"} → only those that happened after that local time; {} → the last days' incidents. Each has id, title, status (aberto, na fila, tentando, resolvido, proposta, precisa de você, informado), count (repetitions), source, opened, updated and its last step.",
+      "description": "The owner's problems as numbered incidents (#N). {id: \"#12\"} → that incident with its steps (what failed, what was tried, how it ended); {open: true} → those still open or waiting for the owner; {source} → only one plugin's (its id or log name); {since: \"2026-12-18T10:00:00\"} → only those that happened after that local time; {} → the last days' incidents. Each has id, title, status (aberto, na fila, tentando, resolvido, proposta, precisa de você, informado), count (repetitions), source, rule (the runbook rule that answered it, empty when none did), opened, seen (when it last happened), updated (its last step or occurrence) and its last step.",
       "version": "1.1.0",
       "triggerEvent": "capability.system.triage.incidents",
       "replyEvent": "capability.result",

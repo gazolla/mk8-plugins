@@ -35,9 +35,10 @@ import java.util.function.Supplier;
  *
  * Every checkEverySeconds one round reads tool.plugin.proposals and, for each proposal:
  *   applied, not judged yet — the plugin's incidents since it was applied (system.triage.incidents,
- *       after graceMinutes; statuses in ignoreStatuses do not count):
- *         one that began after the change → a regression: tool.plugin.rollback (autoRollback) and a note;
- *         an older one still happening   → "persists": a note, nothing undone;
+ *       after graceMinutes; one the triage's runbook answered with a rule in ignoreRules — the
+ *       network, a key the owner must give — says nothing about the change and does not count):
+ *         one that happened after the change (new, or an old one again: the change did not fix it)
+ *                                        → a regression: tool.plugin.rollback (autoRollback) and a note;
  *         none for observeHours          → tool.plugin.check (recheck): failing is a regression,
  *                                          passing (or no recheck) is "verified";
  *   proposed — reminded every remindAfterHours, at most maxReminders times; after expireAfterDays a
@@ -67,7 +68,7 @@ public class EvolverPlugin {
     }
 
     /** Verdicts that end the following; watching (applied) and waiting / expired (proposed) do not. */
-    static final Set<String> FINAL = Set.of("before", "verified", "rolled_back", "regressed", "persists", "failed");
+    static final Set<String> FINAL = Set.of("before", "verified", "rolled_back", "regressed", "failed");
 
     static volatile Invoker invoker = KernelClient::invoke;
     static volatile Consumer<String> notifier = text -> publish("owner.notify", Map.of("text", text, "icon", ""));
@@ -81,7 +82,7 @@ public class EvolverPlugin {
                 checkTimeoutSeconds = 600, remindAfterHours = 24, expireAfterDays = 7;
     static int maxReminders = 2, maxNotesPerRound = 3;
     static boolean autoRollback = true, recheck = true;
-    static Set<String> ignoreStatuses = Set.of("informado");
+    static Set<String> ignoreRules = Set.of();
     static Map<String, String> messages = Map.of();
 
     public static void main(String[] args) throws Exception {
@@ -114,10 +115,10 @@ public class EvolverPlugin {
         maxNotesPerRound    = Math.max(1, cfg.path("maxNotesPerRound").asInt(maxNotesPerRound));
         autoRollback        = cfg.path("autoRollback").asBoolean(autoRollback);
         recheck             = cfg.path("recheck").asBoolean(recheck);
-        if (cfg.has("ignoreStatuses")) {
+        if (cfg.has("ignoreRules")) {
             Set<String> s = new HashSet<>();
-            cfg.get("ignoreStatuses").forEach(n -> s.add(n.asText()));
-            ignoreStatuses = Set.copyOf(s);
+            cfg.get("ignoreRules").forEach(n -> s.add(n.asText()));
+            ignoreRules = Set.copyOf(s);
         }
         Map<String, String> m = new LinkedHashMap<>();
         cfg.path("messages").fields().forEachRemaining(e -> m.put(e.getKey(), e.getValue().asText()));
@@ -192,22 +193,19 @@ public class EvolverPlugin {
         String id = p.path("id").asText();
         LocalDateTime applied = local(p.path("appliedAt").asText(""));
         if (applied == null) return null;
+        f.verdict = "watching";                                             // waiting (or expired) until the owner applied it
         if (applied.isBefore(LocalDateTime.parse(state.since))) return verdict(f, "before", "", now, did, id, null);
         LocalDateTime from = applied.plusMinutes(graceMinutes);
         if (now.isBefore(from)) return null;
         Set<String> names = names(p);
-        String fresh = null, older = null;
         KernelClient.Reply r = invoker.invoke("system.triage.incidents", Map.of("since", from.withNano(0).toString()), 30_000);
         if (r == null || !r.ok()) { did.add(id + ": incidents unavailable (" + reason(r) + "), judged next round"); return null; }
         for (JsonNode i : result(r).path("incidents")) {
-            if (!names.contains(sameName(i.path("source").asText(""))) || ignoreStatuses.contains(i.path("status").asText(""))) continue;
-            String what = text("incident", Map.of("incident", i.path("id").asText(""), "title", i.path("title").asText("")));
-            LocalDateTime opened = LocalDateTime.parse(i.path("opened").asText(now.toString()));
-            if (!opened.isBefore(from)) { if (fresh == null) fresh = what; }
-            else if (older == null) older = what;
+            if (!names.contains(sameName(i.path("source").asText(""))) || ignoreRules.contains(i.path("rule").asText(""))) continue;
+            String seen = i.path("seen").asText(i.path("opened").asText(""));
+            if (seen.isBlank() || LocalDateTime.parse(seen).isBefore(from)) continue;    // only a step since, not the problem
+            return regression(id, f, text("incident", Map.of("incident", i.path("id").asText(""), "title", i.path("title").asText(""))), now, did);
         }
-        if (fresh != null) return regression(id, f, fresh, now, did);
-        if (older != null) return verdict(f, "persists", older, now, did, id, text("persists", vars(id, f, Map.of("problem", older))));
         if (now.isBefore(applied.plusHours(observeHours))) return null;
         if (recheck) {
             KernelClient.Reply c = invoker.invoke("tool.plugin.check", Map.of("id", f.plugin), checkTimeoutSeconds * 1000);

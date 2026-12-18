@@ -106,6 +106,8 @@ public class TriagePlugin {
     public static class Incident {
         public int id;
         public String signature, source, title, kind, status, opened, updated, error = "", outcome = "", answer = "";
+        public String rule = "";                                            // the runbook rule that answered it, if any
+        public String seen = "";                                            // when it last happened (updated: any step)
         public int count = 1, messages = 0;
         public Map<String, Integer> tries = new TreeMap<>();               // day → tries that day
         public List<String> steps = new ArrayList<>();                      // "HH:MM text"
@@ -227,6 +229,7 @@ public class TriagePlugin {
         else for (Rule r : rules) if ((m = r.match().matcher(text)).find()) { rule = r; break; }
         Incident i = incident("aviso", source, message, source + ": " + mask(message));
         i.error = abbreviate(text, 3000);
+        if (rule != null) i.rule = rule.id();
         switch (rule == null ? "solve" : rule.action()) {
             case "owner" -> {
                 if (!"precisa de você".equals(i.status)) {                       // new, or back after it was fixed
@@ -401,13 +404,13 @@ public class TriagePlugin {
         for (Incident i : state.incidents)
             if (i.signature.equals(sig) && (i.open() || recent(i))) {
                 i.count++;
-                i.updated = now();
+                i.seen = i.updated = now();
                 return i;
             }
         Incident i = new Incident();
         i.id = state.next++;
         i.signature = sig; i.source = source; i.kind = kind; i.title = title;
-        i.status = "aberto"; i.opened = i.updated = now();
+        i.status = "aberto"; i.opened = i.seen = i.updated = now();
         state.incidents.add(i);
         step(i, "aberto: " + abbreviate(message, 160));
         Log.rawInfo("[TRIAGE] #" + i.id + " opened: " + abbreviate(title, 120));
@@ -471,7 +474,8 @@ public class TriagePlugin {
             if (!source.isEmpty() && !source.equals(sameName(i.source))) continue;
             if (since != null && !LocalDateTime.parse(i.updated).isAfter(since)) continue;
             list.add(Map.of("id", "#" + i.id, "title", i.title, "status", i.status, "count", i.count, "source", i.source,
-                    "opened", i.opened, "updated", i.updated, "last", i.steps.isEmpty() ? "" : i.steps.getLast()));
+                    "rule", i.rule == null ? "" : i.rule, "opened", i.opened,
+                    "seen", i.seen == null || i.seen.isBlank() ? i.opened : i.seen, "updated", i.updated, "last", i.steps.isEmpty() ? "" : i.steps.getLast()));
         }
         return Map.of("level", state.level, "incidents", list);
     }

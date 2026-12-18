@@ -15,8 +15,7 @@ for each proposal:
 
 | Proposal | What the evolver sees | Verdict and action |
 |---|---|---|
-| applied | an incident of that plugin that began after `appliedAt + graceMinutes` (`system.triage.incidents`, triage ≥ 1.1.0), status not in `ignoreStatuses` | **rolled_back**: `tool.plugin.rollback` (when `autoRollback`) and a note; **regressed** when off or refused, with how to undo it |
-| applied | an older incident of that plugin still happening | **persists**: a note, nothing undone |
+| applied | an incident of that plugin that happened after `appliedAt + graceMinutes` — a new one, or an old one again (the change did not fix it) (`system.triage.incidents`, triage ≥ 1.1.0), not answered by a runbook rule in `ignoreRules` | **rolled_back**: `tool.plugin.rollback` (when `autoRollback`) and a note; **regressed** when off or refused, with how to undo it |
 | applied | nothing for `observeHours` | `tool.plugin.check` (when `recheck`) — failing is a regression, passing is **verified** |
 | proposed | waiting longer than `remindAfterHours` | a reminder, at most `maxReminders` |
 | proposed | waiting `expireAfterDays` | one last note, then silence (the proposal stays valid) |
@@ -29,6 +28,11 @@ left alone; one rolled back by the owner while watched is recorded as such. At m
 `maxNotesPerRound` notes go out per round.
 
 ## Configuration
+
+`ignoreRules` lists the triage's runbook rules that say nothing about a change — the network, a
+rate limit, a key or secret the owner must give, a file in use, a blocked address: an incident one
+of them answered is the environment, not the new version. A plugin that crashed (`plugin-crashed`)
+or an error no rule knows does count.
 
 Everything is in `plugin.json` → `evolver`: the time limits above, `checkTimeoutSeconds`, and
 `messages` — every text the owner reads, with `{id}`, `{plugin}`, `{problem}`, `{reason}`,

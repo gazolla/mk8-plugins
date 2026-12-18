@@ -14,7 +14,8 @@
     "autoRollback": true,
     "recheck": true,
     "checkTimeoutSeconds": 600,
-    "ignoreStatuses": ["informado"],
+    "ignoreRules": ["key-missing", "secret-missing", "key-refused", "telegram-conflict", "command-missing",
+                    "port-in-use", "rate-limit", "network", "file-locked", "blocked-address"],
     "remindAfterHours": 24,
     "maxReminders": 2,
     "expireAfterDays": 7,
@@ -22,8 +23,7 @@
     "messages": {
       "rolledBack":     "↩️ Reverti a proposta {id} ({plugin}): depois dela apareceu {problem}. O plugin voltou à versão anterior.",
       "regressed":      "⚠️ Depois da proposta {id} ({plugin}) apareceu {problem}. Para desfazer: \"reverta a proposta {id}\".",
-      "rollbackFailed": "⚠️ Depois da proposta {id} ({plugin}) apareceu {problem}, e não consegui revertê-la: {reason}",
-      "persists":       "ℹ️ A proposta {id} ({plugin}) está aplicada, mas {problem} continua acontecendo.",
+      "rollbackFailed": "⚠️ Depois da proposta {id} ({plugin}) apareceu {problem}, e não consegui revertê-la: {reason}. Para tentar de novo: \"reverta a proposta {id}\".",
       "verified":       "✅ Proposta {id} ({plugin}): {hours} h aplicada sem nenhum problema novo nesse plugin.",
       "remind":         "📝 A proposta {id} ({plugin}) espera sua decisão desde {date}. Para instalar: \"aplique a proposta {id}\".",
       "expired":        "🗂️ A proposta {id} ({plugin}) espera há {days} dias; não vou lembrar de novo. Ela continua valendo: \"aplique a proposta {id}\".",
@@ -35,7 +35,7 @@
   "capabilities": [
     {
       "name": "system.evolver.status",
-      "description": "How the changes the owner accepted are doing, read-only: for each proposal the evolver follows, its verdict (watching, verified, rolled_back, regressed, persists, before) and when, and the proposals waiting for the owner with how many reminders went out. {proposalId} → only that one. For \"a proposta p-… funcionou?\".",
+      "description": "How the changes the owner accepted are doing, read-only: for each proposal the evolver follows, its verdict (waiting, watching, verified, rolled_back, regressed, expired, before) and when, and the proposals waiting for the owner with how many reminders went out. {proposalId} → only that one. For \"a proposta p-… funcionou?\".",
       "version": "1.0.0",
       "triggerEvent": "capability.system.evolver.status",
       "replyEvent": "capability.result",
