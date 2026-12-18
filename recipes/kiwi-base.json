@@ -1,7 +1,7 @@
 {
   "recipe" : "kiwi-base",
-  "plugins" : [ "budget@1.1.0", "console@2.1.0", "context@1.2.0", "heartbeat@1.1.0", "plugin-installer@1.4.0", "triage@1.0.0", "vault@1.3.0", "workflow@1.1.0", "dashboard@1.1.0", "telegram@1.3.0", "mk8-registry@1.5.1", "tool-datetime@1.1.1", "tool-filesystem@1.4.0", "tool-browser@1.4.0", "tool-search@1.1.0", "assistant@1.2.0", "researcher@1.2.1" ],
-  "version" : "1.0.2",
+  "plugins" : [ "budget@1.1.1", "console@2.1.0", "context@1.2.0", "heartbeat@1.1.0", "plugin-installer@1.5.0", "triage@1.0.0", "vault@1.3.0", "workflow@1.1.0", "dashboard@1.1.0", "telegram@1.3.0", "mk8-registry@1.5.1", "tool-datetime@1.1.1", "tool-filesystem@1.4.0", "tool-browser@1.4.0", "tool-search@1.1.0", "assistant@1.2.1", "researcher@1.2.1" ],
+  "version" : "1.0.3",
   "platform" : ">=1.0.3",
   "frontDoor" : "assistant",
   "description" : "A clean Kiwi to grow from: the assistant and the researcher, web search and browsing, Telegram, the vault, owner approvals and the plugin installer, so everything else is added when it is needed."
