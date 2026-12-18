@@ -74,7 +74,7 @@ public class BudgetPlugin {
     // Capabilities whose task creates a plugin: only a DAG with one may carry grants.
     static volatile Set<String> creators = Set.of("agent.create");
     // Capabilities a standing agreement may never cover: each use is approved on its own.
-    static volatile Set<String> neverStanding = Set.of("agent.create", "tool.plugin.propose", "tool.plugin.apply");
+    static volatile Set<String> neverStanding = Set.of("agent.create", "tool.plugin.propose", "tool.plugin.apply", "tool.plugin.rollback");
     static volatile int maxStandingDays = 180;
     // Names the kernel catalog lists now (a grant must name a capability that does not exist yet).
     static volatile java.util.function.Supplier<Set<String>> catalogNames = BudgetPlugin::catalogFromKernel;

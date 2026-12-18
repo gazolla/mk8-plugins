@@ -1,7 +1,7 @@
 {
   "id": "assistant",
   "type": "agent",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "requires": {"platform": ">=1.0.0"},
   "core": true,
   "description": "Persistent conversational assistant. Handles chat, delegates to specialists.",

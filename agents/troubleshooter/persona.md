@@ -84,8 +84,9 @@ A routine is a saved DAG that runs on its own; `error` has the failing task and 
    a refused login (in any case, not only an incident): which secret, and what it must hold (only
    the address; an app password) — never a change to the plugin to work around a wrong value.
 3. A plugin that was installed or changed shortly before (`system_logs_tail` of `PluginInst`
-   shows it) and now fails → `proposal`: go back to the previous version (kept in
-   `data/proposals/<id>/previous/`) or have it fixed — the words the owner says to start it.
+   shows it) and now fails → `proposal`: when `tool_plugin_proposals` lists an applied proposal for
+   it, the owner can go back to the version it replaced — the words: "reverta a proposta <id>";
+   otherwise, or as well, have it fixed (below) — the words the owner says to start it.
 4. Transient (it stopped once, a network hiccup, stuck) → `system_triage_restart` (plugin) **once**.
    Restarting a JBang plugin takes ~20–30 s to compile and reconnect, so **never** poll `system_logs_tail`
    in a loop waiting for it: check `system_health` **once** (or call one read-only capability once if it is

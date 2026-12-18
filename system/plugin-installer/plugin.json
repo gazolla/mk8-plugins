@@ -1,11 +1,11 @@
 {
   "id": "plugin-installer",
   "type": "system",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "requires": {
     "platform": ">=1.0.3"
   },
-  "description": "Installs, checks and removes plugins: an install validates, stages, compiles, checks what the plugin requires and runs a smoke gate on an isolated kernel before replacing the installed version (with rollback); a persistent plugin starts at once. Changes to an installed plugin can go through a reviewed proposal (propose → owner approval → apply). Remove stops a plugin and deletes its folder (core plugins never). Writes into the application tree — not sandboxed to workspace/.",
+  "description": "Installs, checks and removes plugins: an install validates, stages, compiles, checks what the plugin requires and runs a smoke gate on an isolated kernel before replacing the installed version (with rollback); a persistent plugin starts at once. Changes to an installed plugin can go through a reviewed proposal (propose → owner approval → apply), and an applied one can be rolled back to the version it replaced. Remove stops a plugin and deletes its folder (core plugins never). Writes into the application tree — not sandboxed to workspace/.",
   "lifecycle": {
     "mode": "persistent"
   },
@@ -194,7 +194,7 @@
     {
       "name": "tool.plugin.apply",
       "guarded": true,
-      "description": "Apply and install a reviewed plugin proposal (proposalId) created by the proposal tool. Refused if the installed version changed since the proposal; the build, smoke and regression gates run again, and on any failure the installed version stays. The replaced version is kept in data/proposals/<id>/previous/. Irreversible: run it only with the owner's approval. When the owner says 'aplique / instale a proposta p-…', that message is the approval: if a background agent already has a pending approval for that proposal, decide that approval and let that agent run it; otherwise submit it as a one-task workflow (system.workflow.submit, {\"tasks\":[{\"id\":\"T1\",\"capability\":\"tool.plugin.apply\",\"input\":{\"proposalId\":\"p-…\"}}]}) — no approval request, no plan; the result comes back when the workflow ends.",
+      "description": "Apply and install a reviewed plugin proposal (proposalId) created by the proposal tool. Refused if the installed version changed since the proposal; the build, smoke and regression gates run again, and on any failure the installed version stays. The replaced version is kept in data/proposals/<id>/previous/ (tool.plugin.rollback puts it back). Irreversible: run it only with the owner's approval. When the owner says 'aplique / instale a proposta p-…', that message is the approval: if a background agent already has a pending approval for that proposal, decide that approval and let that agent run it; otherwise submit it as a one-task workflow (system.workflow.submit, {\"tasks\":[{\"id\":\"T1\",\"capability\":\"tool.plugin.apply\",\"input\":{\"proposalId\":\"p-…\"}}]}) — no approval request, no plan; the result comes back when the workflow ends.",
       "version": "1.0.0",
       "triggerEvent": "capability.tool.plugin.apply",
       "replyEvent": "capability.result",
@@ -225,6 +225,82 @@
       "tags": [
         "plugin",
         "apply"
+      ]
+    },
+    {
+      "name": "tool.plugin.rollback",
+      "guarded": true,
+      "description": "Roll back an applied plugin proposal (proposalId): the plugin becomes again the version the proposal replaced (kept in data/proposals/<id>/previous/). Refused unless the proposal is applied and the plugin is still exactly what it installed (a later change is never lost). Code only: the plugin's data in data/ is not touched. Run it only on the owner's word: when the owner says 'reverta / desfaça a proposta p-…', that message is the approval — submit it as a one-task workflow (system.workflow.submit, {\"tasks\":[{\"id\":\"T1\",\"capability\":\"tool.plugin.rollback\",\"input\":{\"proposalId\":\"p-…\"}}]}) — no approval request, no plan; the result comes back when the workflow ends.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.plugin.rollback",
+      "replyEvent": "capability.result",
+      "internal": true,
+      "allowedCallerTypes": [
+        "system",
+        "agent"
+      ],
+      "inputSchema": {
+        "required": [
+          "proposalId"
+        ],
+        "properties": {
+          "proposalId": {
+            "type": "string"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "plugin",
+        "rollback"
+      ]
+    },
+    {
+      "name": "tool.plugin.proposals",
+      "description": "List the plugin proposals (changes to installed plugins), newest first: id, plugin (type, name), status (proposed: waiting for the owner; applied; rolled_back; failed), when it was made, applied or rolled back, and a one-line summary of the change. Read-only. Use it to find the proposalId the owner refers to, or what is still waiting for the owner's decision.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.plugin.proposals",
+      "replyEvent": "capability.result",
+      "allowedCallerTypes": [
+        "system",
+        "agent",
+        "tool"
+      ],
+      "inputSchema": {
+        "required": [],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "proposed",
+              "applied",
+              "rolled_back",
+              "failed"
+            ],
+            "description": "Only the proposals with this status (all when omitted)"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "array"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "plugin",
+        "proposal"
       ]
     },
     {
@@ -314,6 +390,8 @@
     "capability.tool.plugin.apply",
     "capability.tool.plugin.remove",
     "capability.tool.plugin.check",
+    "capability.tool.plugin.rollback",
+    "capability.tool.plugin.proposals",
     "capability.bid.request"
   ],
   "publishes": [

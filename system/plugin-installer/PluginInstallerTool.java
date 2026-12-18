@@ -55,7 +55,19 @@ import java.util.regex.*;
  *   runs the gates, then keeps the change as a proposal (data/proposals/<id>/: request.json, a
  *   unified diff.txt, meta.json with the installed version's hash) — nothing is installed.
  * Capability: tool.plugin.apply {proposalId} — installs a proposal: refused if the installed version
- *   changed since; the gates run again; the replaced version is kept in the proposal (previous/).
+ *   changed since; the gates run again; the replaced version is kept in the proposal (previous/) and
+ *   the hash of what it installed in meta.json (appliedHash).
+ * Capability: tool.plugin.rollback {proposalId} — puts back the version an applied proposal replaced
+ *   (previous/, checked against the installedHash it was copied with): refused unless the proposal is
+ *   applied and the plugin is still exactly what it installed (appliedHash). No gates: those are the
+ *   bytes that ran before. Code only — data/ is not touched.
+ * Capability: tool.plugin.proposals {status?} — read-only: the proposals, newest first, with their
+ *   status (proposed, applied, rolled_back, failed), dates and a one-line summary of the change.
+ *
+ * A change made by the generator (not a published bundle) to an installed plugin keeps the files the
+ * new version does not write (README.md, an agent's mind.md…), except Java sources (the new version
+ * brings its code; the build gate catches a missing one). Replacing an installed agent so, it must
+ * keep every capability and may not see more than before (seeInternalTools, toolTags).
  *
  * Capability: tool.plugin.remove {id, purgeData?} — stops an installed plugin (system.plugin.stop), takes its
  *   folder away (moved aside, then deleted) and refreshes the catalog: its capabilities vanish at once.
@@ -106,7 +118,8 @@ public class PluginInstallerTool {
 
         String type = event.type();
         if (!CAP_INSTALL.equals(type) && !CAP_PROPOSE.equals(type) && !CAP_APPLY.equals(type)
-                && !CAP_REMOVE.equals(type) && !CAP_CHECK.equals(type)) return;
+                && !CAP_REMOVE.equals(type) && !CAP_CHECK.equals(type)
+                && !CAP_ROLLBACK.equals(type) && !CAP_PROPOSALS.equals(type)) return;
 
         try {
             JsonNode payload = KernelEvent.MAPPER.readTree(event.payload());
@@ -122,6 +135,19 @@ public class PluginInstallerTool {
                 String result = check(KIWI_ROOT, MK8_ROOT, input, out);
                 reply(event, "capability.result", Map.of("result", result), out);
                 log("checked: " + result, out);
+                return;
+            }
+            if (CAP_PROPOSALS.equals(type)) {
+                reply(event, "capability.result", Map.of("result", proposals(KIWI_ROOT, input.path("status").asText("").trim())), out);
+                return;
+            }
+            if (CAP_ROLLBACK.equals(type)) {
+                String proposalId = input.path("proposalId").asText("").trim();
+                String result = rollback(KIWI_ROOT, proposalId, out);
+                reply(event, "capability.result", Map.of("result", result), out);
+                refreshCatalog(Map.of("proposalId", proposalId), out);
+                startIfPersistent(proposalPluginId(KIWI_ROOT, proposalId), out);
+                log("rolled back: " + result, out);
                 return;
             }
             if (CAP_APPLY.equals(type)) {
@@ -169,6 +195,8 @@ public class PluginInstallerTool {
     static final String CAP_APPLY   = "capability.tool.plugin.apply";
     static final String CAP_REMOVE  = "capability.tool.plugin.remove";
     static final String CAP_CHECK   = "capability.tool.plugin.check";
+    static final String CAP_ROLLBACK  = "capability.tool.plugin.rollback";
+    static final String CAP_PROPOSALS = "capability.tool.plugin.proposals";
 
     /** Kernel-owned event: PluginInterceptor re-scans, then announces system.catalog.ready. */
     static void refreshCatalog(Map<String, ?> why, OutputStream out) throws Exception {
@@ -431,6 +459,8 @@ public class PluginInstallerTool {
         boolean tool = "tool".equals(req.type());
         List<Case> old = replacing && tool ? loadSuite(destDir) : List.of();
         if (replacing && tool) requireCapabilitiesKept(destDir, pjNode);
+        boolean agentChange = replacing && "agent".equals(req.type()) && bundle == null;   // a published bundle is the author's
+        if (agentChange) { requireCapabilitiesKept(destDir, pjNode); requireNoWiderAccess(destDir, pjNode); }
         List<Case> suite = merge(old, caseOf(req.smokeTest()));
         if (bundle != null) for (Case c : bundle.cases()) suite = merge(suite, c);   // the bundle's own regression.json
         if (replacing && tool && req.skipSmokeTest() && !old.isEmpty())
@@ -448,6 +478,7 @@ public class PluginInstallerTool {
             int fileCount = bundle != null ? copyBundle(bundle.dir(), staging) : 0;
             fileCount = Math.max(fileCount, writeFiles(staging, pjNode, javaFile, bundle != null ? "" : javaCode,
                                                         bundle != null ? "" : req.personaMd()));
+            if (replacing && bundle == null) fileCount += keepUnwritten(destDir, staging);
             log("staged " + fileCount + " file(s) in " + relative(kiwiRoot, staging), out);
             String runs = Plugins.runProblem(pjNode, Plugins.sources(staging));   // what runs is what is installed
             if (runs != null) throw new SecurityException("the plugin would run code outside its files — " + runs);
@@ -540,6 +571,39 @@ public class PluginInstallerTool {
                     + " — a modification must keep every existing capability");
     }
 
+    /**
+     * The installed plugin's files the new version does not write (README.md, an agent's mind.md and
+     * workspace.md…) are kept — except Java sources and the regression suite, which the new version owns.
+     */
+    static int keepUnwritten(Path destDir, Path staging) throws Exception {
+        int kept = 0;
+        for (String rel : files(destDir).keySet()) {
+            if (rel.endsWith(".java") || rel.equals(SUITE_FILE)) continue;
+            Path to = staging.resolve(rel);
+            if (Files.exists(to)) continue;
+            Files.createDirectories(to.getParent());
+            Files.copy(destDir.resolve(rel), to);
+            kept++;
+        }
+        return kept;
+    }
+
+    /** A change to an installed agent may not let it see more than it does: internal tools or more tags. */
+    static void requireNoWiderAccess(Path destDir, JsonNode newPj) throws Exception {
+        Path f = destDir.resolve("plugin.json");
+        if (!Files.isRegularFile(f)) return;
+        JsonNode was = KernelEvent.MAPPER.readTree(Files.readString(f)).path("agent"), now = newPj.path("agent");
+        if (!was.path("seeInternalTools").asBoolean(false) && now.path("seeInternalTools").asBoolean(false))
+            throw new IllegalArgumentException("the change would let the agent see internal tools (seeInternalTools) — not allowed in a change");
+        Set<String> oldTags = new HashSet<>(), newTags = new HashSet<>();
+        was.path("toolTags").forEach(t -> oldTags.add(t.asText()));
+        now.path("toolTags").forEach(t -> newTags.add(t.asText()));
+        boolean oldAll = oldTags.isEmpty() || oldTags.contains("*"), newAll = newTags.isEmpty() || newTags.contains("*");
+        if (!oldAll && (newAll || !oldTags.containsAll(newTags)))
+            throw new IllegalArgumentException("the change would widen the agent's tools (toolTags " + oldTags + " → "
+                    + (newAll ? "all" : newTags) + ") — not allowed in a change");
+    }
+
     // ── Proposals (D4: change an installed plugin only after review) ──────────
 
     static final Pattern PROPOSAL_ID = Pattern.compile("^p-[a-z0-9][a-z0-9-]{1,48}-\\d{10,}$");
@@ -612,15 +676,74 @@ public class PluginInstallerTool {
         copyDir(destDir, previous);
         try {
             String r = install(kiwiRoot, mk8Root, req, out);
-            meta.put("status", "applied").put("appliedAt", java.time.Instant.now().toString());
+            meta.put("status", "applied").put("appliedAt", java.time.Instant.now().toString())
+                .put("appliedHash", hashDir(destDir));
             writeMeta(dir, meta);
-            return "applied " + id + ": " + r + " — the replaced version is kept in data/proposals/" + id + "/previous/";
+            return "applied " + id + ": " + r + " — the replaced version is kept in data/proposals/" + id + "/previous/"
+                    + "; to go back to it the owner says \"reverta a proposta " + id + "\" (tool.plugin.rollback)";
         } catch (Exception e) {
             deleteDirectory(previous);
             meta.put("status", "failed").put("reason", String.valueOf(e.getMessage()));
             writeMeta(dir, meta);
             throw new IllegalStateException("proposal " + id + " was not applied, the installed version is unchanged: " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * Puts back the version an applied proposal replaced: only while the plugin is exactly what the
+     * proposal installed, and only from a previous/ that is still the version it was copied from.
+     */
+    static String rollback(Path kiwiRoot, String id, OutputStream out) throws Exception {
+        if (!PROPOSAL_ID.matcher(id).matches()) throw new IllegalArgumentException("invalid proposalId '" + id + "'");
+        Path dir = proposalsDir(kiwiRoot).resolve(id);
+        if (!Files.isRegularFile(dir.resolve("meta.json"))) throw new IllegalArgumentException("no proposal " + id);
+        ObjectNode meta = (ObjectNode) KernelEvent.MAPPER.readTree(Files.readString(dir.resolve("meta.json")));
+        String status = meta.path("status").asText();
+        if (!"applied".equals(status))
+            throw new IllegalStateException("proposal " + id + " is " + status + " — only an applied proposal can be rolled back");
+        Path previous = dir.resolve("previous");
+        String appliedHash = meta.path("appliedHash").asText("");
+        if (appliedHash.isBlank() || !Files.isDirectory(previous))
+            throw new IllegalStateException("proposal " + id + " was applied before rollback existed: its previous version is in data/proposals/"
+                    + id + "/previous/ and is not put back automatically — make a new proposal to change the plugin");
+        if (!hashDir(previous).equals(meta.path("installedHash").asText()))
+            throw new IllegalStateException("data/proposals/" + id + "/previous/ is not the version it was copied from — not rolled back");
+        Path destDir = resolveDestination(kiwiRoot, meta.path("type").asText(), meta.path("name").asText());
+        if (!Files.isDirectory(destDir) || !hashDir(destDir).equals(appliedHash))
+            throw new IllegalStateException("the installed " + relative(kiwiRoot, destDir) + " changed since proposal " + id
+                    + " was applied — not rolled back, so that later change is not lost");
+        String stamp = meta.path("name").asText() + "-" + System.currentTimeMillis();
+        Path staging = destDir.resolveSibling("_rollback-" + stamp);
+        try {
+            copyDir(previous, staging);
+            promote(staging, destDir, "_backup-" + stamp, out);
+        } finally {
+            deleteDirectory(staging);
+        }
+        meta.put("status", "rolled_back").put("rolledBackAt", java.time.Instant.now().toString());
+        writeMeta(dir, meta);
+        return "rolled back " + id + ": " + relative(kiwiRoot, destDir) + " is again the version it replaced (its data in data/ was not touched)";
+    }
+
+    /** The proposals, newest first; status filters them (proposed, applied, rolled_back, failed). */
+    static List<Map<String, Object>> proposals(Path kiwiRoot, String status) throws Exception {
+        List<Map<String, Object>> all = new ArrayList<>();
+        Path root = proposalsDir(kiwiRoot);
+        if (!Files.isDirectory(root)) return all;
+        try (var dirs = Files.list(root)) {
+            for (Path d : dirs.filter(p -> Files.isRegularFile(p.resolve("meta.json"))).toList()) {
+                JsonNode m = KernelEvent.MAPPER.readTree(Files.readString(d.resolve("meta.json")));
+                if (!status.isBlank() && !status.equals(m.path("status").asText())) continue;
+                Map<String, Object> p = new LinkedHashMap<>();
+                for (String f : List.of("id", "type", "name", "target", "status", "createdAt", "appliedAt", "rolledBackAt", "gate", "reason"))
+                    if (!m.path(f).asText("").isBlank()) p.put(f, m.path(f).asText());
+                Path diff = d.resolve("diff.txt");
+                if (Files.isRegularFile(diff)) p.put("change", diffStat(Files.readString(diff)));
+                all.add(p);
+            }
+        }
+        all.sort(Comparator.comparing((Map<String, Object> p) -> String.valueOf(p.getOrDefault("createdAt", ""))).reversed());
+        return all;
     }
 
     static void writeMeta(Path dir, JsonNode meta) throws Exception {

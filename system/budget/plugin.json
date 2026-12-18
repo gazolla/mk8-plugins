@@ -1,7 +1,7 @@
 {
   "id": "budget",
   "type": "system",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "requires": {
     "platform": ">=1.0.3"
   },
@@ -67,7 +67,8 @@
       "neverStanding": [
         "agent.create",
         "tool.plugin.propose",
-        "tool.plugin.apply"
+        "tool.plugin.apply",
+        "tool.plugin.rollback"
       ],
       "maxStandingDays": 180
     }
