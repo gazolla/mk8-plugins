@@ -87,11 +87,28 @@ final class Accounts {
         return out.isEmpty() ? List.of(HOUSE) : List.copyOf(out);
     }
 
-    /** The declaration of a key; an undeclared key is the house's (as always). */
+    /**
+     * The declaration of a key; an undeclared key is the house's (as always). A manifest may declare
+     * a family of keys by prefix ("WEB_LOGIN_*": one key per site): it covers a key no manifest
+     * declares by its exact name — never one another plugin declared — and only a prefix of at
+     * least MIN_PREFIX characters ending in "_" counts, so no plugin can claim every key.
+     */
     static Decl decl(String key) {
         load();
         Decl d = decls.get(key);
-        return d != null ? d : new Decl(key, List.of(HOUSE), "", Set.of());
+        if (d != null) return d;
+        for (Decl w : decls.values())
+            if (isPrefix(w.key()) && key.startsWith(w.key().substring(0, w.key().length() - 1))
+                    && key.length() > w.key().length() - 1)
+                return new Decl(key, w.account(), w.help(), w.plugins());
+        return new Decl(key, List.of(HOUSE), "", Set.of());
+    }
+
+    static final int MIN_PREFIX = 6;
+
+    /** "WEB_LOGIN_*": upper case, digits and "_", at least MIN_PREFIX characters before "*", ending in "_*". */
+    static boolean isPrefix(String key) {
+        return key.endsWith("_*") && key.length() - 1 >= MIN_PREFIX && key.substring(0, key.length() - 1).matches("[A-Z][A-Z0-9_]*_");
     }
 
     /** The plugin id behind a connection: "email-sender-tool.client-1a2b" → "email-sender-tool". */

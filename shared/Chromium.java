@@ -78,6 +78,21 @@ public final class Chromium {
         shut();
         playwright = Playwright.create(new Playwright.CreateOptions()
                 .setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")));
+        try {
+            browser = launch(playwright, true);
+            return browser;
+        } catch (Unavailable none) {
+            shut();
+            throw none;
+        }
+    }
+
+    /**
+     * Starts the installed browser with {@code pw}: Edge, Chrome, Playwright's Chromium, or the one
+     * MK8_BROWSER names — headless, or (false) in a window the owner sees and uses (a sign-in).
+     * Call it from the thread that created {@code pw}.
+     */
+    public static Browser launch(Playwright pw, boolean headless) {
         String configured = Optional.ofNullable(System.getenv("MK8_BROWSER"))
                 .or(() -> Optional.ofNullable(System.getenv("MK8_RENDER_BROWSER"))).orElse("").strip();
         List<String> tries = configured.isEmpty()
@@ -87,20 +102,19 @@ public final class Chromium {
         for (String t : tries) {
             String label = t.isEmpty() ? "playwright-chromium" : t;
             try {
-                var opts = new BrowserType.LaunchOptions().setHeadless(true);
+                var opts = new BrowserType.LaunchOptions().setHeadless(headless);
                 if (!t.isEmpty()) {
                     if (t.contains("/") || t.contains("\\")) opts.setExecutablePath(Path.of(t));
                     else opts.setChannel(t);
                 }
-                browser = playwright.chromium().launch(opts);
-                activeChannel = label;
-                System.out.println("[CHROMIUM] browser: " + label + " " + browser.version());
-                return browser;
+                Browser b = pw.chromium().launch(opts);
+                if (headless) activeChannel = label;
+                System.out.println("[CHROMIUM] browser: " + label + " " + b.version() + (headless ? "" : " (window)"));
+                return b;
             } catch (PlaywrightException e) {
                 failures.add(label + ": " + e.getMessage().lines().findFirst().orElse(""));
             }
         }
-        shut();
         throw new Unavailable("no browser: install Microsoft Edge or Google Chrome, "
                 + "or set MK8_BROWSER to a Chromium executable (" + String.join("; ", failures) + ")");
     }

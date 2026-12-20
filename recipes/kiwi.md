@@ -19,10 +19,10 @@ Kiwi, checked, from [mk8.tools](https://mk8.tools).
 | Role | Plugins |
 |---|---|
 | **The front door** | `assistant` — the agent you talk to; it decides who does the work |
-| **The team** | `researcher` (sources from the web), `writer` (articles, reports), `planner` (multi-step work as a workflow), `creator` + `coder` (new and changed plugins, reviewed and tested), `steward` (goals that last weeks), `troubleshooter` (another way when the direct one fails) |
+| **The team** | `researcher` (sources from the web), `operator` (uses websites for you: fills forms, signs in — and asks before anything that cannot be undone), `writer` (articles, reports), `planner` (multi-step work as a workflow), `creator` + `coder` (new and changed plugins, reviewed and tested), `steward` (goals that last weeks), `troubleshooter` (another way when the direct one fails) |
 | **Channels** | `console` (the terminal), `telegram`, `discord` (beta) |
 | **Mail and calendar** | `gmail` (read, search, reply, send), `gmail-watch` (tells you when important mail arrives), `email-sender-tool`, `google-calendar` |
-| **Tools** | `tool-search` (web search), `tool-browser` (read a page), `rss-news-tool`, `tool-weather`, `tool-datetime`, `crypto-quote-tool`, `tool-compute` (calculations), `tool-filesystem` (your workspace), `tool-lists` (shopping, pantry, "where is…"), `tool-vision` (photos), `tool-audio` (voice messages), `tool-render` (charts, diagrams, PDFs) |
+| **Tools** | `tool-search` (web search), `tool-browser` (read a page, or act on the sites you allow), `rss-news-tool`, `tool-weather`, `tool-datetime`, `crypto-quote-tool`, `tool-compute` (calculations), `tool-filesystem` (your workspace), `tool-lists` (shopping, pantry, "where is…"), `tool-vision` (photos), `tool-audio` (voice messages), `tool-render` (charts, diagrams, PDFs) |
 | **Keeping it safe and running** | `vault` (encrypted secrets), `budget` (daily limits), `workflow` (background work), `heartbeat` (routines, reminders), `triage` (numbered incidents), `evolver` (follows each change you accept to Kiwi's own plugins and undoes it if it made things worse), `context` (your profile and memory), `plugin-installer` + `mk8-registry` (install plugins from mk8.tools, tested first), `mcp` (external tools), `dashboard` (a web view of everything) |
 
 ## 2. Install
@@ -57,7 +57,7 @@ Kiwi on its own and runs every plugin's regression cases. If anything fails, not
 behind. The first build takes a few minutes.
 
 ```bash
-jbang mk8 new kiwi@1.1.8 my-kiwi    # this exact version of the recipe
+jbang mk8 new kiwi@1.1.9 my-kiwi    # this exact version of the recipe
 jbang mk8 apps                      # your applications and the recipe each came from
 ```
 
@@ -104,6 +104,7 @@ Ask in your own words; the assistant picks who works.
 | "What's the weather in Lisbon tomorrow?" | a tool answers at once |
 | "Remind me in 20 minutes to take the cake out" | a one-time ⏰ reminder |
 | "Research X and give me sources" | the researcher searches and reads pages |
+| "Pode agir no example.com" / "Preencha o formulário de contato em example.com e envie" | the operator fills it, sends you a screenshot and asks "Posso confirmar?"; only your yes sends it |
 | "Write a report about X" | the writer saves a Markdown file in your workspace |
 | "Do I have important e-mail?" / "Reply to Ana that…" | Gmail: read, search, reply; when you have not said the recipients and the text, it leaves a draft |
 | "What's on my calendar tomorrow?" / "Book the dentist on Friday at 10" | Google Calendar |

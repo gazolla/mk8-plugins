@@ -66,6 +66,7 @@ public class VaultSetup {
             List<Field> fields = new ArrayList<>();
             for (JsonNode s : j.path("secrets")) {
                 String key = s.path("key").asText("").strip();
+                if (key.endsWith("*")) continue;                    // a family of keys (one per site): set from the chat
                 if (!key.isEmpty()) fields.add(new Field(key, s.path("prompt").asText("value for " + key).strip()));
             }
             if (!fields.isEmpty()) out.add(new Need(j.path("id").asText(pf.getParent().getFileName().toString()), List.copyOf(fields)));
