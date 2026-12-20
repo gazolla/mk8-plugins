@@ -38,6 +38,11 @@ a tool nor the model ever picks an account; only a plugin that declared a key re
 declared with different accounts is refused. No stamp (no access policy provider): one key per name,
 exactly as before.
 
+**A family of keys.** A plugin may declare keys by prefix — `{"key": "WEB_LOGIN_*"}` (the browser's
+sign-ins, one pair per site). It covers a key no manifest declares by its exact name, never one
+another plugin declared; the prefix must be upper case, at least 6 characters, ending in `_`. The
+onboarding does not ask for them: each is set from the conversation (`secret.request`) when needed.
+
 ## Source and tests
 
 The source lives in the [MK8 repository](https://github.com/gazolla/MK8) under

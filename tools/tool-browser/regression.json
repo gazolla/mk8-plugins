@@ -22,6 +22,20 @@
         "Markdown Content:"
       ],
       "timeoutSec": 90
+    },
+    {
+      "capability": "tool.browser.session",
+      "input": {
+        "op": "open",
+        "url": "https://example.com"
+      },
+      "contains": [
+        "Session: s",
+        "Page: Example Domain",
+        "Acting here: not allowed",
+        "Elements:"
+      ],
+      "timeoutSec": 90
     }
   ]
 }

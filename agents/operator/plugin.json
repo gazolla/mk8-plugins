@@ -1,0 +1,117 @@
+{
+  "id": "operator",
+  "type": "agent",
+  "version": "1.0.0",
+  "requires": {
+    "platform": ">=1.0.0",
+    "plugins": [
+      "tool-browser"
+    ]
+  },
+  "description": "On-demand web operator. Uses sites in a real browser for the owner — fills forms, chooses, uploads, signs in — and stops before any step that cannot be undone until the owner says yes.",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 900
+  },
+  "llm": {
+    "model": "anthropic/claude-sonnet-5.5",
+    "fallbacks": [
+      {
+        "model": "openai/gpt-6.1-terra"
+      }
+    ],
+    "provider": "openrouter",
+    "maxTokens": 8192,
+    "temperature": 0.1
+  },
+  "agent": {
+    "skillsDir": ".",
+    "include": [
+      "../team.md"
+    ],
+    "briefing": {
+      "capability": "context.load",
+      "input": {
+        "scope": "lessons"
+      },
+      "title": "Team lessons that may apply to this task"
+    },
+    "maxRounds": 30,
+    "maxDelegations": 0,
+    "maxToolCalls": 40,
+    "maxConcurrentMissions": 2,
+    "reuseAnswers": false,
+    "seeInternalTools": true,
+    "toolTags": [
+      "web-act",
+      "web-login",
+      "browser",
+      "datetime"
+    ]
+  },
+  "capabilities": [
+    {
+      "name": "agent.operate",
+      "description": "Use a website for the owner in a real browser. Team card — owns: doing things on a site: filling and sending forms, choosing, uploading a workspace file, signing in; delivers: what was done, or READY — the step that cannot be undone (send, buy, pay, publish, delete) prepared, its summary and screenshot sent to the owner; ask it for: \"preencha / envie / cadastre / compre / agende … no site X\"; not for: reading or researching pages — the colleague who researches; how to call: task = the owner's words with every value to fill, url = the site when known; when my result comes back: READY → the summary in one or two lines and \"Posso confirmar?\"; the owner's yes is the approval: a one-task workflow with tool.browser.commit and exactly the input READY gives (it expires ~10 min after; then call me again); NOT ALLOWED → tell the owner that \"pode agir no <site>\" allows it (tool.browser.sites); SIGN-IN → ask the owner as it says (secret.request for that key, or tool.browser.login op:window); does not: confirm, send or pay by itself; solve CAPTCHAs; delegate.",
+      "version": "1.0.0",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "task"
+        ],
+        "optional": [
+          "url"
+        ],
+        "properties": {
+          "task": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "the site to start on, when known"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "DONE / READY / NOT ALLOWED / SIGN-IN / STUCK, then what happened"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "agent",
+        "operate",
+        "web"
+      ]
+    }
+  ],
+  "subscribes": [
+    "message.operator",
+    "capability.bid.request",
+    "capability.result",
+    "system.catalog.ready"
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.invoke",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response",
+    "blackboard.read",
+    "blackboard.write"
+  ],
+  "launch": {
+    "name": "Operator",
+    "command": [
+      "jbang",
+      "../../../../agent/Agent.java",
+      "."
+    ],
+    "order": 40,
+    "delayAfterMs": 300
+  }
+}

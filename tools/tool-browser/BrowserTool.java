@@ -10,6 +10,8 @@
 //SOURCES ../../helpers/Workspace.java
 //SOURCES ../../helpers/Net.java
 //SOURCES ../../helpers/Chromium.java
+//SOURCES ../../helpers/SecretClient.java
+//SOURCES WebSession.java
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.microsoft.playwright.*;
@@ -26,6 +28,9 @@ import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 /**
  * BrowserTool — HTTP fetch, JS-aware page reading, and binary download.
@@ -37,6 +42,9 @@ import java.util.Set;
  *                 no local browser exists does it fall back to the third-party r.jina.ai.
  *   op:fetch    → Raw GET, returns HTML/JSON/plain text. Fast but no JS rendering.
  *   op:download → GET URL, save bytes to workspace/. Rejects HTML responses.
+ *
+ * The browser that acts (2.0) — sessions, the step that cannot be undone, the allowed sites and
+ * sign-ins — is WebSession.java: tool.browser.session / commit / sites / login.
  *
  * Marked internal:true — visible to researcher/writer (seeInternalTools), not to assistant.
  * Every URL — and every redirect — must reach the public internet (helpers/Net.java: no localhost,
@@ -62,13 +70,22 @@ public class BrowserTool {
         Files.createDirectories(WORKSPACE);
         System.out.println("[TOOL-BROWSER] Starting. Workspace: " + WORKSPACE);
         Chromium.closeAtExit();
+        WebSession.configure(PluginConfig.load("plugin.json").raw().path("config").path("web"));
+        Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "idle sessions"); t.setDaemon(true); return t; })
+                .scheduleAtFixedRate(() -> {
+                    if (WebSession.sessions.isEmpty()) return;
+                    try { Chromium.call(b -> { WebSession.closeIdle(); return null; }); } catch (Exception ignored) {}
+                }, 1, 1, TimeUnit.MINUTES);
         PluginBase.run("plugin.json", KernelEvent.DEFAULT_SOCKET, BrowserTool::handle);
     }
 
+    static final String CAP = "capability.tool.browser.";
+
     static void handle(String json, OutputStream out) throws Exception {
         KernelEvent event = KernelEvent.MAPPER.readValue(json, KernelEvent.class);
-
-        if (!"capability.tool.browser.fetch".equals(event.type())) return;
+        String type = String.valueOf(event.type());
+        if (!type.startsWith(CAP)) return;
+        if (!type.equals(CAP + "fetch")) { act(event, type.substring(CAP.length()), out); return; }
 
         try {
             JsonNode payload = KernelEvent.MAPPER.readTree(event.payload());
@@ -106,6 +123,45 @@ public class BrowserTool {
                             "tool-browser", event.correlationId(), event.sessionId()),
                     out);
             log("ERROR: " + e.getMessage(), out);
+        }
+    }
+
+    // ── 2.0: the browser that acts (WebSession.java) ─────────────────────────
+
+    static void act(KernelEvent event, String cap, OutputStream out) {
+        String op = "";
+        try {
+            JsonNode payload = KernelEvent.MAPPER.readTree(event.payload());
+            JsonNode in = payload.has("input") ? payload.get("input") : KernelEvent.MAPPER.createObjectNode();
+            op = in.path("op").asText("");
+            Path root = Workspace.root(payload);
+            Consumer<Path> show = f -> Workspace.announce(f, event, "tool-browser", out);
+            String result = switch (cap) {
+                case "session" -> Chromium.call(b -> WebSession.session(b, in, root, show));
+                case "commit"  -> Chromium.call(b -> WebSession.commit(in, show));
+                case "sites"   -> WebSession.sitesChange(in);
+                case "login"   -> switch (op) {
+                    case "window" -> WebSession.window(in.path("url").asText("").strip());
+                    case "fill"   -> Chromium.call(b -> WebSession.fill(in, event.sessionId()));
+                    case "forget" -> WebSession.forget(in.path("site").asText(""));
+                    case "list"   -> WebSession.sitesList();
+                    default -> throw new IllegalArgumentException("op must be window, fill, forget or list");
+                };
+                default -> throw new IllegalArgumentException("unknown capability tool.browser." + cap);
+            };
+            PluginBase.publish(KernelEvent.withCorrelation("capability.result",
+                    KernelEvent.MAPPER.writeValueAsString(Map.of("result", result)),
+                    "tool-browser", event.correlationId(), event.sessionId()), out);
+            log(cap + " op=" + op, out);
+        } catch (Exception e) {
+            Throwable c = e.getCause() != null && e instanceof java.util.concurrent.ExecutionException ? e.getCause() : e;
+            String reason = c.getMessage() == null ? c.toString() : c.getMessage().lines().findFirst().orElse(c.toString());
+            try {
+                PluginBase.publish(KernelEvent.withCorrelation("capability.error",
+                        KernelEvent.MAPPER.writeValueAsString(Map.of("reason", reason)),
+                        "tool-browser", event.correlationId(), event.sessionId()), out);
+            } catch (Exception ignored) {}
+            log(cap + " op=" + op + " ERROR: " + reason, out);
         }
     }
 
@@ -178,10 +234,13 @@ public class BrowserTool {
     /** A request of the page goes out only to public hosts (each host checked once per page). The
      *  tool fetches it itself without following redirects, so each hop's target is checked too
      *  (the browser's own redirects would bypass the route). */
-    static void allow(Route route, Map<String, Boolean> publicHosts) {
+    static void allow(Route route, Map<String, Boolean> publicHosts) { allow(route, publicHosts, SKIPPED); }
+
+    /** Lets a request of the page go out only to public hosts (each redirect too); {@code skipped}: resource types refused. */
+    static void allow(Route route, Map<String, Boolean> publicHosts, Set<String> skipped) {
         String url = route.request().url();
         try {
-            if (SKIPPED.contains(route.request().resourceType())) { route.abort("blockedbyclient"); return; }
+            if (skipped.contains(route.request().resourceType())) { route.abort("blockedbyclient"); return; }
             URI u = URI.create(url);
             if (isPublic(u, publicHosts)) {
                 APIResponse r = route.fetch(new Route.FetchOptions().setMaxRedirects(0));

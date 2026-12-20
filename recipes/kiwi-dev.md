@@ -6,9 +6,9 @@ A purpose-built Kiwi recipe for software engineers, SREs, and technical founders
 
 | Role | Plugins |
 | :--- | :--- |
-| **Front door & agents** | `assistant`, `coder`, `creator`, `planner`, `researcher`, `steward`, `troubleshooter`, `writer` |
+| **Front door & agents** | `assistant`, `coder`, `creator`, `operator` (uses websites; stops before any step that cannot be undone), `planner`, `researcher`, `steward`, `troubleshooter`, `writer` |
 | **Channels & observability** | `console`, `telegram`, `discord`, `dashboard` |
-| **Code & docs** | `tool-github`, `tool-context7`, `tool-firecrawl`, `tool-search`, `tool-filesystem`, `tool-compute`, `tool-pdf`, `tool-render`, `tool-datetime` |
+| **Code & docs** | `tool-browser` (read a page, or act on the sites you allow), `tool-github`, `tool-context7`, `tool-firecrawl`, `tool-search`, `tool-filesystem`, `tool-compute`, `tool-pdf`, `tool-render`, `tool-datetime` |
 | **Errors, issues & infra** | `tool-sentry`, `tool-linear`, `tool-railway`, `tool-cloudflare` |
 | **Databases** | `tool-postgres` (read/write), `tool-sqlite` (workspace SQLite + CSV import/export) |
 | **Platform & safety** | `vault`, `budget`, `context`, `heartbeat`, `workflow`, `triage`, `evolver`, `plugin-installer`, `mk8-registry`, `mcp` |
