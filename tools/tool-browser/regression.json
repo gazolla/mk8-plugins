@@ -36,6 +36,16 @@
         "Elements:"
       ],
       "timeoutSec": 90
+    },
+    {
+      "capability": "tool.browser.routine",
+      "input": {
+        "op": "list"
+      },
+      "contains": [
+        "outine"
+      ],
+      "timeoutSec": 30
     }
   ]
 }

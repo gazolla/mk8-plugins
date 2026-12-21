@@ -88,7 +88,7 @@ final class WebSession {
     record El(String ref, String tag, String type, String role, String name, String href,
               boolean inForm, boolean formPost, boolean hasTypeAttr, boolean password, boolean editable, boolean file, boolean link) {}
 
-    record Pending(String token, String ref, String key, String name, String url, String summary) {}
+    record Pending(String token, String ref, String key, String name, String url, String summary, ObjectNode step) {}
 
     static final class Session {
         final String id;
@@ -99,6 +99,7 @@ final class WebSession {
         Map<String, El> elements = Map.of();
         final Map<String, Pending> pending = new LinkedHashMap<>();
         final List<String> downloads = new ArrayList<>();
+        final List<ObjectNode> steps = new ArrayList<>();                    // what was done, to keep as a routine (WebRoutine)
         Session(String id, BrowserContext ctx, Path root) { this.id = id; this.ctx = ctx; this.root = root; }
     }
 
@@ -119,7 +120,7 @@ final class WebSession {
             case "select"     -> select(s, element(s, in), in.path("value").asText(""));
             case "upload"     -> upload(s, element(s, in), in.path("file").asText(""));
             case "scroll"     -> { s.page.mouse().wheel(0, "up".equals(in.path("direction").asText("down")) ? -800 : 800); settle(s.page); yield snapshot(s); }
-            case "back"       -> { s.page.goBack(new Page.GoBackOptions().setTimeout(ms())); settle(s.page); yield snapshot(s); }
+            case "back"       -> { s.page.goBack(new Page.GoBackOptions().setTimeout(ms())); settle(s.page); step(s, "back", null); yield snapshot(s); }
             case "screenshot" -> screenshot(s, in.path("full").asBoolean(false), in.path("send").asBoolean(false) ? show : null);
             case "prepare"    -> prepare(s, element(s, in), in.path("key").asText(""), in.path("summary").asText(""), show);
             case "close"      -> { close(s); yield "closed " + s.id; }
@@ -128,6 +129,10 @@ final class WebSession {
     }
 
     static String open(Browser browser, String url, Path root) throws Exception {
+        return snapshot(openSession(browser, url, root));
+    }
+
+    static Session openSession(Browser browser, String url, Path root) throws Exception {
         if (!url.startsWith("http://") && !url.startsWith("https://")) throw new IllegalArgumentException("url must be http(s)");
         if (fixture == null) Net.requirePublic(URI.create(url));
         while (sessions.size() >= maxSessions)                                 // the one used longest ago makes room
@@ -154,7 +159,8 @@ final class WebSession {
             throw new IllegalStateException("could not open " + url + ": " + m.lines().findFirst().orElse(m));
         }
         settle(s.page);
-        return snapshot(s);
+        step(s, "open", null).put("url", url);
+        return s;
     }
 
     /** Every request goes out only to public hosts (as op:read) — or, in tests, to the fixture. */
@@ -213,47 +219,61 @@ final class WebSession {
 
     // ── What the page is ──────────────────────────────────────────────────────
 
-    static final String SNAPSHOT_JS = """
-            (max) => {
-              const sel = 'a[href],button,input,select,textarea,[role=button],[role=link],[role=checkbox],[role=radio],'
-                + '[role=tab],[role=menuitem],[role=option],[role=switch],[role=combobox],[role=textbox],[contenteditable=true],[onclick]';
+    /** What can be acted on (a CSS selector) and how an element is described — shared by the
+     *  snapshot and the recorder (WebRoutine), so a recorded step names an element as a snapshot does. */
+    static final String DESCRIBE_JS = """
+            const mk8Sel = 'a[href],button,input,select,textarea,[role=button],[role=link],[role=checkbox],[role=radio],'
+              + '[role=tab],[role=menuitem],[role=option],[role=switch],[role=combobox],[role=textbox],[contenteditable=true],[onclick]';
+            const mk8Describe = (e) => {
+              const tag = e.tagName.toLowerCase(), type = (e.getAttribute('type') || '').toLowerCase();
+              let name = (e.getAttribute('aria-label') || '').trim();
+              if (!name && e.labels && e.labels.length) name = (e.labels[0].innerText || '').trim();
+              if (!name && tag === 'input' && ['submit', 'button', 'reset'].includes(type)) name = e.value || '';
+              if (!name) name = (e.innerText || '').trim();
+              if (!name) name = (e.getAttribute('placeholder') || e.getAttribute('title') || e.getAttribute('alt') || e.getAttribute('name') || '').trim();
+              const inputLike = tag === 'input' && !['submit', 'button', 'reset', 'image', 'checkbox', 'radio', 'file'].includes(type);
+              const form = e.form || e.closest('form');
+              return { tag, type, role: e.getAttribute('role') || '', name: name.replace(/\\s+/g, ' ').slice(0, 80),
+                href: tag === 'a' ? (e.getAttribute('href') || '') : '', abs: tag === 'a' ? e.href : '',
+                inForm: !!e.closest('form'), formPost: !!form && form.method !== 'get',
+                hasTypeAttr: e.hasAttribute('type'), password: type === 'password',
+                editable: inputLike || tag === 'textarea' || tag === 'select' || e.isContentEditable,
+                file: type === 'file', inputLike };
+            };
+            """;
+
+    static final String SNAPSHOT_JS = "(max) => {\n" + DESCRIBE_JS + """
               document.querySelectorAll('[data-mk8-ref]').forEach(e => e.removeAttribute('data-mk8-ref'));
               const out = []; let n = 0;
-              for (const e of document.querySelectorAll(sel)) {
+              for (const e of document.querySelectorAll(mk8Sel)) {
                 if (out.length >= max) break;
-                const tag = e.tagName.toLowerCase(), type = (e.getAttribute('type') || '').toLowerCase();
                 const r = e.getBoundingClientRect(), st = getComputedStyle(e);
-                if (type === 'hidden' || st.visibility === 'hidden' || st.display === 'none' || (r.width === 0 && r.height === 0)) continue;
-                let name = (e.getAttribute('aria-label') || '').trim();
-                if (!name && e.labels && e.labels.length) name = (e.labels[0].innerText || '').trim();
-                if (!name && tag === 'input' && ['submit', 'button', 'reset'].includes(type)) name = e.value || '';
-                if (!name) name = (e.innerText || '').trim();
-                if (!name) name = (e.getAttribute('placeholder') || e.getAttribute('title') || e.getAttribute('alt') || e.getAttribute('name') || '').trim();
+                const d = mk8Describe(e);
+                if (d.type === 'hidden' || st.visibility === 'hidden' || st.display === 'none' || (r.width === 0 && r.height === 0)) continue;
                 const ref = 'e' + (++n);
                 e.setAttribute('data-mk8-ref', ref);
-                const inputLike = tag === 'input' && !['submit', 'button', 'reset', 'image', 'checkbox', 'radio', 'file'].includes(type);
-                out.push({ ref, tag, type, role: e.getAttribute('role') || '', name: name.replace(/\\s+/g, ' ').slice(0, 80),
-                  href: tag === 'a' ? (e.getAttribute('href') || '') : '', abs: tag === 'a' ? e.href : '',
-                  inForm: !!e.closest('form'), formPost: !!(e.form || e.closest('form')) && (e.form || e.closest('form')).method !== 'get',
-                  hasTypeAttr: e.hasAttribute('type'), password: type === 'password',
-                  editable: inputLike || tag === 'textarea' || tag === 'select' || e.isContentEditable,
-                  file: type === 'file', checked: !!e.checked, disabled: !!e.disabled,
-                  value: (type === 'password' || !inputLike && tag !== 'textarea') ? '' : String(e.value || '').slice(0, 40) });
+                out.push(Object.assign(d, { ref, checked: !!e.checked, disabled: !!e.disabled,
+                  value: (d.password || !d.inputLike && d.tag !== 'textarea') ? '' : String(e.value || '').slice(0, 40) }));
               }
               return { title: document.title, url: location.href,
                        text: (document.body ? document.body.innerText : '').replace(/\\n{3,}/g, '\\n\\n'), elements: out };
             }""";
+
+    /** An element as the page described it (snapshot or recorder); its ref is "" when recorded. */
+    static El el(JsonNode e) {
+        String href = e.path("href").asText(""), tag = e.path("tag").asText();
+        boolean link = tag.equals("a") && !href.isBlank() && !href.startsWith("#") && !href.toLowerCase(Locale.ROOT).startsWith("javascript:");
+        return new El(e.path("ref").asText(""), tag, e.path("type").asText(), e.path("role").asText(), e.path("name").asText(),
+                link ? e.path("abs").asText() : "", e.path("inForm").asBoolean(), e.path("formPost").asBoolean(), e.path("hasTypeAttr").asBoolean(),
+                e.path("password").asBoolean(), e.path("editable").asBoolean(), e.path("file").asBoolean(), link);
+    }
 
     static String snapshot(Session s) {
         JsonNode p = KernelEvent.MAPPER.valueToTree(s.page.evaluate(SNAPSHOT_JS, maxElements));
         Map<String, El> els = new LinkedHashMap<>();
         StringBuilder list = new StringBuilder();
         for (JsonNode e : p.path("elements")) {
-            String href = e.path("href").asText(""), tag = e.path("tag").asText();
-            boolean link = tag.equals("a") && !href.isBlank() && !href.startsWith("#") && !href.toLowerCase(Locale.ROOT).startsWith("javascript:");
-            El el = new El(e.path("ref").asText(), tag, e.path("type").asText(), e.path("role").asText(), e.path("name").asText(),
-                    link ? e.path("abs").asText() : "", e.path("inForm").asBoolean(), e.path("formPost").asBoolean(), e.path("hasTypeAttr").asBoolean(),
-                    e.path("password").asBoolean(), e.path("editable").asBoolean(), e.path("file").asBoolean(), link);
+            El el = el(e);
             els.put(el.ref(), el);
             list.append(el.ref()).append(" · ").append(kind(el)).append(" · \"").append(el.name()).append('"');
             if (el.link()) list.append(" → ").append(BrowserTool.shorten(el.href(), 90));
@@ -308,8 +328,10 @@ final class WebSession {
         if (!e.link()) requireAllowed(s, "click " + e.ref());
         if (commits(e)) throw new IllegalStateException(e.ref() + " (\"" + e.name() + "\") is a step that cannot be undone: prepare it "
                 + "(op:prepare, with a summary) and let the owner confirm — it is never clicked by op:click");
+        ObjectNode st = step(s, "click", e);
         locator(s, e).click(new Locator.ClickOptions().setTimeout(ms()));
         settle(s.page);
+        s.steps.add(st);
         return snapshot(s);
     }
 
@@ -320,17 +342,21 @@ final class WebSession {
         if (enter && e.formPost()) throw new IllegalStateException("Enter in " + e.ref() + " sends a form that cannot be undone: type without enter, "
                 + "then prepare it (op:prepare {ref: \"" + e.ref() + "\", key: \"Enter\", summary}) for the owner");
         Locator l = locator(s, e);
+        ObjectNode st = step(s, "type", e).put("text", text).put("enter", enter);
         l.fill(text, new Locator.FillOptions().setTimeout(ms()));
         if (enter) { l.press("Enter"); settle(s.page); }
+        s.steps.add(st);
         return snapshot(s);
     }
 
     static String select(Session s, El e, String value) {
         requireAllowed(s, "choose in " + e.ref());
         Locator l = locator(s, e);
+        ObjectNode st = step(s, "select", e).put("value", value);
         try { l.selectOption(value, new Locator.SelectOptionOptions().setTimeout(ms())); }
         catch (PlaywrightException byValue) { l.selectOption(new SelectOption().setLabel(value), new Locator.SelectOptionOptions().setTimeout(ms())); }
         settle(s.page);
+        s.steps.add(st);
         return snapshot(s);
     }
 
@@ -339,7 +365,9 @@ final class WebSession {
         if (!e.file()) throw new IllegalArgumentException(e.ref() + " is not a file field");
         Path f = SafePath.resolveWithin(s.root, BrowserTool.stripWorkspacePrefix(file));
         if (!Files.isRegularFile(f)) throw new IllegalArgumentException("no file workspace/" + file);
+        ObjectNode st = step(s, "upload", e).put("file", BrowserTool.stripWorkspacePrefix(file));
         locator(s, e).setInputFiles(f);
+        s.steps.add(st);
         return snapshot(s);
     }
 
@@ -362,7 +390,8 @@ final class WebSession {
         if (!key.isEmpty() && !key.equals("Enter")) throw new IllegalArgumentException("key may only be Enter");
         String url = s.page.url();
         String token = sha(s.id + "|" + url + "|" + e.ref() + "|" + e.name() + "|" + key + "|" + summary).substring(0, 16);
-        s.pending.put(token, new Pending(token, e.ref(), key, e.name(), url, summary));
+        s.pending.put(token, new Pending(token, e.ref(), key, e.name(), url, summary,
+                step(s, "commit", e).put("key", key).put("summary", summary)));    // kept by a routine saved before the yes
         Locator l = locator(s, e);
         l.scrollIntoViewIfNeeded(new Locator.ScrollIntoViewIfNeededOptions().setTimeout(ms()));
         l.evaluate("el => { el.style.outline = '4px solid #e53935'; el.style.outlineOffset = '2px'; }");
@@ -386,13 +415,45 @@ final class WebSession {
         Locator l = s.page.locator("[data-mk8-ref='" + p.ref() + "']");
         if (!s.page.url().equals(p.url()) || e == null || !e.name().equals(p.name()) || l.count() != 1)
             throw new IllegalStateException("the page changed since the step was prepared (" + p.url() + "): look again and prepare it again");
-        if (p.key().isEmpty()) l.click(new Locator.ClickOptions().setTimeout(ms())); else l.press("Enter");
         s.pending.clear();
+        return doCommit(s, e, l, p.key(), p.summary(), site, p.token(), show);
+    }
+
+    /** Does the step that cannot be undone (checked by the caller), keeps it in commits.jsonl and shows the page after. */
+    static String doCommit(Session s, El e, Locator l, String key, String summary, String site, String token, Consumer<Path> show) throws Exception {
+        String url = s.page.url();
+        ObjectNode st = step(s, "commit", e).put("key", key).put("summary", summary);
+        if (key.isEmpty()) l.click(new Locator.ClickOptions().setTimeout(ms())); else l.press("Enter");
         settle(s.page);
-        audit(Map.of("at", LocalDateTime.now().withNano(0).toString(), "session", s.id, "site", site, "url", p.url(),
-                "element", p.name(), "key", p.key(), "summary", p.summary(), "token", p.token()));
+        s.steps.add(st);
+        audit(Map.of("at", LocalDateTime.now().withNano(0).toString(), "session", s.id, "site", site, "url", url,
+                "element", e.name(), "key", key, "summary", summary, "token", token));
         String shot = screenshot(s, false, show);
-        return "DONE: " + p.summary() + "\n" + shot + "\n\n" + snapshot(s);
+        return "DONE: " + summary + "\n" + shot + "\n\n" + snapshot(s);
+    }
+
+    /**
+     * A step as a routine keeps it: what was done and the element as the page names it — its kind,
+     * its name and which of the elements with that kind and name it was (nth). Added to the session
+     * by the caller once the step worked (open and back: here).
+     */
+    static ObjectNode step(Session s, String what, El e) {
+        ObjectNode st = KernelEvent.MAPPER.createObjectNode().put("do", what).put("url", s.page.url());
+        if (e != null) {
+            int nth = 0;
+            for (El o : s.elements.values()) {
+                if (o.ref().equals(e.ref())) break;
+                if (kind(o).equals(kind(e)) && fold(o.name()).equals(fold(e.name()))) nth++;
+            }
+            st.set("target", target(e).put("nth", nth));
+            return st;
+        }
+        s.steps.add(st);
+        return st;
+    }
+
+    static ObjectNode target(El e) {
+        return KernelEvent.MAPPER.createObjectNode().put("kind", kind(e)).put("name", e.name()).put("tag", e.tag()).put("type", e.type());
     }
 
     static void audit(Map<String, String> entry) throws Exception {
@@ -503,25 +564,37 @@ final class WebSession {
     static String fill(JsonNode in, String sessionId) throws Exception {
         Session s = get(in.path("session").asText(""));
         s.lastUsed = System.currentTimeMillis();
-        String site = requireAllowed(s, "sign in");
         El pass = element(s, (ObjectNode) KernelEvent.MAPPER.createObjectNode().put("ref", in.path("passRef").asText("")));
+        String userRef = in.path("userRef").asText("").strip();
+        El user = userRef.isEmpty() ? null : element(s, (ObjectNode) KernelEvent.MAPPER.createObjectNode().put("ref", userRef));
         if (!pass.password()) throw new IllegalArgumentException(pass.ref() + " is not a password field");
-        String userKey = secretKey(site, "USER"), passKey = secretKey(site, "PASS");
-        String pw = secrets.apply(passKey, sessionId);
-        if (pw == null || pw.isEmpty())
+        String site = requireAllowed(s, "sign in"), pw = secrets.apply(secretKey(site, "PASS"), sessionId);
+        if (pw == null || pw.isEmpty())                                         // the password first: one answer names every key missing
             throw new IllegalStateException("no password for " + site + " in the vault: ask the owner with secret.request {key: \""
-                    + passKey + "\"}" + (in.hasNonNull("userRef") ? " and {key: \"" + userKey + "\"}" : ""));
-        if (in.hasNonNull("userRef") && !in.path("userRef").asText().isBlank()) {
-            El user = element(s, (ObjectNode) KernelEvent.MAPPER.createObjectNode().put("ref", in.path("userRef").asText()));
-            String u = secrets.apply(userKey, sessionId);
-            if (u == null || u.isEmpty()) throw new IllegalStateException("no user for " + site + " in the vault: ask the owner with secret.request {key: \"" + userKey + "\"}");
-            locator(s, user).fill(u, new Locator.FillOptions().setTimeout(ms()));
-        }
-        Locator l = locator(s, pass);
-        l.fill(pw, new Locator.FillOptions().setTimeout(ms()));
-        if (in.path("submit").asBoolean(true)) { l.press("Enter"); settle(s.page); }
-        keep(s.ctx, site);
+                    + secretKey(site, "PASS") + "\"}" + (user != null ? " and {key: \"" + secretKey(site, "USER") + "\"}" : ""));
+        if (user != null) fillSecret(s, user, "USER", false, sessionId);
+        String passKey = fillSecret(s, pass, "PASS", in.path("submit").asBoolean(true), sessionId);
         return "signed in on " + site + " with the vault's " + passKey + " (the value is never shown)\n\n" + snapshot(s);
+    }
+
+    /**
+     * Types the vault's WEB_LOGIN_<SITE>_<part> into a field (the password into a password field
+     * only), never returning it; Enter after when {@code enter} (the sign-in is then kept for the
+     * site). Answers the key used ("" when {@code e} is null).
+     */
+    static String fillSecret(Session s, El e, String part, boolean enter, String sessionId) throws Exception {
+        if (e == null) return "";
+        String site = requireAllowed(s, "sign in");
+        if (part.equals("PASS") != e.password()) throw new IllegalArgumentException(e.ref() + (e.password() ? " is a password field" : " is not a password field"));
+        String key = secretKey(site, part), v = secrets.apply(key, sessionId);
+        if (v == null || v.isEmpty())
+            throw new IllegalStateException("no " + (part.equals("PASS") ? "password" : "user") + " for " + site + " in the vault: ask the owner with secret.request {key: \"" + key + "\"}");
+        Locator l = locator(s, e);
+        ObjectNode st = step(s, "secret", e).put("part", part).put("enter", enter);
+        l.fill(v, new Locator.FillOptions().setTimeout(ms()));
+        if (enter) { l.press("Enter"); settle(s.page); keep(s.ctx, site); }
+        s.steps.add(st);
+        return key;
     }
 
     /** Keeps a context's cookies for a site, so the next session there starts signed in. */

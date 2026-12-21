@@ -1,7 +1,7 @@
 {
   "recipe" : "family",
-  "plugins" : [ "budget@1.1.1", "console@2.1.0", "context@1.3.0", "heartbeat@1.1.0", "plugin-installer@1.5.1", "triage@1.1.0", "family@1.0.0", "family-care@1.0.0", "family-decide@1.0.0", "vault@1.4.0", "workflow@1.1.0", "dashboard@1.1.0", "gmail-watch@1.1.0", "google-calendar@1.1.1", "telegram@1.3.0", "mk8-registry@1.5.1", "tool-datetime@1.1.1", "tool-filesystem@1.4.0", "tool-lists@1.0.0", "email-sender-tool@1.2.0", "gmail@1.1.0", "tool-audio@1.1.0", "tool-browser@2.0.0", "tool-render@1.4.0", "tool-search@1.1.0", "tool-vision@1.1.0", "tool-weather@1.2.0", "assistant@1.2.1", "planner@1.2.2", "researcher@1.2.1", "steward@1.2.1", "troubleshooter@1.1.6", "writer@1.2.2" ],
-  "version" : "1.0.9",
+  "plugins" : [ "budget@1.1.1", "console@2.1.0", "context@1.3.0", "heartbeat@1.1.0", "plugin-installer@1.5.1", "triage@1.1.0", "family@1.0.0", "family-care@1.0.0", "family-decide@1.0.0", "vault@1.4.0", "workflow@1.1.0", "dashboard@1.1.0", "gmail-watch@1.1.0", "google-calendar@1.1.1", "telegram@1.3.0", "mk8-registry@1.5.1", "tool-datetime@1.1.1", "tool-filesystem@1.4.0", "tool-lists@1.0.0", "email-sender-tool@1.2.0", "gmail@1.1.0", "tool-audio@1.1.0", "tool-browser@2.1.1", "tool-render@1.4.0", "tool-search@1.1.0", "tool-vision@1.1.0", "tool-weather@1.2.0", "assistant@1.2.1", "planner@1.2.2", "researcher@1.2.1", "steward@1.2.1", "troubleshooter@1.1.6", "writer@1.2.2" ],
+  "version" : "1.0.11",
   "platform" : ">=1.0.3",
   "frontDoor" : "assistant",
   "description" : "Kiwi for a household: everyone in their own conversations and a group with all, invites, shared spaces, lists and pantry (also from a photo), recados with read receipts, each person's own e-mail and calendar, reminders for school and bills, medicines with confirmation, chores in turns, important dates, secret santa and family polls, routines, and approvals by the admins."

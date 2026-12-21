@@ -1,14 +1,13 @@
 {
   "id": "tool-browser",
   "type": "tool",
-  "version": "2.0.0",
+  "version": "2.1.1",
   "requires": {
     "platform": ">=1.0.3"
   },
-  "description": "Reads and acts on public web pages (no localhost or private network). tool.browser.fetch reads (read/fetch/download); tool.browser.session drives a page (open, snapshot with numbered elements, click, type, select, upload, screenshot) — acting only on the sites the owner allowed; the step that cannot be undone (send, buy, pay, publish, delete) is prepared and runs only through tool.browser.commit, after the owner's yes; tool.browser.login keeps a site's sign-in (a window the owner uses, or the vault's password typed by the tool, never seen by the model).",
+  "description": "Reads and acts on public web pages (no localhost or private network). tool.browser.fetch reads (read/fetch/download); tool.browser.session drives a page (open, snapshot with numbered elements, click, type, select, upload, screenshot) — acting only on the sites the owner allowed; the step that cannot be undone (send, buy, pay, publish, delete) is prepared and runs only through tool.browser.commit, after the owner's yes; tool.browser.login keeps a site's sign-in (a window the owner uses, or the vault's password typed by the tool, never seen by the model). tool.browser.routine keeps a task as steps (from a session, or recorded while the owner does it in a window) and tries or fixes it; tool.browser.replay does it again with no LLM, from a workflow (a routine on a schedule); tool.browser.watch reads a page every few minutes and tells the owner when it changes or a condition is met.",
   "lifecycle": {
-    "mode": "on-demand",
-    "idleTimeoutSeconds": 900
+    "mode": "persistent"
   },
   "setup": {
     "command": [
@@ -311,6 +310,162 @@
       "tags": [
         "web-login"
       ]
+    },
+    {
+      "name": "tool.browser.routine",
+      "description": "Web routines: a task on a site kept as steps, done again later with no LLM. op:save {session, name} keeps what this session did (after it worked); op:record {url, name} opens a window on the Kiwi's computer where the owner does the task (only when the owner asks to show it); op:show / op:list / op:delete; op:try {name, params?} runs it into a new session and STOPS before a step that cannot be undone (or where a step BROKE — the session stays there); op:fix {name, step, session, ref} makes the broken step use that element (a new version; the old one kept). params: new values by field name, e.g. {\"Nome\": \"Ana\"}.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.browser.routine",
+      "replyEvent": "capability.result",
+      "internal": true,
+      "inputSchema": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "type": "string",
+            "description": "save, record, try, fix, show, list or delete"
+          },
+          "name": {
+            "type": "string",
+            "description": "the routine's name: lowercase letters, digits and '-', e.g. 'pedido-pizza'"
+          },
+          "session": {
+            "type": "string",
+            "description": "save, fix: the session id"
+          },
+          "url": {
+            "type": "string",
+            "description": "record: where the window opens (an allowed site)"
+          },
+          "params": {
+            "type": "object",
+            "description": "try: new values by field name"
+          },
+          "step": {
+            "type": "integer",
+            "description": "fix: the step number that broke"
+          },
+          "ref": {
+            "type": "string",
+            "description": "fix: the element (e7) that step should use now"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "web-act"
+      ]
+    },
+    {
+      "name": "tool.browser.replay",
+      "description": "Does a kept web routine again, every step (the one that cannot be undone included, if the page is still as kept), with no LLM; params: new values by field name. Runs only from a workflow: once (a one-task workflow after the owner's yes) or on a schedule (system.workflow.routine.save). A step that broke stops it and the owner is told.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.browser.replay",
+      "replyEvent": "capability.result",
+      "internal": true,
+      "guarded": true,
+      "allowedCallerTypes": [
+        "system"
+      ],
+      "inputSchema": {
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "the routine's name"
+          },
+          "params": {
+            "type": "object",
+            "description": "new values by field name, e.g. {\"CEP\": \"01310-100\"}"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "web-commit"
+      ]
+    },
+    {
+      "name": "tool.browser.watch",
+      "description": "Watches a public page (or one of an allowed site where the Kiwi is signed in) with no LLM, and tells the owner when it changes or a condition is met (\"me avise quando o preço baixar de 300\"). op:add {url, label, near?, selector?, when?, value?, everyMinutes?} — near: a text just before what to watch (e.g. \"Preço\"); when: changed (default), contains, below or above {value}; answers what it reads now. op:list, op:remove {id}, op:check {id} (read now).",
+      "version": "1.0.0",
+      "triggerEvent": "capability.tool.browser.watch",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "type": "string",
+            "description": "add, list, remove or check"
+          },
+          "url": {
+            "type": "string",
+            "description": "add: the page"
+          },
+          "label": {
+            "type": "string",
+            "description": "add: a short name the owner will recognize"
+          },
+          "near": {
+            "type": "string",
+            "description": "add: a text on the page just before what to watch"
+          },
+          "selector": {
+            "type": "string",
+            "description": "add: a CSS selector of what to watch (instead of near)"
+          },
+          "when": {
+            "type": "string",
+            "description": "add: changed, contains, below or above"
+          },
+          "value": {
+            "type": "string",
+            "description": "add: the text (contains) or number (below / above)"
+          },
+          "everyMinutes": {
+            "type": "integer",
+            "description": "add: how often (at least the configured minimum; default 60)"
+          },
+          "id": {
+            "type": "string",
+            "description": "remove, check: the watch id"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "browser-watch"
+      ]
     }
   ],
   "subscribes": [
@@ -319,6 +474,9 @@
     "capability.tool.browser.commit",
     "capability.tool.browser.sites",
     "capability.tool.browser.login",
+    "capability.tool.browser.routine",
+    "capability.tool.browser.replay",
+    "capability.tool.browser.watch",
     "capability.bid.request"
   ],
   "publishes": [
@@ -326,7 +484,8 @@
     "capability.register",
     "capability.result",
     "capability.error",
-    "capability.bid.response"
+    "capability.bid.response",
+    "owner.notify"
   ],
   "secrets": [
     {
@@ -383,7 +542,26 @@
         "remove account",
         "subscribe",
         "transfer"
-      ]
+      ],
+      "recordMinutes": 15,
+      "maxRoutineSteps": 80,
+      "watchMinMinutes": 15,
+      "maxWatches": 20,
+      "watchExcerptChars": 300,
+      "watchFailuresToTell": 3,
+      "messages": {
+        "routineRecorded": "🎬 Rotina \"{name}\" gravada: {steps} passos (v{version}). Peça \"mostre a rotina {name}\" para conferir.",
+        "routineEmpty": "🎬 A gravação da rotina \"{name}\" terminou sem nenhum passo: nada foi guardado.",
+        "routineBroken": "⚠️ A rotina \"{name}\" parou no passo {step}: {reason}. Peça \"conserte a rotina {name}\".",
+        "recordedStep": "passo gravado: \"{element}\"",
+        "watchChanged": "👁 {label} mudou: \"{before}\" → \"{now}\"\n{url}",
+        "watchMet": "👁 {label}: \"{now}\" ({rule})\n{url}",
+        "watchFailing": "👁 Não consigo ler \"{label}\" há {times} tentativas: {reason}\n{url}",
+        "rule-contains": "apareceu \"{value}\"",
+        "rule-below": "abaixo de {value}",
+        "rule-above": "acima de {value}",
+        "routineValues": "com os valores {values}"
+      }
     }
   },
   "launch": {

@@ -22,7 +22,7 @@ Kiwi, checked, from [mk8.tools](https://mk8.tools).
 | **The front door** | `assistant` — the agent you talk to; it answers, or hands the work to a specialist |
 | **The team** | `researcher` (finds facts on the web, with sources; downloads files) |
 | **Channels** | `console` (the terminal), `telegram` |
-| **Tools** | `tool-search` (web search), `tool-browser` (read a page), `tool-datetime`, `tool-filesystem` (your workspace) |
+| **Tools** | `tool-search` (web search), `tool-browser` (read a page, watch one for a change), `tool-datetime`, `tool-filesystem` (your workspace) |
 | **Keeping it safe and running** | `vault` (encrypted secrets), `budget` (daily limits and approvals), `workflow` (background work), `heartbeat` (routines, reminders), `triage` (numbered incidents), `context` (your profile and memory), `plugin-installer` + `mk8-registry` (install plugins from mk8.tools, tested first), `dashboard` (a web view of everything) |
 
 **What is not here**, and comes with the [`kiwi`](https://mk8.tools/recipes/kiwi) recipe or one
@@ -44,7 +44,7 @@ Kiwi on its own and runs every plugin's regression cases. If anything fails, not
 behind.
 
 ```bash
-jbang mk8 new kiwi-base@1.0.5 my-kiwi   # this exact version of the recipe
+jbang mk8 new kiwi-base@1.0.7 my-kiwi   # this exact version of the recipe
 jbang mk8 apps                          # your applications and the recipe each came from
 ```
 

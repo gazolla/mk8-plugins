@@ -1,14 +1,14 @@
 {
   "id": "operator",
   "type": "agent",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "requires": {
     "platform": ">=1.0.0",
     "plugins": [
       "tool-browser"
     ]
   },
-  "description": "On-demand web operator. Uses sites in a real browser for the owner — fills forms, chooses, uploads, signs in — and stops before any step that cannot be undone until the owner says yes.",
+  "description": "On-demand web operator. Uses sites in a real browser for the owner — fills forms, chooses, uploads, signs in — and stops before any step that cannot be undone until the owner says yes. Keeps a task as a routine the Kiwi repeats with no LLM, and fixes one that broke.",
   "lifecycle": {
     "mode": "on-demand",
     "idleTimeoutSeconds": 900
@@ -52,8 +52,8 @@
   "capabilities": [
     {
       "name": "agent.operate",
-      "description": "Use a website for the owner in a real browser. Team card — owns: doing things on a site: filling and sending forms, choosing, uploading a workspace file, signing in; delivers: what was done, or READY — the step that cannot be undone (send, buy, pay, publish, delete) prepared, its summary and screenshot sent to the owner; ask it for: \"preencha / envie / cadastre / compre / agende … no site X\"; not for: reading or researching pages — the colleague who researches; how to call: task = the owner's words with every value to fill, url = the site when known; when my result comes back: READY → the summary in one or two lines and \"Posso confirmar?\"; the owner's yes is the approval: a one-task workflow with tool.browser.commit and exactly the input READY gives (it expires ~10 min after; then call me again); NOT ALLOWED → tell the owner that \"pode agir no <site>\" allows it (tool.browser.sites); SIGN-IN → ask the owner as it says (secret.request for that key, or tool.browser.login op:window); does not: confirm, send or pay by itself; solve CAPTCHAs; delegate.",
-      "version": "1.0.0",
+      "description": "Use a website for the owner in a real browser. Team card — owns: doing things on a site (forms, choices, uploads, sign-in) and web routines: keeping a task as one, recording the owner doing it, fixing one that broke; delivers: what was done, or READY — the step that cannot be undone prepared, its summary and screenshot sent to the owner; ask it for: \"preencha / envie / compre … no site X\", \"salve como rotina\", \"grave enquanto eu faço\", \"conserte a rotina X\"; not for: researching pages; how to call: task = the owner's words with every value, url = the site when known; when my result comes back: READY → the summary and \"Posso confirmar?\"; the yes: a one-task workflow with tool.browser.commit and exactly READY's input; ROUTINE → the replay does every step, sending included: a one-task workflow with tool.browser.replay {name, params}, on a schedule system.workflow.routine.save with that task (after the owner's yes); NOT ALLOWED → \"pode agir no <site>\" allows it; SIGN-IN → ask the owner as it says; does not: confirm, send or pay by itself; solve CAPTCHAs.",
+      "version": "1.1.0",
       "replyEvent": "capability.result",
       "inputSchema": {
         "required": [
@@ -76,7 +76,7 @@
         "properties": {
           "result": {
             "type": "string",
-            "description": "DONE / READY / NOT ALLOWED / SIGN-IN / STUCK, then what happened"
+            "description": "DONE / READY / ROUTINE / NOT ALLOWED / SIGN-IN / STUCK, then what happened"
           }
         }
       },

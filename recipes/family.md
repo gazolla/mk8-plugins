@@ -26,7 +26,7 @@ Kiwi, checked, from [mk8.tools](https://mk8.tools).
 | **The team** | `researcher`, `writer`, `planner`, `steward` (long-term goals), `troubleshooter` |
 | **Channels** | `console` (the admin's terminal), `telegram` (everyone: private chats and a family group) |
 | **Each person's own** | `gmail`, `gmail-watch`, `email-sender-tool`, `google-calendar` — every person connects their own account |
-| **Tools** | `tool-lists` (shopping, pantry, "where is…"), `tool-vision` (photos), `tool-audio` (voice), `tool-search`, `tool-browser`, `tool-weather`, `tool-datetime`, `tool-filesystem`, `tool-render` |
+| **Tools** | `tool-lists` (shopping, pantry, "where is…"), `tool-vision` (photos), `tool-audio` (voice), `tool-search`, `tool-browser` (read a page, watch one for a change), `tool-weather`, `tool-datetime`, `tool-filesystem`, `tool-render` |
 | **Keeping it safe and running** | `vault`, `budget`, `workflow`, `heartbeat`, `triage`, `context`, `plugin-installer` + `mk8-registry`, `dashboard` |
 
 Compared with the [`kiwi`](https://mk8.tools/recipes/kiwi) recipe, it adds the three family
