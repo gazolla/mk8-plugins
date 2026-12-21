@@ -80,7 +80,10 @@ public class BrowserTool {
         WebWatch.configure(web);
         PluginBase.run("plugin.json", KernelEvent.DEFAULT_SOCKET, BrowserTool::handle, out -> {
             WebRoutine.notifier = text -> {
-                try { PluginBase.publishSafe(KernelEvent.of("owner.notify", KernelEvent.MAPPER.writeValueAsString(Map.of("text", text, "icon", "")), "tool-browser"), out); }
+                try {
+                    PluginBase.publishSafe(KernelEvent.of("owner.notify", KernelEvent.MAPPER.writeValueAsString(Map.of("text", text, "icon", "")), "tool-browser"), out);
+                    log("owner told: " + shorten(text.replace('\n', ' '), 160), null);
+                }
                 catch (Exception e) { log("note not sent: " + e.getMessage(), null); }
             };
             Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "sessions and watches"); t.setDaemon(true); return t; })

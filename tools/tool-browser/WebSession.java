@@ -88,7 +88,7 @@ final class WebSession {
     record El(String ref, String tag, String type, String role, String name, String href,
               boolean inForm, boolean formPost, boolean hasTypeAttr, boolean password, boolean editable, boolean file, boolean link) {}
 
-    record Pending(String token, String ref, String key, String name, String url, String summary) {}
+    record Pending(String token, String ref, String key, String name, String url, String summary, ObjectNode step) {}
 
     static final class Session {
         final String id;
@@ -390,7 +390,8 @@ final class WebSession {
         if (!key.isEmpty() && !key.equals("Enter")) throw new IllegalArgumentException("key may only be Enter");
         String url = s.page.url();
         String token = sha(s.id + "|" + url + "|" + e.ref() + "|" + e.name() + "|" + key + "|" + summary).substring(0, 16);
-        s.pending.put(token, new Pending(token, e.ref(), key, e.name(), url, summary));
+        s.pending.put(token, new Pending(token, e.ref(), key, e.name(), url, summary,
+                step(s, "commit", e).put("key", key).put("summary", summary)));    // kept by a routine saved before the yes
         Locator l = locator(s, e);
         l.scrollIntoViewIfNeeded(new Locator.ScrollIntoViewIfNeededOptions().setTimeout(ms()));
         l.evaluate("el => { el.style.outline = '4px solid #e53935'; el.style.outlineOffset = '2px'; }");

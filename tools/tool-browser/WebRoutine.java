@@ -124,6 +124,7 @@ final class WebRoutine {
             if (what.equals("type") || what.equals("select")) fields.add(name);
         }
         if (!fields.isEmpty()) b.append("Fields that params may change: ").append(String.join(", ", fields)).append('\n');
+        if (b.indexOf("⛔") >= 0) b.append("tool.browser.replay does every step, the ⛔ one too: it SENDS (ask the owner first). op:try stops before it.\n");
         return b.toString();
     }
 
@@ -135,7 +136,10 @@ final class WebRoutine {
         return switch (op) {
             case "save" -> {
                 WebSession.Session s = WebSession.get(in.path("session").asText(""));
-                yield "saved.\n" + describe(store(in.path("name").asText(""), "session " + s.id, s.steps));
+                List<ObjectNode> steps = new ArrayList<>(s.steps);
+                s.pending.values().stream().reduce((a, b) -> b)                    // READY, not yet confirmed: the prepared step ends it
+                        .ifPresent(p -> steps.add(p.step().deepCopy()));
+                yield "saved.\n" + describe(store(in.path("name").asText(""), "session " + s.id, steps));
             }
             case "list" -> names().isEmpty() ? "No routine kept yet." : "Routines: " + String.join(", ", names());
             case "show" -> describe(load(in.path("name").asText("")));
@@ -206,7 +210,9 @@ final class WebRoutine {
                             String site = WebSession.requireAllowed(s, "do step " + (i + 1));
                             if (!samePage(s.page.url(), st.path("url").asText()))
                                 throw new Broken(i + 1, "the step that cannot be undone was kept on " + st.path("url").asText() + ", the page is now " + s.page.url());
-                            WebSession.doCommit(s, e, WebSession.locator(s, e), st.path("key").asText(""), st.path("summary").asText(),
+                            String summary = values.isEmpty() ? st.path("summary").asText()                 // what was kept, and the values that changed
+                                    : st.path("summary").asText() + " — " + msg("routineValues", "values", params.toString());
+                            WebSession.doCommit(s, e, WebSession.locator(s, e), st.path("key").asText(""), summary,
                                     site, "routine " + name + " v" + r.path("version").asInt(), show);
                         }
                         default -> throw new Broken(i + 1, "unknown step '" + what + "'");

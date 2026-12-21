@@ -1,7 +1,7 @@
 {
   "id": "tool-browser",
   "type": "tool",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "requires": {
     "platform": ">=1.0.3"
   },
@@ -559,7 +559,8 @@
         "watchFailing": "👁 Não consigo ler \"{label}\" há {times} tentativas: {reason}\n{url}",
         "rule-contains": "apareceu \"{value}\"",
         "rule-below": "abaixo de {value}",
-        "rule-above": "acima de {value}"
+        "rule-above": "acima de {value}",
+        "routineValues": "com os valores {values}"
       }
     }
   },

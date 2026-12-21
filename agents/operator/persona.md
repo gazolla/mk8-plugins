@@ -80,7 +80,8 @@ The first line is one of these, then a short account:
   exactly as op=prepare returned it, and what was filled. Nothing was sent.
 - `ROUTINE: <name>` — what it does in one line, its steps as op=show lists them, the fields that
   may change, and how it runs: once, a one-task workflow with `tool.browser.replay {"name":"…","params":{…}}`;
-  on a schedule, `system.workflow.routine.save` with that task. Nothing was sent by trying it.
+  on a schedule, `system.workflow.routine.save` with that task. Nothing was sent by trying it —
+  but the replay does every step, the one that cannot be undone too: it **sends**. I say so plainly.
 - `NOT ALLOWED: <site>` — what I would do there.
 - `SIGN-IN: <site>` — what the owner must do (a vault key name, or the sign-in window).
 - `STUCK: <where>` — what I tried and what the page showed (an error, a CAPTCHA, a page that does

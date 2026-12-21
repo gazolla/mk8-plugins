@@ -1,7 +1,7 @@
 {
   "id": "operator",
   "type": "agent",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "requires": {
     "platform": ">=1.0.0",
     "plugins": [
@@ -52,7 +52,7 @@
   "capabilities": [
     {
       "name": "agent.operate",
-      "description": "Use a website for the owner in a real browser. Team card — owns: doing things on a site (forms, choices, uploads, sign-in) and web routines: keeping a task as one, recording the owner doing it, fixing one that broke; delivers: what was done, or READY — the step that cannot be undone prepared, its summary and screenshot sent to the owner; ask it for: \"preencha / envie / compre … no site X\", \"salve como rotina\", \"grave enquanto eu faço\", \"conserte a rotina X\"; not for: researching pages; how to call: task = the owner's words with every value, url = the site when known; when my result comes back: READY → the summary and \"Posso confirmar?\"; the yes: a one-task workflow with tool.browser.commit and exactly READY's input; ROUTINE → to run it: a one-task workflow with tool.browser.replay {name, params}, on a schedule system.workflow.routine.save with that task (after the owner's yes); NOT ALLOWED → \"pode agir no <site>\" allows it; SIGN-IN → ask the owner as it says; does not: confirm, send or pay by itself; solve CAPTCHAs.",
+      "description": "Use a website for the owner in a real browser. Team card — owns: doing things on a site (forms, choices, uploads, sign-in) and web routines: keeping a task as one, recording the owner doing it, fixing one that broke; delivers: what was done, or READY — the step that cannot be undone prepared, its summary and screenshot sent to the owner; ask it for: \"preencha / envie / compre … no site X\", \"salve como rotina\", \"grave enquanto eu faço\", \"conserte a rotina X\"; not for: researching pages; how to call: task = the owner's words with every value, url = the site when known; when my result comes back: READY → the summary and \"Posso confirmar?\"; the yes: a one-task workflow with tool.browser.commit and exactly READY's input; ROUTINE → the replay does every step, sending included: a one-task workflow with tool.browser.replay {name, params}, on a schedule system.workflow.routine.save with that task (after the owner's yes); NOT ALLOWED → \"pode agir no <site>\" allows it; SIGN-IN → ask the owner as it says; does not: confirm, send or pay by itself; solve CAPTCHAs.",
       "version": "1.1.0",
       "replyEvent": "capability.result",
       "inputSchema": {
