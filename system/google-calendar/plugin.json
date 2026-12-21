@@ -1,9 +1,9 @@
 {
   "id": "google-calendar",
   "type": "system",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "requires": {
-    "platform": ">=1.0.3"
+    "platform": ">=1.0.4"
   },
   "description": "The owner's Google Calendar from any Kiwi conversation: agenda across calendars, create events with guests, Google Meet, reminders, colors and recurrence, move, reschedule, delete, answer invitations, find free time with other people — plus a heads-up before each meeting and the day's agenda in the morning. Onboarding from the chat (the owner's own Google Desktop client, then a sign-in link); the refresh token lives in the vault.",
   "lifecycle": {

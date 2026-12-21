@@ -1,9 +1,9 @@
 {
   "id": "email-sender-tool",
   "type": "tool",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "requires": {
-    "platform": ">=1.0.3"
+    "platform": ">=1.0.4"
   },
   "description": "Sends one email over SMTP (Gmail by default) with an optional attachment from workspace/. Sender address and app password come from the vault.",
   "lifecycle": {

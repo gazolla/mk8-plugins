@@ -38,7 +38,7 @@ public final class Gmail {
      * vault gives the asking person's own address and app password, never another person's.
      */
     public static Account account(String sessionId) {
-        String user = SecretClient.get(KEY_USER, sessionId), pass = SecretClient.get(KEY_PASS, sessionId);
+        String user = SecretClient.resolve(KEY_USER, sessionId), pass = SecretClient.resolve(KEY_PASS, sessionId);
         if (user == null || user.isBlank())
             throw new IllegalStateException("secret " + KEY_USER + " is not set: ask the owner for their Gmail address (vault)");
         if (pass == null || pass.isBlank())

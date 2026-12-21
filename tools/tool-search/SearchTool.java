@@ -114,10 +114,9 @@ public class SearchTool {
         }
     }
 
-    /** An environment variable (no round trip), else the vault — where the owner provides keys. */
+    /** The vault, else the environment (.env) — SecretClient.resolve. */
     static String apiKey() {
-        String k = System.getenv("BRAVE_API_KEY");
-        return k != null && !k.isBlank() ? k : SecretClient.get("BRAVE_API_KEY");
+        return SecretClient.resolve("BRAVE_API_KEY");
     }
 
     // ── Formatters ────────────────────────────────────────────────────────────

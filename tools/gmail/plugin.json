@@ -1,9 +1,9 @@
 {
   "id": "gmail",
   "type": "tool",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "requires": {
-    "platform": ">=1.0.3"
+    "platform": ">=1.0.4"
   },
   "description": "The owner's Gmail end to end — search with Gmail's own syntax, read messages and whole threads, send, reply in thread, forward with attachments, drafts, labels, archive/star/trash in bulk, save attachments, an inbox briefing and one-click unsubscribe. Needs only the Gmail address and an app password (the same vault secrets as the email-sender tool).",
   "lifecycle": {

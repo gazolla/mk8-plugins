@@ -1,9 +1,9 @@
 {
   "id": "gmail-watch",
   "type": "system",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "requires": {
-    "platform": ">=1.0.3"
+    "platform": ">=1.0.4"
   },
   "description": "Tells the owner the moment mail that matters reaches the Gmail inbox (IMAP IDLE): by default primary mail written by people, with sender, subject, a snippet and the id. Quiet hours and a mute hold alerts and send one summary after. Waits quietly while the Gmail secrets are missing.",
   "lifecycle": {

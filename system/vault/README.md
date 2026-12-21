@@ -49,3 +49,20 @@ onboarding does not ask for them: each is set from the conversation (`secret.req
 The source lives in the [MK8 repository](https://github.com/gazolla/MK8) under
 `projects/Kiwi/system/vault`; it is tested by the `VaultTests`, `VaultSetupTests` and `SecurityTests` suites, and the family's
 V16, V18–V21 in `FamilyTests`.
+
+## Where a key may live (1.5.1)
+
+A plugin reads a key it declares in `secrets` with `SecretClient.resolve` (platform 1.0.4):
+the vault first, then the environment. The kernel passes a declared **house** key (no `account`,
+or one with `casa`) on to the plugin from `.env`; a person's own key (`["pessoal"]`) only ever comes
+from the vault. The setup step counts a house key set in `.env` as present, never a person's own,
+and warns (names only) when a house key is both in the vault and in `.env` — the vault's is used.
+
+## Where a key may live (1.5.1)
+
+A plugin reads a key it declares in `secrets` with `SecretClient.resolve` (platform 1.0.4):
+the vault first, then the environment. The kernel passes a declared **house** key (no `account`,
+or one with `casa`) on to the plugin from `.env`; a person's own key (`["pessoal"]`) only ever comes
+from the vault. The setup step counts a house key set in `.env` as present, never a person's own,
+and warns (names only) when a house key is both in the vault and in `.env` — the vault's is used.
+

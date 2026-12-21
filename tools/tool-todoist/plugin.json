@@ -1,9 +1,9 @@
 {
   "id": "tool-todoist",
   "type": "tool",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "requires": {
-    "platform": ">=1.0.3",
+    "platform": ">=1.0.4",
     "capabilities": ["secret.get"]
   },
   "description": "Native Todoist Unified API v1 client: list projects/sections/labels, inspect and filter active tasks or comments, and create, update, close, reopen, or comment on tasks.",

@@ -1,9 +1,9 @@
 {
   "id": "tool-notion",
   "type": "tool",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "requires": {
-    "platform": ">=1.0.3",
+    "platform": ">=1.0.4",
     "capabilities": ["secret.get"]
   },
   "description": "Native Notion REST API client: search pages and data sources, read page blocks as Markdown, query database/data-source views, and create or append pages.",

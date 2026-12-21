@@ -1,9 +1,9 @@
 {
   "id": "tool-railway",
   "type": "tool",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "requires": {
-    "platform": ">=1.0.3",
+    "platform": ">=1.0.4",
     "capabilities": ["secret.get"]
   },
   "description": "Native Railway GraphQL v2 client: inspect projects/environments/services, check deployments and build/deploy logs, list masked variable names, and perform guarded redeploy/restart/rollback.",

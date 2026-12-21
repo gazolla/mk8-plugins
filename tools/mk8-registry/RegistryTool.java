@@ -316,8 +316,7 @@ public class RegistryTool {
         String id = idOf(in);
         Plugins.Local p = Plugins.find(Workspace.PROJECT_ROOT, id);
         if (p == null) throw new IllegalArgumentException("no installed plugin has the id '" + id + "'");
-        String token = SecretClient.get(TOKEN);
-        token = token == null || token.isBlank() || token.strip().equals("-") ? null : token.strip();
+        String token = SecretClient.resolve(TOKEN);
 
         // Authorship: a plugin downloaded from mk8.tools (app.json says by whom) is published as its id
         // only by its author. Anyone else's changed copy is a derivative: a new id, derivedFrom.

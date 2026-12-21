@@ -1,9 +1,9 @@
 {
   "id": "mk8-registry",
   "type": "tool",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "requires": {
-    "platform": ">=1.0.0"
+    "platform": ">=1.0.4"
   },
   "core": true,
   "description": "Finds plugins in the public MK8 registry (mk8.tools), shows who published them and what they can do and need, lists the plugins installed here with their status against the registry, downloads an exact version with its SHA-256 checked for the plugin installer, and publishes a plugin from here (checked first; only with the owner's yes and their publishing token). Installs nothing by itself.",

@@ -1,9 +1,9 @@
 {
   "id": "discord",
   "type": "system",
-  "version": "1.0.0-beta.3",
+  "version": "1.0.0-beta.4",
   "requires": {
-    "platform": ">=1.0.3"
+    "platform": ">=1.0.4"
   },
   "description": "Kiwi on Discord: talk to your assistant in a DM, by mentioning it in a server channel or with /ask. Onboarding from the chat (bot token in the vault, invite link, one-time pairing code), an animated live status that turns into the answer, reactions, embeds, polls, files, images and voice messages in and out, and secrets typed in a private Discord form, never in the chat. Gateway + REST, no library, no public URL.",
   "lifecycle": {

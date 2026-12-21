@@ -1,9 +1,9 @@
 {
   "id": "tool-cloudflare",
   "type": "tool",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "requires": {
-    "platform": ">=1.0.3",
+    "platform": ">=1.0.4",
     "capabilities": ["secret.get"]
   },
   "description": "Native Cloudflare REST API v4 tool: list zones, inspect DNS records, Workers scripts/routes and KV namespaces/keys, and perform guarded DNS changes or cache purges.",

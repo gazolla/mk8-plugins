@@ -47,10 +47,7 @@ public final class ApiClient {
 
     /** Resolve secret from Vault first (per conversation session), then environment variable fallback. */
     public static String resolveSecret(String key, String sessionId) {
-        String v = secretLookup.get(key, sessionId);
-        if (v != null && !v.isBlank() && !"-".equals(v.strip())) return v.strip();
-        String env = System.getenv(key);
-        return (env != null && !env.isBlank()) ? env.strip() : null;
+        return SecretClient.pick(secretLookup.get(key, sessionId), key);
     }
 
     public static String requireSecret(String key, String sessionId, String hint) {

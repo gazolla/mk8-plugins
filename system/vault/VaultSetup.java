@@ -31,7 +31,8 @@ public class VaultSetup {
     static final ObjectMapper MAPPER = new ObjectMapper();
     static final List<String> SCAN_EXCLUDE = List.of("workspace", "data", "logs");
 
-    record Field(String key, String prompt) {}
+    /** house: the house's key (no "account", or one with "casa") — the only kind the environment may give. */
+    record Field(String key, String prompt, boolean house) {}
     record Need(String pluginId, List<Field> fields) {}
 
     public static void main(String[] args) throws Exception {
@@ -42,6 +43,7 @@ public class VaultSetup {
         List<Need> needs = declared(Path.of(app));
         Map<String, String> stored = read(vaultDir);
 
+        warnBoth(needs, stored);
         if (a.contains("--check")) {
             List<String> missing = needs.stream().filter(n -> !missing(n, stored).isEmpty()).map(Need::pluginId).toList();
             if (needs.isEmpty()) System.out.println("no plugin here declares secrets");
@@ -67,7 +69,7 @@ public class VaultSetup {
             for (JsonNode s : j.path("secrets")) {
                 String key = s.path("key").asText("").strip();
                 if (key.endsWith("*")) continue;                    // a family of keys (one per site): set from the chat
-                if (!key.isEmpty()) fields.add(new Field(key, s.path("prompt").asText("value for " + key).strip()));
+                if (!key.isEmpty()) fields.add(new Field(key, s.path("prompt").asText("value for " + key).strip(), house(s)));
             }
             if (!fields.isEmpty()) out.add(new Need(j.path("id").asText(pf.getParent().getFileName().toString()), List.copyOf(fields)));
         }
@@ -82,10 +84,30 @@ public class VaultSetup {
         return false;
     }
 
-    /** What a plugin still lacks: a secret set in the environment counts (the Onboard passes the .env on,
-     *  and plugins read the variable first), so a key asked once before is not asked again here. */
+    /** The house's key: no "account", or one with "casa" (the kernel passes only such a key on from .env). */
+    static boolean house(JsonNode s) {
+        JsonNode acc = s.path("account");
+        if (!acc.isArray() || acc.isEmpty()) return true;
+        for (JsonNode a : acc) if (Accounts.HOUSE.equals(a.asText())) return true;
+        return false;
+    }
+
+    /** What a plugin still lacks. A house key set in the environment counts (the kernel passes a declared
+     *  house key on from .env, read after the vault), so it is not asked again here; a person's own key
+     *  never comes from the environment. */
     static List<Field> missing(Need n, Map<String, String> stored) {
-        return n.fields().stream().filter(f -> isBlank(stored.get(f.key())) && isBlank(System.getenv(f.key()))).toList();
+        return n.fields().stream().filter(f -> isBlank(stored.get(f.key())) && !(f.house() && !isBlank(System.getenv(f.key())))).toList();
+    }
+
+    /** House keys set both in the vault and in the environment: the vault's is used — names only, never values. */
+    static List<String> inBoth(List<Need> needs, Map<String, String> stored) {
+        return needs.stream().flatMap(n -> n.fields().stream()).filter(Field::house).map(Field::key).distinct()
+                .filter(k -> !isBlank(stored.get(k)) && !"-".equals(stored.get(k).strip()) && !isBlank(System.getenv(k))).sorted().toList();
+    }
+
+    static void warnBoth(List<Need> needs, Map<String, String> stored) {
+        for (String k : inBoth(needs, stored))
+            System.out.println("    ! " + k + " is in the vault and in .env: the vault's is used — keep it in one place (one key, one value)");
     }
 
     static boolean isBlank(String s) { return s == null || s.isBlank(); }

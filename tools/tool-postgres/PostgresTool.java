@@ -275,9 +275,8 @@ public class PostgresTool {
     // ── Execution helpers ─────────────────────────────────────────────────────
 
     static Connection connect(String sessionId, boolean readOnly) throws Exception {
-        String raw = secretLookup.get(SECRET_KEY, sessionId);
-        if (raw == null || raw.isBlank() || "-".equals(raw.strip())) raw = System.getenv(SECRET_KEY);
-        if (raw == null || raw.isBlank()) {
+        String raw = SecretClient.pick(secretLookup.get(SECRET_KEY, sessionId), SECRET_KEY);
+        if (raw == null) {
             throw new IllegalStateException(SECRET_KEY + " is not set: store your PostgreSQL connection URL in the vault");
         }
         String sslMode = ToolKit.cfgStr(config, "defaultSslMode", "POSTGRES_SSLMODE", "");

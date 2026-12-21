@@ -1,9 +1,9 @@
 {
   "id": "tool-pdf",
   "type": "tool",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "requires": {
-    "platform": ">=1.0.3",
+    "platform": ">=1.0.4",
     "capabilities": ["secret.get"]
   },
   "description": "Native Apache PDFBox + BouncyCastle PDF utility: inspect PDFs, AcroForms and signatures, extract text or render scanned pages to PNG for tool-vision, merge/split/fill forms/stamp, and sign/verify PDFs with PKCS#12 PAdES signatures.",
