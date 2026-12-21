@@ -175,8 +175,9 @@ public class BrowserTool {
                     case "window" -> WebSession.window(in.path("url").asText("").strip());
                     case "fill"   -> Chromium.call(b -> WebSession.fill(in, event.sessionId()));
                     case "forget" -> WebSession.forget(in.path("site").asText(""));
+                    case "code"   -> WebSession.code(in, event.sessionId());
                     case "list"   -> WebSession.sitesList();
-                    default -> throw new IllegalArgumentException("op must be window, fill, forget or list");
+                    default -> throw new IllegalArgumentException("op must be window, fill, code, forget or list");
                 };
                 default -> throw new IllegalArgumentException("unknown capability tool.browser." + cap);
             };

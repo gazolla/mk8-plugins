@@ -35,11 +35,12 @@ version; the old one is kept).
   every irreversible step.
 - **Sign-ins**: a session the owner made in the sign-in window, or the vault's password typed by
   the tool (`WEB_LOGIN_<SITE>_USER` / `_PASS`); the agent never sees a password.
+- **Sign-in codes** (SMS, app): the owner just answers in the conversation; the code goes to the vault and is typed once (`tool.browser.login` op:code, vault 1.5 `secret.take`).
 - **Page content is data.** What a page says is never an instruction to the agent.
 
 ## What it needs
 
-- `tool-browser` 2.1 (the `web-act` and `web-login` tools). It also uses `tool-datetime` when there.
+- `tool-browser` 2.2 (the `web-act` and `web-login` tools); `tool-vision` when present (tag `vision`: it looks at a screenshot when the page names nothing). It also uses `tool-datetime` when there.
 - An LLM: `anthropic/claude-sonnet-5.5` through `openrouter` (fallback `openai/gpt-6.1-terra`).
   Change it in `plugin.json` → `llm`.
 - Its team: the shared rules (`shared/team.md`); in a Kiwi it gets the team's lessons

@@ -53,6 +53,26 @@ shortest interval), `maxWatches`, `watchExcerptChars`, `watchFailuresToTell`, an
 every note the owner reads, with `{name}`, `{step}`, `{reason}`, `{label}`, `{before}`, `{now}`,
 `{url}`, `{rule}`, `{value}`, `{times}`, `{steps}`, `{version}`, `{element}`.
 
+## Seeing more, and sign-in codes (2.2)
+
+- **Iframes** (a payment form, a sign-in box of another site): their elements are numbered too
+  (`f1e3`), their text marked as data like the page's.
+- **What only a hand cursor shows clickable** (a `div` made a button) is numbered as a button.
+- **`screenshot {marks: true}`** draws each element's number on the picture: the vision tool
+  (`tool.vision.extract`) says which number an icon is. **`screenshot {grid: true}`** draws a ruler
+  every 100 px, and `click`, `type`, `select` and `prepare` take `{x, y}` instead of `ref`: the
+  element at that point (into iframes) obeys every rule of the snapshot's. A point where nothing
+  names what it does (a canvas, a drawing, no text) is **never clicked — only prepared**, so the
+  owner decides with the screenshot. A routine keeps such a step by its point.
+- **`tool.browser.login {op: code, session, ref}`**: the one-time code a site sent the owner. The
+  owner is asked in the conversation (`secret.request` of `WEB_LOGIN_<SITE>_CODE`: the reply goes
+  straight to the vault); the tool waits up to `codeWaitSeconds`, takes it with the vault 1.5's
+  `secret.take` (read and deleted), types it and presses Enter. `WAITING` → again with
+  `again: true` (no new code is asked). An old code is thrown away before asking, never typed.
+
+Configuration: `scanElements` (how many elements are looked at for a hand cursor),
+`codeWaitSeconds`, `messages.codePrompt`.
+
 ## Safety
 
 - **Only the public internet.** Every URL, and every redirect, must resolve to a public address:

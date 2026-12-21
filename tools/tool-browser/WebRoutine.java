@@ -244,6 +244,11 @@ final class WebRoutine {
     static WebSession.El find(WebSession.Session s, JsonNode t, int step) {
         String kind = t.path("kind").asText(), name = WebSession.fold(t.path("name").asText());
         int nth = t.path("nth").asInt(0);
+        if (name.isEmpty() && t.has("x") && t.has("y")) {                     // nothing named it: the point it was at
+            WebSession.El e = WebSession.point(s, t.path("x").asDouble(), t.path("y").asDouble());
+            if (!WebSession.kind(e).equals(kind)) throw new Broken(step, "at " + t.path("x").asInt() + "," + t.path("y").asInt() + " there is now a " + WebSession.kind(e) + ", not a " + kind);
+            return e;
+        }
         List<WebSession.El> same = s.elements.values().stream()
                 .filter(e -> WebSession.kind(e).equals(kind) && WebSession.fold(e.name()).equals(name)).toList();
         if (same.isEmpty()) throw new Broken(step, "no " + kind + " \"" + t.path("name").asText() + "\" on " + s.page.url());
@@ -303,7 +308,7 @@ final class WebRoutine {
             }, true);
             document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && plain(ev.target)) { if (pend !== ev.target) { flush(false); pend = ev.target; } flush(true); } }, true);
             document.addEventListener('click', ev => {
-              const e = ev.target && ev.target.closest ? ev.target.closest(mk8Sel) : null;
+              const e = mk8Target(ev.target);
               if (!e) return; const d = mk8Describe(e); if (d.editable) return;
               flush(false); send({ do: 'click', el: d });
             }, true);

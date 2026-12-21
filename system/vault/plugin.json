@@ -1,7 +1,7 @@
 {
   "id": "vault",
   "type": "system",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "requires": {
     "platform": ">=1.0.0"
   },
@@ -107,6 +107,45 @@
           "result": {
             "type": "string",
             "description": "the secret value"
+          }
+        }
+      }
+    },
+    {
+      "name": "secret.take",
+      "description": "Fetch a secret and delete it at once — a one-time value, such as a sign-in code the owner sent. Called by a tool at runtime, only for a key its plugin.json declares; none: an error, as secret.get.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.system.secret.take",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Secret name to take"
+          }
+        }
+      },
+      "internal": true,
+      "sensitive": true,
+      "allowedCallerTypes": [
+        "system",
+        "tool"
+      ],
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": [
+        "secret",
+        "vault"
+      ],
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "the secret value (now deleted)"
           }
         }
       }
@@ -257,6 +296,7 @@
   "subscribes": [
     "capability.system.secret.set",
     "capability.system.secret.get",
+    "capability.system.secret.take",
     "capability.system.secret.has",
     "capability.system.secret.request",
     "capability.system.secret.connections",

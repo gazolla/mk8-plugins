@@ -57,7 +57,7 @@ Kiwi on its own and runs every plugin's regression cases. If anything fails, not
 behind. The first build takes a few minutes.
 
 ```bash
-jbang mk8 new kiwi@1.1.11 my-kiwi    # this exact version of the recipe
+jbang mk8 new kiwi@1.1.12 my-kiwi    # this exact version of the recipe
 jbang mk8 apps                      # your applications and the recipe each came from
 ```
 
@@ -106,6 +106,7 @@ Ask in your own words; the assistant picks who works.
 | "Research X and give me sources" | the researcher searches and reads pages |
 | "Pode agir no example.com" / "Preencha o formulário de contato em example.com e envie" | the operator fills it, sends you a screenshot and asks "Posso confirmar?"; only your yes sends it |
 | "Salve isso como rotina pedido-pizza" / "Grave enquanto eu faço" / "Faça o pedido-pizza toda sexta às 19h com o nome Ana" | the task kept as steps; then repeated with no LLM (once, or on a schedule after your yes); if the site changes, you are told — "conserte a rotina pedido-pizza" |
+| A site asks for the code it sent by SMS | the Kiwi asks you in the chat; you just reply with the code — it goes to the vault, is typed once and deleted |
 | "Me avise quando o preço desta TV ficar abaixo de 3000" | a watch reads the page every hour with no LLM and tells you once when it happens |
 | "Write a report about X" | the writer saves a Markdown file in your workspace |
 | "Do I have important e-mail?" / "Reply to Ana that…" | Gmail: read, search, reply; when you have not said the recipients and the text, it leaves a draft |
