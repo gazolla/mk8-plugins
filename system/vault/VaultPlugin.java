@@ -46,6 +46,7 @@ public class VaultPlugin {
     static final String EVT_SET = "capability.system.secret.set";
     static final String EVT_GET = "capability.system.secret.get";
     static final String EVT_HAS = "capability.system.secret.has";
+    static final String EVT_TAKE = "capability.system.secret.take";
     static final String EVT_REQUEST = "capability.system.secret.request";
     static final String EVT_CONNECTIONS = "capability.system.secret.connections";
     static final String EVT_FORGET  = "capability.system.secret.forget";
@@ -73,7 +74,8 @@ public class VaultPlugin {
         KernelEvent event = KernelEvent.MAPPER.readValue(json, KernelEvent.class);
         switch (event.type()) {
             case EVT_SET     -> handleSet(event, out);
-            case EVT_GET     -> handleGet(event, out);
+            case EVT_GET     -> handleGet(event, out, false);
+            case EVT_TAKE    -> handleGet(event, out, true);
             case EVT_HAS     -> handleHas(event, out);
             case EVT_REQUEST -> handleRequest(event, out);
             case EVT_CONNECTIONS -> handleConnections(event, out);
@@ -143,7 +145,8 @@ public class VaultPlugin {
         }
     }
 
-    static void handleGet(KernelEvent event, OutputStream out) throws Exception {
+    /** secret.get — and, {@code take}, secret.take: the value, deleted from the store at once (a one-time code). */
+    static void handleGet(KernelEvent event, OutputStream out, boolean take) throws Exception {
         String key = input(event).path("key").asText("").trim();
         if (key.isEmpty()) { error(event, "key is required", out); return; }
         try { Accounts.bare(key); }
@@ -160,6 +163,7 @@ public class VaultPlugin {
             synchronized (LOCK) {
                 Map<String, String> store = loadOrThrow();
                 for (String n : names) if ((value = store.get(n)) != null) { hit = n; break; }
+                if (take && hit != null) { store.remove(hit); save(store); }
             }
             if (value == null) {
                 Log.rawInfo("[VAULT] get key=" + key + " → MISS");
@@ -168,7 +172,7 @@ public class VaultPlugin {
                         ? " — this person's own account is not connected yet (ask her with secret.request; never another person's)" : ""), out);
                 return;
             }
-            Log.rawInfo("[VAULT] get key=" + hit + " → HIT (value redacted)");
+            Log.rawInfo("[VAULT] " + (take ? "take" : "get") + " key=" + hit + " → HIT (value redacted" + (take ? ", deleted)" : ")"));
             result(event, value, out);
         } catch (Exception e) {
             Log.rawError("[VAULT] get failed: " + e.getMessage());

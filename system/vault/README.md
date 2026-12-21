@@ -11,6 +11,7 @@ channel straight to the vault without passing through an agent.
 |---|---|
 | `secret.set` | store a secret (from a channel, never from an agent) |
 | `secret.get` | read a secret (a plugin, its own) |
+| `secret.take` | read a secret and delete it at once — a one-time code (a plugin, its own) |
 | `secret.has` | whether a secret exists |
 | `secret.request` | ask for a missing secret (with the manifest's `help`) |
 | `secret.connections` | "my connections": the plugins with a personal account and whether she connected each (never values) |
