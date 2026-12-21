@@ -1,9 +1,9 @@
 {
   "id": "tool-github",
   "type": "tool",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "requires": {
-    "platform": ">=1.0.3",
+    "platform": ">=1.0.4",
     "capabilities": ["secret.get"]
   },
   "description": "Native GitHub REST API v3 client: search repositories/code/issues, read repo files, trees, releases, issues, pull requests, diffs, Actions runs/jobs, and create/comment/review/merge issues and PRs.",

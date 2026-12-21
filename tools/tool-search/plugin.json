@@ -1,10 +1,18 @@
 {
   "id": "tool-search",
   "type": "tool",
-  "version": "1.1.0",
+  "version": "1.1.1",
+  "requires": {
+    "platform": ">=1.0.4"
+  },
   "description": "Web, image and news search via the Brave Search API. Needs the secret BRAVE_API_KEY (vault, or an environment variable).",
-  "lifecycle": { "mode": "on-demand", "idleTimeoutSeconds": 300 },
-  "envFrom": ["BRAVE_API_KEY"],
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "envFrom": [
+    "BRAVE_API_KEY"
+  ],
   "envMeta": {
     "BRAVE_API_KEY": {
       "prompt": "Brave Search API key for web, image, and news search (optional; https://api.search.brave.com/)",
@@ -12,7 +20,6 @@
       "optional": true
     }
   },
-
   "capabilities": [
     {
       "name": "tool.search.query",
@@ -21,12 +28,31 @@
       "triggerEvent": "capability.tool.search.query",
       "replyEvent": "capability.result",
       "inputSchema": {
-        "required": ["query"],
-        "optional": ["type", "count"],
+        "required": [
+          "query"
+        ],
+        "optional": [
+          "type",
+          "count"
+        ],
         "properties": {
-          "query": { "type": "string" },
-          "type":  { "type": "string", "enum": ["web", "images", "news"], "default": "web" },
-          "count": { "type": "integer", "default": 5, "description": "Number of results, 1 to 20" }
+          "query": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "web",
+              "images",
+              "news"
+            ],
+            "default": "web"
+          },
+          "count": {
+            "type": "integer",
+            "default": 5,
+            "description": "Number of results, 1 to 20"
+          }
         }
       },
       "outputSchema": {
@@ -35,14 +61,17 @@
       },
       "exclusive": false,
       "bidWeight": 1.0,
-      "tags": ["tool", "search", "web"],
+      "tags": [
+        "tool",
+        "search",
+        "web"
+      ],
       "internal": true,
       "idempotent": true,
       "cacheScope": "global",
       "idempotentTtlSeconds": 300
     }
   ],
-
   "secrets": [
     {
       "key": "BRAVE_API_KEY",
@@ -54,18 +83,19 @@
     "capability.tool.search.query",
     "capability.bid.request"
   ],
-
   "publishes": [
     "capability.register",
     "capability.result",
     "capability.error",
     "capability.bid.response"
   ],
-
   "launch": {
-    "name":         "Search",
-    "command":      ["jbang", "SearchTool.java"],
-    "order":        30,
+    "name": "Search",
+    "command": [
+      "jbang",
+      "SearchTool.java"
+    ],
+    "order": 30,
     "delayAfterMs": 0
   }
 }

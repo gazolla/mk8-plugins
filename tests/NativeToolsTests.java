@@ -74,6 +74,7 @@ public class NativeToolsTests {
             test("contract & package rules: " + name, () -> contractAndPackage(dir));
         }
 
+        test("secrets: every plugin reads the keys it declares with SecretClient.resolve (vault, then .env)", NativeToolsTests::secretsOneWay);
         test("ApiClient: vault/env precedence, SSRF guard, HTTP error handling", NativeToolsTests::apiClientTests);
         test("tool-github: search, repo/tree/file/releases, issues, pulls, actions, write guards", NativeToolsTests::githubTests);
         test("tool-firecrawl: scrape, map, crawl (+workspace save), extract, SSRF guard", NativeToolsTests::firecrawlTests);
@@ -100,6 +101,40 @@ public class NativeToolsTests {
 
         System.out.println("\n" + passed + " passed, " + failed + " failed, " + skipped + " skipped");
         System.exit(failed == 0 ? 0 : 1);
+    }
+
+    /**
+     * One way to read a key: SecretClient.resolve / pick, platform 1.0.4 (the vault, then the environment, which the
+     * kernel fills with a declared house key only). A plugin that reads a key it declares in "secrets"
+     * with System.getenv, or the vault with SecretClient.get, skips one of the two — so the setup
+     * says ready and the tool fails, or a person's own key comes from the owner's .env. Setup steps
+     * (run before the kernel, from .env) and the vault itself are not plugins reading a key.
+     */
+    static void secretsOneWay() throws Exception {
+        List<String> problems = new ArrayList<>();
+        for (String kind : List.of("tools", "system")) {
+            if (!Files.isDirectory(APP.resolve(kind))) continue;
+            try (var dirs = Files.list(APP.resolve(kind))) {
+                for (Path dir : dirs.filter(d -> Files.isRegularFile(d.resolve("plugin.json"))).sorted().toList()) {
+                    JsonNode pj = KernelEvent.MAPPER.readTree(Files.readString(dir.resolve("plugin.json")));
+                    if ("vault".equals(pj.path("id").asText())) continue;
+                    Set<String> keys = new TreeSet<>();
+                    pj.path("secrets").forEach(x -> keys.add(x.path("key").asText()));
+                    if (keys.isEmpty()) continue;
+                    try (var files = Files.list(dir)) {
+                        for (Path f : files.filter(x -> x.toString().endsWith(".java") && !x.getFileName().toString().endsWith("Setup.java")).toList()) {
+                            String src = Files.readString(f);
+                            if (src.contains("SecretClient.get(") && !f.getFileName().toString().equals("SecretClient.java"))
+                                problems.add(dir.getFileName() + "/" + f.getFileName() + ": SecretClient.get — use SecretClient.resolve");
+                            for (String k : keys)
+                                if (src.contains("getenv(\"" + k + "\")"))
+                                    problems.add(dir.getFileName() + "/" + f.getFileName() + ": System.getenv(\"" + k + "\") — use SecretClient.resolve");
+                        }
+                    }
+                }
+            }
+        }
+        if (!problems.isEmpty()) throw new AssertionError(String.join("; ", problems));
     }
 
     static void contractAndPackage(Path dir) throws Exception {

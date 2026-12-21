@@ -219,9 +219,8 @@ public class AudioTool {
     }
 
     static String key() {
-        String k = System.getenv("OPENROUTER_API_KEY");
-        if (k == null || k.isBlank()) k = SecretClient.get("OPENROUTER_API_KEY");
-        if (k == null || k.isBlank())
+        String k = SecretClient.resolve("OPENROUTER_API_KEY");
+        if (k == null)
             throw new IllegalStateException("OPENROUTER_API_KEY is not set: ask the owner to provide it (it is kept in the vault)");
         return k;
     }

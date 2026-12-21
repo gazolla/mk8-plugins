@@ -26,7 +26,7 @@ be confirmed from them, list it under `issues` (approved: no) instead of reading
    - **No** `capability.bid.request` handler: `PluginBase` answers bids itself. A manual one is an issue.
    - Every exception is caught and answered with `capability.error` — never thrown out of `handle()`.
    - No hardcoded absolute paths; files are written only under the workspace; secrets come from
-     `SecretClient.get`, never from `plugin.json`.
+     `SecretClient.resolve`, never from `plugin.json`.
 
 5. **plugin.json**: `id`, `type`, `version`, `description`, `lifecycle`, `capabilities` (each with
    `name`, `description`, `triggerEvent`, `inputSchema`), `subscribes` (every `triggerEvent` and

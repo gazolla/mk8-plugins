@@ -65,8 +65,8 @@ public class EmailSenderTool {
             String attachment = field(input, "attachment", "anexo");
             Path file = attachment.isBlank() ? null : attachmentPath(KernelEvent.MAPPER.readTree(event.payload()), attachment);
 
-            String username = SecretClient.get("EMAIL_SMTP_USERNAME", event.sessionId());     // her own account
-            String rawPassword = SecretClient.get("EMAIL_SMTP_PASSWORD", event.sessionId());
+            String username = SecretClient.resolve("EMAIL_SMTP_USERNAME", event.sessionId());     // her own account
+            String rawPassword = SecretClient.resolve("EMAIL_SMTP_PASSWORD", event.sessionId());
             if (username == null || username.isBlank() || rawPassword == null || rawPassword.isBlank())
                 throw new IllegalStateException("secret " + (username == null || username.isBlank()
                         ? "EMAIL_SMTP_USERNAME" : "EMAIL_SMTP_PASSWORD")

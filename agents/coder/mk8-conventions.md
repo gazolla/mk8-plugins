@@ -152,7 +152,7 @@ arguments from `payload.path("input")`. Reply results are wrapped as `{ "result"
 - `id` must equal `SOURCE_ID`. Never hardcode an LLM API key — use `apiKeyEnv`.
 - `launch.order`: logger 10, system 20, tools 30, agents 40, interactive UI 50.
 - **Secrets** (password / API key / token): never put the value in `plugin.json`. Declare it in a
-  top-level `"secrets":[{ "key", "prompt" }]` array and read it at runtime via `SecretClient.get("KEY")`
+  top-level `"secrets":[{ "key", "prompt" }]` array and read it at runtime via `SecretClient.resolve("KEY", event.sessionId())`
   (`//SOURCES ../../helpers/SecretClient.java`). Non-secret settings go in `"config"`. Full pattern: `refs/ref-secrets.md`.
 
 ---

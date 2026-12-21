@@ -1,9 +1,9 @@
 {
   "id": "tool-context7",
   "type": "tool",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "requires": {
-    "platform": ">=1.0.3",
+    "platform": ">=1.0.4",
     "capabilities": ["secret.get"]
   },
   "description": "Native Upstash Context7 client: resolve library IDs and retrieve up-to-date version-specific framework documentation, API references, and code snippets.",

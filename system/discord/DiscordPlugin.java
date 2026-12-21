@@ -184,7 +184,7 @@ public class DiscordPlugin {
         rest = new DiscordRest(apiBase, () -> token);
         while (true) {
             try {
-                String t = SecretClient.get(KEY);
+                String t = SecretClient.resolve(KEY);
                 if (t == null || t.isBlank()) {
                     state = "waiting-token";
                     if (!st.toldMissingToken && st.paired.isEmpty()) {
@@ -235,7 +235,7 @@ public class DiscordPlugin {
         try {
             while (true) {
                 Thread.sleep(60_000);
-                String t = SecretClient.get(KEY);
+                String t = SecretClient.resolve(KEY);
                 if (t != null && !t.isBlank() && !t.strip().equals(token)) { log("new token in the vault — reconnecting"); gw.stop(); return; }
             }
         } catch (InterruptedException ignored) { }
@@ -993,7 +993,7 @@ public class DiscordPlugin {
 
     static void requireConnected() {
         if (token == null) {
-            String t = SecretClient.get(KEY);
+            String t = SecretClient.resolve(KEY);
             if (t == null || t.isBlank()) throw new IllegalStateException(setupGuide());
             wakeUp();
             throw new IllegalStateException("Discord is connecting with the new token — try again in a few seconds");

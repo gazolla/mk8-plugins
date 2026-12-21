@@ -40,7 +40,7 @@ kernel API — when unsure about a method or signature, I **read the real source
 | JavaFX, desktop, window, GUI | `ref-javafx.md` |
 | Quarkus, REST API (Quarkus) | `ref-quarkus.md` |
 | Spring, Spring Boot | `ref-spring.md` |
-| API key, password, token, secret, credential, auth | `ref-secrets.md` (declare in `secrets`, read via `SecretClient.get`) |
+| API key, password, token, secret, credential, auth | `ref-secrets.md` (declare in `secrets`, read via `SecretClient.resolve` — the vault, then .env) |
 | email, SMTP, mail | `ref-secrets.md` (the password is a secret) |
 | background, periodic, scheduled, polling | `ref-system-plugin.md` |
 | socket, TCP, UDP, Unix socket | `ref-sockets.md` |
@@ -87,8 +87,8 @@ invoked before any `plugin.ready` arrives.
 
 **Secrets are NOT config.** A password / API key / token / credential must **never** have its value in
 `plugin.json`. Declare it by name in a top-level `"secrets": [{ "key", "prompt" }]` array (no value) and read
-it at runtime with `SecretClient.get("KEY")` (`//SOURCES ../../helpers/SecretClient.java`). Full pattern in `ref-secrets.md`.
-If `SecretClient.get` returns null, reply `capability.error` asking the user to provide it.
+it at runtime with `SecretClient.resolve("KEY", event.sessionId())` (`//SOURCES ../../helpers/SecretClient.java`). Full pattern in `ref-secrets.md`.
+If `SecretClient.resolve` returns null, reply `capability.error` asking the user to provide it.
 
 ---
 

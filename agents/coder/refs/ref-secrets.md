@@ -1,7 +1,7 @@
 # Tools that need a secret (API key / password / token)
 
 **Never put a secret value in `plugin.json`** (it is committable and would leak). Instead **declare**
-the secret by name and read it at runtime from the **vault** via `SecretClient.get(...)`. The user
+the secret by name and read it at runtime from the **vault** via `SecretClient.resolve(key, event.sessionId())` (the vault first, then the environment). The user
 provides the value once, out-of-band; the vault stores it encrypted. Tools never see the value until
 runtime and it never reaches the LLM.
 
@@ -73,7 +73,7 @@ public class EmailSender {
 
         String host = cfg.path("mail.smtp.host").asText("smtp.gmail.com");
         String user = cfg.path("mail.smtp.username").asText("");
-        String pass = SecretClient.get("EMAIL_SMTP_PASSWORD");            // ← secret from the vault
+        String pass = SecretClient.resolve("EMAIL_SMTP_PASSWORD", event.sessionId()); // ← the vault, then .env
 
         if (pass == null || pass.isBlank()) {
             PluginBase.publish(KernelEvent.withCorrelation("capability.error",
@@ -91,7 +91,7 @@ public class EmailSender {
 ## Rules
 
 - `plugin.json` carries the secret **name** (`secrets[].key`), never the value.
-- The Java reads it with `SecretClient.get("<KEY>")`. If `null`/blank, reply `capability.error` asking
+- The Java reads it with `SecretClient.resolve("<KEY>", event.sessionId())`. If `null`/blank, reply `capability.error` asking
   the user to set it (the orchestration will elicit and store it in the vault, then a retry succeeds).
 - Non-secret config stays in `config.raw().path("config")`. Never invent `config.get(...)`.
 - The secret key name should be descriptive and unique, e.g. `<TOOL>_<PURPOSE>` (`EMAIL_SMTP_PASSWORD`).

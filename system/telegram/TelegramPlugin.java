@@ -221,11 +221,9 @@ public class TelegramPlugin {
         return st.paired.isEmpty() && (env == null || env.isBlank());
     }
 
-    /** The token: the environment (.env) first, else the vault; null when neither has it. */
+    /** The token: the vault, else the environment (.env) — Secrets; null when neither has it. */
     static String currentToken() {
-        String t = System.getenv(KEY);
-        if (t == null || t.isBlank()) t = SecretClient.get(KEY);
-        return t == null || t.isBlank() ? null : t.strip();
+        return SecretClient.resolve(KEY);
     }
 
     static TelegramBot newBot(String t) {

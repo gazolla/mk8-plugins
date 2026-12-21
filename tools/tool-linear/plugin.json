@@ -1,9 +1,9 @@
 {
   "id": "tool-linear",
   "type": "tool",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "requires": {
-    "platform": ">=1.0.3",
+    "platform": ">=1.0.4",
     "capabilities": ["secret.get"]
   },
   "description": "Native Linear GraphQL client: inspect teams, workflow states and cycles, list/search/read issues, and perform guarded issue creation, updates, and comments.",

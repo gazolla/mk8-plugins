@@ -1,9 +1,9 @@
 {
   "id": "tool-vision",
   "type": "tool",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "requires": {
-    "platform": ">=1.0.3",
+    "platform": ">=1.0.4",
     "capabilities": ["secret.get"]
   },
   "description": "Native OpenRouter vision tool: describe single workspace images (channel-compatible) and extract structured JSON or multi-page transcriptions from scanned documents rendered by tool-pdf.",

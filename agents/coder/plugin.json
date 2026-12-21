@@ -1,8 +1,8 @@
 {
   "id": "coder",
   "type": "agent",
-  "version": "1.2.2",
-  "requires": {"platform": ">=1.0.0", "capabilities": ["tool.filesystem.op"]},
+  "version": "1.2.3",
+  "requires": {"platform": ">=1.0.4", "capabilities": ["tool.filesystem.op"]},
   "description": "On-demand code generation agent. Generates and reviews Java plugin code for the MK8 microkernel.",
   "lifecycle": {
     "mode": "on-demand",

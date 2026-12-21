@@ -1,9 +1,9 @@
 {
   "id": "tool-audio",
   "type": "tool",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "requires": {
-    "platform": ">=1.0.3"
+    "platform": ">=1.0.4"
   },
   "description": "Audio: speech to text of a recorded file (a voice note, a meeting, a podcast) and text to speech as an MP3. Uses OpenRouter's audio API with the owner's OPENROUTER_API_KEY.",
   "lifecycle": {

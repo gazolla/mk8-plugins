@@ -1,9 +1,9 @@
 {
   "id": "tool-firecrawl",
   "type": "tool",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "requires": {
-    "platform": ">=1.0.3",
+    "platform": ">=1.0.4",
     "capabilities": ["secret.get"]
   },
   "description": "Native Firecrawl REST API client: scrape pages into clean Markdown, map site URLs/sitemaps, run multi-page crawls (optionally saving to workspace/) and extract structured JSON with schema.",

@@ -143,9 +143,7 @@ public class CalendarPlugin {
     static volatile String problem;                 // why the saved authorization stopped working
 
     static String secret(String key) {
-        String v = System.getenv(key);
-        if (v == null || v.isBlank()) v = secretGet.apply(key, SESSION.get());
-        return v == null || v.isBlank() || v.strip().equals(NONE) ? null : v.strip();
+        return SecretClient.pick(secretGet.apply(key, SESSION.get()), key);   // a person's own never from .env
     }
 
     static final String NOT_SET_UP = "Google Calendar is not set up yet: call tool.calendar.setup — the plugin guides the owner itself.";

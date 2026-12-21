@@ -44,7 +44,7 @@ Kiwi on its own and runs every plugin's regression cases. If anything fails, not
 behind.
 
 ```bash
-jbang mk8 new kiwi-base@1.0.8 my-kiwi   # this exact version of the recipe
+jbang mk8 new kiwi-base@1.0.9 my-kiwi   # this exact version of the recipe
 jbang mk8 apps                          # your applications and the recipe each came from
 ```
 
