@@ -14,7 +14,16 @@ The owner talks to the assistant, which delegates to it by its card.
 
 | Capability | Input | What it does |
 |---|---|---|
-| `agent.operate` | `task`, `url?` | Does the task on the site; answers `DONE`, `READY` (a step waiting for the owner's yes), `NOT ALLOWED`, `SIGN-IN` or `STUCK`. |
+| `agent.operate` | `task`, `url?` | Does the task on the site; answers `DONE`, `READY` (a step waiting for the owner's yes), `ROUTINE` (a task kept to repeat), `NOT ALLOWED`, `SIGN-IN` or `STUCK`. |
+
+## Routines
+
+"Salve como rotina pedido-pizza" keeps what a session did; "grave enquanto eu faço" opens a window
+where the owner does the task once. The Kiwi then repeats it with **no LLM**: a one-task workflow
+with `tool.browser.replay {name, params}` (new values by field name), or a routine of the workflow
+engine on a schedule. When the site changes and a step breaks, the replay stops there and the owner
+is told; "conserte a rotina pedido-pizza" makes the operator find the element again (`op:fix`, a new
+version; the old one is kept).
 
 ## The owner in the loop
 
@@ -30,7 +39,7 @@ The owner talks to the assistant, which delegates to it by its card.
 
 ## What it needs
 
-- `tool-browser` 2.0 (the `web-act` and `web-login` tools). It also uses `tool-datetime` when there.
+- `tool-browser` 2.1 (the `web-act` and `web-login` tools). It also uses `tool-datetime` when there.
 - An LLM: `anthropic/claude-sonnet-5.5` through `openrouter` (fallback `openai/gpt-6.1-terra`).
   Change it in `plugin.json` → `llm`.
 - Its team: the shared rules (`shared/team.md`); in a Kiwi it gets the team's lessons

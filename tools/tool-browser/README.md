@@ -1,6 +1,6 @@
 # Browser — read the web, and act on it
 
-The research agents' window to the web and, since 2.0, the operator's hands: it opens a page,
+The research agents' window to the web and, since 2.0, the operator's hands (2.1: routines it repeats with no LLM, and page watchers): it opens a page,
 sees it, types, chooses and clicks, and stops before the step that cannot be undone until the
 owner says yes. **No setup:** it drives the Edge or Chrome already installed, headless.
 
@@ -35,6 +35,23 @@ straight to the vault.
 **Configuration** (`config.web` in `plugin.json`): `allowedSites` (besides those the owner adds),
 `idleMinutes`, `maxSessions`, `maxChars`, `maxElements`, `actionTimeoutSeconds`, `loginMinutes`,
 `secretPrefix`, `untrustedNote`, `commitWords`. `MK8_BROWSER_DATA` moves `data/tool-browser`.
+
+## Routines and watchers (2.1)
+
+| Capability | What it does |
+|---|---|
+| `tool.browser.routine` | Web routines: a task kept as steps, each naming its element as a snapshot does (kind, name, which one) — never its place in the page's code. `save {session, name}` keeps what a session did; `record {url, name}` opens a window on the Kiwi's computer where the owner does the task (a password typed there is never kept: the routine types the vault's); `show`, `list`, `delete`; `try {name, params?}` runs it into a session and stops before the step that cannot be undone, or where a step broke; `fix {name, step, session, ref}` makes that step use another element (a new version; the old one stays as `<name>.v<N>.json`). `params`: new values by field name. Tag `web-act` |
+| `tool.browser.replay` | `{name, params?}` — every step, with **no LLM**, the step that cannot be undone included if it is still on the page it was kept on (written to `commits.jsonl`). **Only a workflow runs it**: once (a one-task workflow after the owner's yes) or on a schedule (`system.workflow.routine.save`). A step that broke stops it and the owner is told (`owner.notify`) |
+| `tool.browser.watch` | `add {url, label, near?, selector?, when?, value?, everyMinutes?}` — a page read every few minutes with no LLM; `near`: a text just before what to watch ("Preço"), `selector`: a CSS selector, neither: the whole page; `when`: `changed` (default), `contains`, `below`, `above` {value} (a number: 1.299,90 and 1,299.90 both read). The first read is the baseline; a change is told once; a condition when it becomes true, again only after it was false. A page of an allowed site with a kept sign-in is read signed in. `list`, `remove {id}`, `check {id}`. Not internal: the assistant uses it ("me avise quando…") |
+
+Routines live in `data/tool-browser/routines/`, watches in `data/tool-browser/watches.json`. The
+plugin is **persistent** (the watches need its clock); the browser itself closes after
+`idleMinutes` with nothing to do and starts again on the next call.
+
+**Configuration** (`config.web`): `recordMinutes`, `maxRoutineSteps`, `watchMinMinutes` (the
+shortest interval), `maxWatches`, `watchExcerptChars`, `watchFailuresToTell`, and `messages` —
+every note the owner reads, with `{name}`, `{step}`, `{reason}`, `{label}`, `{before}`, `{now}`,
+`{url}`, `{rule}`, `{value}`, `{times}`, `{steps}`, `{version}`, `{element}`.
 
 ## Safety
 

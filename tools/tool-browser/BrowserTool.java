@@ -12,6 +12,8 @@
 //SOURCES ../../helpers/Chromium.java
 //SOURCES ../../helpers/SecretClient.java
 //SOURCES WebSession.java
+//SOURCES WebRoutine.java
+//SOURCES WebWatch.java
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.microsoft.playwright.*;
@@ -44,7 +46,9 @@ import java.util.function.Consumer;
  *   op:download → GET URL, save bytes to workspace/. Rejects HTML responses.
  *
  * The browser that acts (2.0) — sessions, the step that cannot be undone, the allowed sites and
- * sign-ins — is WebSession.java: tool.browser.session / commit / sites / login.
+ * sign-ins — is WebSession.java: tool.browser.session / commit / sites / login. Routines (2.1: a
+ * task kept as steps and done again with no LLM) are WebRoutine.java: tool.browser.routine / replay;
+ * page watchers are WebWatch.java: tool.browser.watch — read every few minutes, the owner told.
  *
  * Marked internal:true — visible to researcher/writer (seeInternalTools), not to assistant.
  * Every URL — and every redirect — must reach the public internet (helpers/Net.java: no localhost,
@@ -70,13 +74,32 @@ public class BrowserTool {
         Files.createDirectories(WORKSPACE);
         System.out.println("[TOOL-BROWSER] Starting. Workspace: " + WORKSPACE);
         Chromium.closeAtExit();
-        WebSession.configure(PluginConfig.load("plugin.json").raw().path("config").path("web"));
-        Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "idle sessions"); t.setDaemon(true); return t; })
-                .scheduleAtFixedRate(() -> {
-                    if (WebSession.sessions.isEmpty()) return;
-                    try { Chromium.call(b -> { WebSession.closeIdle(); return null; }); } catch (Exception ignored) {}
-                }, 1, 1, TimeUnit.MINUTES);
-        PluginBase.run("plugin.json", KernelEvent.DEFAULT_SOCKET, BrowserTool::handle);
+        JsonNode web = PluginConfig.load("plugin.json").raw().path("config").path("web");
+        WebSession.configure(web);
+        WebRoutine.configure(web);
+        WebWatch.configure(web);
+        PluginBase.run("plugin.json", KernelEvent.DEFAULT_SOCKET, BrowserTool::handle, out -> {
+            WebRoutine.notifier = text -> {
+                try { PluginBase.publishSafe(KernelEvent.of("owner.notify", KernelEvent.MAPPER.writeValueAsString(Map.of("text", text, "icon", "")), "tool-browser"), out); }
+                catch (Exception e) { log("note not sent: " + e.getMessage(), null); }
+            };
+            Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "sessions and watches"); t.setDaemon(true); return t; })
+                    .scheduleAtFixedRate(BrowserTool::everyMinute, 1, 1, TimeUnit.MINUTES);
+        });
+    }
+
+    static volatile long lastAsked = System.currentTimeMillis();
+
+    /**
+     * Closes idle sessions; reads the watches whose time came; closes the browser itself when
+     * nothing used it for idleMinutes (the plugin stays up for the watches; the next call starts it).
+     */
+    static void everyMinute() {
+        try {
+            if (!WebSession.sessions.isEmpty()) Chromium.call(b -> { WebSession.closeIdle(); return null; });
+            if (WebWatch.anyDue()) Chromium.call(b -> { WebWatch.due(b); lastAsked = System.currentTimeMillis(); return null; });
+            if (WebSession.sessions.isEmpty() && System.currentTimeMillis() - lastAsked > WebSession.idleMinutes * 60_000L) Chromium.close();
+        } catch (Exception e) { log("every minute: " + e.getMessage(), null); }
     }
 
     static final String CAP = "capability.tool.browser.";
@@ -85,6 +108,7 @@ public class BrowserTool {
         KernelEvent event = KernelEvent.MAPPER.readValue(json, KernelEvent.class);
         String type = String.valueOf(event.type());
         if (!type.startsWith(CAP)) return;
+        lastAsked = System.currentTimeMillis();
         if (!type.equals(CAP + "fetch")) { act(event, type.substring(CAP.length()), out); return; }
 
         try {
@@ -140,6 +164,10 @@ public class BrowserTool {
                 case "session" -> Chromium.call(b -> WebSession.session(b, in, root, show));
                 case "commit"  -> Chromium.call(b -> WebSession.commit(in, show));
                 case "sites"   -> WebSession.sitesChange(in);
+                case "routine" -> op.equals("record") ? WebRoutine.record(in.path("url").asText("").strip(), in.path("name").asText(""))
+                        : Chromium.call(b -> WebRoutine.routine(b, in, root, event.sessionId(), show));
+                case "replay"  -> Chromium.call(b -> WebRoutine.replay(b, in, root, event.sessionId(), show));
+                case "watch"   -> Chromium.call(b -> WebWatch.watch(b, in));
                 case "login"   -> switch (op) {
                     case "window" -> WebSession.window(in.path("url").asText("").strip());
                     case "fill"   -> Chromium.call(b -> WebSession.fill(in, event.sessionId()));
