@@ -62,7 +62,12 @@ public class RegistryTool {
 
     public static void main(String[] args) throws Exception {
         JsonNode cfg = KernelEvent.MAPPER.readTree(Files.readString(Path.of("plugin.json"))).path("config");
-        RegistryClient.base = cfg.path("baseUrl").asText(RegistryClient.base).replaceAll("/+$", "");
+        String envUrl = System.getProperty("mk8.registry.url");
+        if (envUrl == null || envUrl.isBlank()) envUrl = System.getenv("MK8_REGISTRY_URL");
+        String configuredBase = (envUrl != null && !envUrl.isBlank())
+                ? envUrl.strip()
+                : cfg.path("baseUrl").asText(RegistryClient.base);
+        RegistryClient.base = configuredBase.replaceAll("/+$", "");
         RegistryClient.maxBundleBytes = cfg.path("maxBundleBytes").asLong(RegistryClient.maxBundleBytes);
         catalogFallback = cfg.path("catalogFallback").asInt(catalogFallback);
         PluginBase.run("plugin.json", KernelEvent.DEFAULT_SOCKET, RegistryTool::handle);
