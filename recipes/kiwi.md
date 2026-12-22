@@ -57,7 +57,7 @@ Kiwi on its own and runs every plugin's regression cases. If anything fails, not
 behind. The first build takes a few minutes.
 
 ```bash
-jbang mk8 new kiwi@1.1.13 my-kiwi    # this exact version of the recipe
+jbang mk8 new kiwi@1.1.14 my-kiwi    # this exact version of the recipe
 jbang mk8 apps                      # your applications and the recipe each came from
 ```
 

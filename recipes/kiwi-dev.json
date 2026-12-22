@@ -1,6 +1,6 @@
 {
   "recipe": "kiwi-dev",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "platform": ">=1.0.4",
   "frontDoor": "assistant",
   "description": "AI software, SRE & incident copilot: triage Sentry stacktraces, search GitHub code and Context7 docs, inspect PostgreSQL/SQLite schemas read-only, check Railway/Cloudflare infra, stage Linear tickets or GitHub PRs under approval gates.",
@@ -17,7 +17,7 @@
     "triage@1.1.0", "evolver@1.0.0",
     "vault@1.5.1",
     "workflow@1.1.0",
-    "mk8-registry@1.5.2",
+    "mk8-registry@1.5.3",
     "tool-browser@2.2.0",
     "tool-cloudflare@1.0.1",
     "tool-compute@1.1.0",
