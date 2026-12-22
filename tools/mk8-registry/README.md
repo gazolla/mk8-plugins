@@ -77,7 +77,7 @@ plugin leaves nothing behind.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `baseUrl` | `https://mk8.tools` | Registry address (http/https on a public host only). |
+| `baseUrl` | `https://mk8.tools` | Registry address (http/https on a public host only). The environment variable `MK8_REGISTRY_URL` wins over it (a private registry). |
 | `maxBundleBytes` | `5242880` | Largest download accepted (5 MB, the registry's own limit). |
 | `catalogFallback` | `50` | How many catalog entries to return when a search finds nothing. |
 
