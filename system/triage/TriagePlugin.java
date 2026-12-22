@@ -542,16 +542,38 @@ public class TriagePlugin {
             new String[] {"(?i)(bot)\\d{6,}:[A-Za-z0-9_-]{20,}", "$1***"},                     // Telegram bot token
             new String[] {"\\d{6,}:[A-Za-z0-9_-]{30,}", "***"},
             new String[] {"\\b(sk|pk|rk|ghp|gho|xox[abp])[-_][A-Za-z0-9_-]{12,}", "***"},       // API keys
+            new String[] {"(?<![A-Za-z0-9_/.-])(?=[A-Za-z0-9_-]*[A-Z])(?=[A-Za-z0-9_-]*[a-z])(?=[A-Za-z0-9_-]*\\d)[A-Za-z0-9_-]{24,}", "***"},  // any other long key
             new String[] {"(?i)\\b(bearer)\\s+[A-Za-z0-9._~+/=-]{8,}", "$1 ***"},
             new String[] {"(?i)([A-Za-z_]*(?:key|token|secret|password|passwd|authorization)[\"']?\\s*[=:]\\s*[\"']?)[^\\s\"',;}]+", "$1***"},
             new String[] {"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "***@***"},      // e-mail
             new String[] {"(?<![\\d.:-])-?\\d{7,}(?![\\d.:])", "#id"});                          // chat and account ids
 
+    /** The files with the installation's variables: a plugin gets only its own, and a log may show another's. */
+    static List<Path> envFiles = List.of(Workspace.PROJECT_ROOT.resolve(".env"), Workspace.PROJECT_ROOT.resolve("../../.env"));
+
+    /** Every variable this machine's Kiwi has: this process's own and those of the .env files. */
+    static Map<String, String> knownVariables() {
+        Map<String, String> all = new HashMap<>(System.getenv());
+        for (Path f : envFiles) {
+            if (!Files.isRegularFile(f)) continue;
+            try {
+                for (String l : Files.readAllLines(f)) {
+                    int eq = l.indexOf('=');
+                    if (eq <= 0 || l.strip().startsWith("#")) continue;
+                    String v = l.substring(eq + 1).strip();
+                    if (v.length() >= 2 && (v.startsWith("\"") || v.startsWith("'")) && v.charAt(v.length() - 1) == v.charAt(0)) v = v.substring(1, v.length() - 1);
+                    all.putIfAbsent(f + ":" + l.substring(0, eq).strip(), v);      // both the file's value and the process's are masked
+                }
+            } catch (Exception e) { System.err.println("[TRIAGE] cannot read " + f + ", its secrets are masked only by format: " + e.getMessage()); }
+        }
+        return all;
+    }
+
     /** A line with secrets, e-mails and long ids replaced (values of secret-named variables too). */
     static String mask(String line) {
         String s = line;
-        for (var e : System.getenv().entrySet())
-            if (e.getValue().length() >= 8 && e.getKey().toUpperCase(Locale.ROOT).matches(".*(KEY|TOKEN|SECRET|PASSWORD).*"))
+        for (var e : knownVariables().entrySet())
+            if (e.getValue().length() >= 8 && e.getKey().substring(e.getKey().lastIndexOf(':') + 1).toUpperCase(Locale.ROOT).matches(".*(KEY|TOKEN|SECRET|PASSWORD).*"))
                 s = s.replace(e.getValue(), "***");
         for (String[] m : MASKS) s = s.replaceAll(m[0], m[1]);
         return s;

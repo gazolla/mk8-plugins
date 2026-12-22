@@ -52,6 +52,8 @@ public class Test {
                 System.out.println("\n[TEST] Running tests/NativeToolsTests.java...");
                 exitCode = Stage.runJbang(stage, "tests/NativeToolsTests.java", "--offline");
             }
+            if (exitCode == 0 && (filter.isEmpty() || filter.contains("triage")))
+                exitCode = Stage.runJbang(stage, "tests/TriageMaskTests.java");
             if (exitCode == 0) System.out.println("\n[TEST] ALL CHECKS PASSED");
         } finally {
             Stage.deleteTree(stage);

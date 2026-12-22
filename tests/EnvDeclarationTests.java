@@ -11,12 +11,12 @@ import java.util.*;
 import java.util.regex.*;
 
 /**
- * EnvDeclarationTests — a plugin declares every MK8_* variable it reads, in "envFrom" or "secrets".
+ * EnvDeclarationTests — a plugin declares every variable it reads, in "envFrom" or "secrets".
  *
- * Reads are the "MK8_…" names in the code the kernel starts: the launch file and all it takes with
+ * Reads are the "MK8_…" names, the getenv("…") and cfgStr(…, "…") ones and a channel's allow-list in the code the kernel starts: the launch file and all it takes with
  * //SOURCES, shared helpers included. What the platform's own code reads or gives (the socket, the
  * logs, the workspace…) belongs to the platform and needs no declaration; that list comes from the
- * MK8 checkout, not from here.
+ * MK8 checkout, not from here, and so does the list of basic system variables (PATH…).
  *
  * Usage: jbang tests/EnvDeclarationTests.java [--mk8 <path>]
  */
@@ -24,6 +24,8 @@ public class EnvDeclarationTests {
 
     static final ObjectMapper JSON = new ObjectMapper();
     static final Pattern NAME    = Pattern.compile("\"(MK8_[A-Z0-9_]+)\"");
+    static final Pattern CALL    = Pattern.compile("(?:getenv|cfgStr)\\((?:[^;\"]|\"[a-z][^\"]*\")*?\"([A-Z][A-Z0-9_]{2,})\"");
+    static final Pattern BASIC   = Pattern.compile("(?s)BASE_ENV = Set\\.of\\((.*?)\\);");
     static final Pattern GIVEN   = Pattern.compile("put\\(\"(MK8_[A-Z0-9_]+)\"");
     static final Pattern SOURCES = Pattern.compile("(?m)^//SOURCES\\s+(\\S+)");
 
@@ -53,7 +55,12 @@ public class EnvDeclarationTests {
         Set<String> read = new TreeSet<>();
         for (JsonNode c : m.path("launch").path("command"))
             if (c.asText().endsWith(".java") && dir.resolve(c.asText()).normalize().startsWith(dir))   // an agent runs the platform's Agent.java
-                for (Path f : closure(dir, dir.resolve(c.asText()))) read.addAll(names(NAME, f));
+                for (Path f : closure(dir, dir.resolve(c.asText()))) {
+                    read.addAll(names(NAME, f));
+                    read.addAll(names(CALL, f));
+                    if (f.startsWith(dir) && Files.readString(f).contains("allowListEnv(pluginId)"))      // shared/Channel.java's rule
+                        read.add(id.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "_") + "_ALLOWED_USERS");
+                }
 
         Set<String> envFrom = new TreeSet<>(), declared = new TreeSet<>();
         m.path("envFrom").forEach(v -> envFrom.add(v.asText()));
@@ -64,8 +71,7 @@ public class EnvDeclarationTests {
         for (String n : read)
             if (!platform.contains(n) && !declared.contains(n)) out.add(id + " reads " + n + " and does not declare it");
         for (String n : envFrom) {
-            if (!n.startsWith("MK8_")) continue;
-            if (!read.contains(n)) out.add(id + " declares " + n + " and does not read it");
+            if (n.startsWith("MK8_") && !read.contains(n)) out.add(id + " declares " + n + " and does not read it");
             if (m.path("envMeta").path(n).path("prompt").asText("").isBlank()) out.add(id + ": envMeta says nothing about " + n);
         }
         return out;
@@ -74,11 +80,19 @@ public class EnvDeclarationTests {
     /** The names the platform's plugin-side code reads, and those the kernel gives. */
     static Set<String> platformNames() throws Exception {
         Set<String> out = new TreeSet<>();
+        Path list = mk8.resolve("kernel/interceptors/plugin/plugin-env.json");      // MK8 1.0.6 on: the kernel's own lists
+        if (Files.isRegularFile(list)) {
+            for (JsonNode names : JSON.readTree(list.toFile())) if (names.isArray()) names.forEach(n -> out.add(n.asText()));
+            return out;
+        }
         for (String d : List.of("agent", "launcher/template/helpers"))
             try (var s = Files.list(mk8.resolve(d))) {
                 for (Path f : s.filter(p -> p.toString().endsWith(".java")).toList()) out.addAll(names(NAME, f));
             }
         out.addAll(names(NAME, mk8.resolve("kernel/KernelSocket.java")));
+        Matcher basic = BASIC.matcher(Files.readString(mk8.resolve("kernel/interceptors/plugin/PluginInterceptor.java")));
+        if (!basic.find()) throw new IllegalStateException("the kernel's list of basic variables was not found");
+        for (String n : basic.group(1).split("[\\s,\"]+")) if (!n.isBlank()) out.add(n);
         out.addAll(names(GIVEN, mk8.resolve("kernel/interceptors/plugin/PluginInterceptor.java")));
         return out;
     }
