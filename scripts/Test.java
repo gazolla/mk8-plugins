@@ -9,7 +9,7 @@ import java.util.*;
  * Test — portable test runner for mk8-plugins.
  *
  * Stages plugins + shared helpers into a temporary app folder inside an MK8 platform checkout,
- * validates recipes, builds every plugin, runs NativeToolsTests and isolated-kernel smoke gates.
+ * checks that every plugin declares the MK8_* variables it reads, validates recipes, builds every plugin, runs NativeToolsTests and isolated-kernel smoke gates.
  *
  * Usage:
  *   jbang scripts/Test.java [--mk8 <path>] [--plugin a,b] [--offline] [--skip-smoke]
@@ -36,7 +36,8 @@ public class Test {
         Set<String> stageFilter = new LinkedHashSet<>(filter);
         if (!stageFilter.isEmpty() && runNative) stageFilter.addAll(nativeTools);
 
-        int exitCode = 0;
+        int exitCode = Stage.runJbang(repo, "tests/EnvDeclarationTests.java", "--mk8", mk8.toString());
+        if (exitCode != 0) System.exit(exitCode);
         Path stage = Stage.createStage(repo, mk8, stageFilter);
         try {
             List<String> verifyArgs = new ArrayList<>();
