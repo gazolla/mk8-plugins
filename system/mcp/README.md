@@ -14,9 +14,13 @@ the variables its entry names. Its capabilities are on no budget allow-list, so 
 policy (the steward) needs the owner's approval to use one. A server that exits is unregistered and
 restarted a few times.
 
+A variable in `envFrom` must reach this plugin first. From MK8 1.0.6 on a plugin gets only what it
+declares, so give it each one in `.env`, all on one line: `MK8_ENV_GRANT=mcp:SOME_TOKEN,mcp:OTHER`.
+One that does not arrive is told to you by name, and the server starts without it.
+
 | Capability | What it does |
 |---|---|
-| `system.mcp.status` | each server's state, its capabilities and the last error |
+| `system.mcp.status` | each server's state, its capabilities, the last error and the variables it did not receive |
 
 **Setup**: `data/mcp.json` (no file: no servers, only the status).
 

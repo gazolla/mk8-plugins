@@ -54,6 +54,8 @@ public class Test {
             }
             if (exitCode == 0 && (filter.isEmpty() || filter.contains("triage")))
                 exitCode = Stage.runJbang(stage, "tests/TriageMaskTests.java");
+            if (exitCode == 0 && (filter.isEmpty() || filter.contains("mcp") || filter.contains("triage")))
+                exitCode = Stage.runJbang(stage, "tests/McpEnvTests.java");
             if (exitCode == 0) System.out.println("\n[TEST] ALL CHECKS PASSED");
         } finally {
             Stage.deleteTree(stage);
