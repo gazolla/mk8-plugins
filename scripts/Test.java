@@ -35,6 +35,9 @@ public class Test {
         boolean runNative = filter.isEmpty() || filter.stream().anyMatch(nativeTools::contains);
         Set<String> stageFilter = new LinkedHashSet<>(filter);
         if (!stageFilter.isEmpty() && runNative) stageFilter.addAll(nativeTools);
+        Set<String> mcpAndTriage = Set.of("mcp", "triage");                  // McpEnvTests checks the two together
+        boolean runMcp = filter.isEmpty() || filter.stream().anyMatch(mcpAndTriage::contains);
+        if (!stageFilter.isEmpty() && runMcp) stageFilter.addAll(mcpAndTriage);
 
         int exitCode = Stage.runJbang(repo, "tests/EnvDeclarationTests.java", "--mk8", mk8.toString());
         if (exitCode != 0) System.exit(exitCode);
@@ -54,7 +57,7 @@ public class Test {
             }
             if (exitCode == 0 && (filter.isEmpty() || filter.contains("triage")))
                 exitCode = Stage.runJbang(stage, "tests/TriageMaskTests.java");
-            if (exitCode == 0 && (filter.isEmpty() || filter.contains("mcp") || filter.contains("triage")))
+            if (exitCode == 0 && runMcp)
                 exitCode = Stage.runJbang(stage, "tests/McpEnvTests.java");
             if (exitCode == 0) System.out.println("\n[TEST] ALL CHECKS PASSED");
         } finally {
