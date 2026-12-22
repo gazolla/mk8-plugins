@@ -32,7 +32,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * subject's budget allow-list, so an agent with a policy (the steward) needs the owner's
  * approval to use one. A server that exits is unregistered and restarted a few times.
  *
- *   system.mcp.status → each server: state, tools (capability names), last error
+ * A variable an entry names in envFrom and this plugin did not receive is told to the owner, by
+ * name, and shown in the status; the server starts anyway (it may do without).
+ *
+ *   system.mcp.status → each server: state, tools (capability names), last error, missing variables
  */
 public class McpBridge {
 
@@ -45,6 +48,7 @@ public class McpBridge {
         volatile McpClient client;
         volatile String state = "starting", error = "";
         volatile int restarts = 0;
+        volatile List<String> missing = List.of();                          // envFrom names this plugin did not receive
         volatile boolean removed = false;                                   // dropped from the config: never restarted
         final Map<String, String> tools = new ConcurrentHashMap<>();       // capability → MCP tool name
         final Map<String, Map<String, Object>> contracts = new ConcurrentHashMap<>();
@@ -118,7 +122,8 @@ public class McpBridge {
             s.cfg.path("args").forEach(a -> command.add(a.asText()));
             Map<String, String> env = new HashMap<>();
             s.cfg.path("env").fields().forEachRemaining(v -> env.put(v.getKey(), v.getValue().asText()));
-            s.cfg.path("envFrom").forEach(v -> { String val = System.getenv(v.asText()); if (val != null) env.put(v.asText(), val); });
+            s.missing = copyVariables(s.cfg.path("envFrom"), System.getenv(), env);
+            if (!s.missing.isEmpty() && s.restarts == 0) Log.rawError(missingText(s));    // once, not at every restart
             Path cwd = s.cfg.hasNonNull("cwd") ? Path.of(s.cfg.get("cwd").asText()) : null;
 
             McpClient c = McpClient.start(s.name, command, env, cwd, startTimeoutMs);
@@ -146,6 +151,24 @@ public class McpBridge {
             Log.rawError("[MCP] " + s.name + " failed to start: " + e.getMessage());
             scheduleRestart(s);
         }
+    }
+
+    /** Copies the named variables to {@code env}; returns the ones neither there nor in {@code own}. */
+    static List<String> copyVariables(JsonNode names, Map<String, String> own, Map<String, String> env) {
+        List<String> missing = new ArrayList<>();
+        for (JsonNode n : names) {
+            String name = n.asText().strip(), value = own.get(name);
+            if (value != null) env.put(name, value);
+            else if (!name.isEmpty() && !env.containsKey(name)) missing.add(name);
+        }
+        return missing;
+    }
+
+    /** What the owner does about it: a plugin gets only what it declares, and these names are the owner's choice. */
+    static String missingText(Server s) {
+        return "[MCP] " + s.name + ": did not receive " + String.join(", ", s.missing)
+                + ". Set it in .env and give it to this plugin there: MK8_ENV_GRANT="
+                + String.join(",", s.missing.stream().map(n -> SOURCE_ID + ":" + n).toList());
     }
 
     static void exited(Server s, McpClient c) {
@@ -277,6 +300,7 @@ public class McpBridge {
             m.put("state", s.state);
             m.put("capabilities", new TreeSet<>(s.tools.keySet()));
             if (!s.error.isBlank()) m.put("error", s.error);
+            if (!s.missing.isEmpty()) m.put("missingVariables", s.missing);
             list.add(m);
         }
         return list;
