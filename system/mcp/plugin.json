@@ -1,7 +1,7 @@
 {
   "id": "mcp",
   "type": "system",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "requires": { "platform": ">=1.0.0" },
   "description": "Bridges external MCP servers (stdio) onto the bus: each tool of a server listed in data/mcp.json becomes capability mcp.<server>.<tool>. Servers run as child processes with a minimal environment (no kernel socket, no vault).",
   "lifecycle": { "mode": "persistent" },

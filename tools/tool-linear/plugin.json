@@ -1,7 +1,7 @@
 {
   "id": "tool-linear",
   "type": "tool",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "requires": {
     "platform": ">=1.0.4",
     "capabilities": ["secret.get"]

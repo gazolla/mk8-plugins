@@ -1,7 +1,7 @@
 {
   "id" : "crypto-quote-tool",
   "type" : "tool",
-  "version" : "1.1.0",
+  "version" : "1.1.1",
   "description" : "Cryptocurrency price quotation tool using DIA API. Returns real-time prices for 3000+ tokens by symbol, name, or currency pair.",
   "lifecycle" : {
     "mode" : "on-demand",

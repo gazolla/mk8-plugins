@@ -1,7 +1,7 @@
 {
   "id": "tool-compute",
   "type": "tool",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "requires": {
     "platform": ">=1.0.3"
   },
