@@ -1,7 +1,7 @@
 {
   "id": "discord",
   "type": "system",
-  "version": "1.0.0-beta.5",
+  "version": "1.0.0-beta.6",
   "requires": {
     "platform": ">=1.0.4"
   },

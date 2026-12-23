@@ -1,7 +1,7 @@
 {
   "id": "rss-news-tool",
   "type": "tool",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "News through RSS/Atom: finds a site's feed (linked or at a common path) and returns its latest items. Public internet URLs only.",
   "lifecycle": {
     "mode": "on-demand",

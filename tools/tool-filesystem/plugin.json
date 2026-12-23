@@ -1,7 +1,7 @@
 {
   "id": "tool-filesystem",
   "type": "tool",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "requires": {
     "platform": ">=1.0.3"
   },
