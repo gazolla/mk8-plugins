@@ -3,7 +3,7 @@
 Kiwi is a personal assistant that runs on your own computer. You talk to it in a terminal, on
 Telegram or on Discord; behind the assistant works a team of agents — research, writing,
 planning, plugin creation, long-term goals, problem solving — and the tools they use: Gmail,
-Google Calendar, the web, files, lists, photos, audio. Anything irreversible (sending, installing,
+the web, files, lists, photos, audio. Anything irreversible (sending, installing,
 spending) waits for **your** approval.
 
 This recipe pins every plugin at a published version: `jbang mk8 new kiwi` builds exactly this
@@ -21,7 +21,7 @@ Kiwi, checked, from [mk8.tools](https://mk8.tools).
 | **The front door** | `assistant` — the agent you talk to; it decides who does the work |
 | **The team** | `researcher` (sources from the web), `operator` (uses websites for you: fills forms, signs in — and asks before anything that cannot be undone; keeps a task as a routine the Kiwi repeats with no LLM), `writer` (articles, reports), `planner` (multi-step work as a workflow), `creator` + `coder` (new and changed plugins, reviewed and tested), `steward` (goals that last weeks), `troubleshooter` (another way when the direct one fails) |
 | **Channels** | `console` (the terminal), `telegram`, `discord` (beta) |
-| **Mail and calendar** | `gmail` (read, search, reply, send), `gmail-watch` (tells you when important mail arrives), `email-sender-tool`, `google-calendar` |
+| **Mail** | `gmail` (read, search, reply, send), `gmail-watch` (tells you when important mail arrives), `email-sender-tool` |
 | **Tools** | `tool-search` (web search), `tool-browser` (read a page, act on the sites you allow, repeat a kept routine, watch a page for a change), `rss-news-tool`, `tool-weather`, `tool-datetime`, `crypto-quote-tool`, `tool-compute` (calculations), `tool-filesystem` (your workspace), `tool-lists` (shopping, pantry, "where is…"), `tool-vision` (photos), `tool-audio` (voice messages), `tool-render` (charts, diagrams, PDFs) |
 | **Keeping it safe and running** | `vault` (encrypted secrets), `budget` (daily limits), `workflow` (background work), `heartbeat` (routines, reminders), `triage` (numbered incidents), `evolver` (follows each change you accept to Kiwi's own plugins and undoes it if it made things worse), `context` (your profile and memory), `plugin-installer` + `mk8-registry` (install plugins from mk8.tools, tested first), `mcp` (external tools), `dashboard` (a web view of everything) |
 
@@ -57,7 +57,7 @@ Kiwi on its own and runs every plugin's regression cases. If anything fails, not
 behind. The first build takes a few minutes.
 
 ```bash
-jbang mk8 new kiwi@1.1.17 my-kiwi    # this exact version of the recipe
+jbang mk8 new kiwi@1.1.18 my-kiwi    # this exact version of the recipe
 jbang mk8 apps                      # your applications and the recipe each came from
 ```
 
@@ -72,7 +72,7 @@ vault in `~/.kiwi/`):
 | `BRAVE_API_KEY` | recommended | web search |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USERS` | optional | talking on Telegram (a bot from @BotFather, and your user id) |
 | Gmail address + app password | optional | mail; Kiwi can also ask for it in the chat, into the vault |
-| Google Calendar | optional | "Connect my calendar" in the chat |
+| Google Calendar | optional, not in this recipe | "Install the google-calendar plugin" in the chat, then "Connect my calendar" |
 | `DISCORD_BOT_TOKEN` | optional | talking on Discord (beta): "Connect Discord" guides you |
 
 ```bash
@@ -110,7 +110,6 @@ Ask in your own words; the assistant picks who works.
 | "Me avise quando o preço desta TV ficar abaixo de 3000" | a watch reads the page every hour with no LLM and tells you once when it happens |
 | "Write a report about X" | the writer saves a Markdown file in your workspace |
 | "Do I have important e-mail?" / "Reply to Ana that…" | Gmail: read, search, reply; when you have not said the recipients and the text, it leaves a draft |
-| "What's on my calendar tomorrow?" / "Book the dentist on Friday at 10" | Google Calendar |
 | "Add milk and bread to the list" / "What's missing?" | `tool-lists` |
 | A photo of groceries or a receipt | described by `tool-vision`; Kiwi offers to update the pantry |
 | A voice message | transcribed by `tool-audio`; "Answer me by voice" |

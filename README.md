@@ -40,6 +40,12 @@ jbang scripts/Test.java --plugin tool-github,tool-postgres
 jbang scripts/Test.java --mk8 ../MK8
 ```
 
+## Optional Plugins
+
+`google-calendar` is in no recipe: install it when you want it ("Install the google-calendar plugin", in the chat).
+Known limitation: until it reads the calendar for the first time after a start, it uses the machine's time zone, so on
+a server in another zone (UTC, for example) the morning agenda can go out at the wrong hour that day.
+
 ## Trying Plugins Live (the lab)
 
 Put plugins of this repository into an MK8 application, packed exactly as they would be published
