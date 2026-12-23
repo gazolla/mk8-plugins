@@ -10,6 +10,18 @@
         "\"daily\""
       ],
       "timeoutSec": 40
+    },
+    {
+      "capability": "tool.weather.get",
+      "input": {
+        "city": "Lisboa",
+        "language": "pt"
+      },
+      "contains": [
+        "Portugal",
+        "\"daily\""
+      ],
+      "timeoutSec": 40
     }
   ]
 }

@@ -6,9 +6,10 @@ setup**.
 
 | Capability | Input | Result |
 |---|---|---|
-| `tool.weather.get` | `city`, and either `date` or `startDate`/`endDate` (all `YYYY-MM-DD`) | The city it found (name, country, coordinates), the period, and one entry per day: `minTemp`, `maxTemp` (°C), `weatherCode` and `weatherDescription` (clear sky, rain, thunderstorm…) |
+| `tool.weather.get` | `city`, optionally `language` (of the name, e.g. `pt`), and either `date` or `startDate`/`endDate` (all `YYYY-MM-DD`) | The city it found (name, country, coordinates), the period, and one entry per day: `minTemp`, `maxTemp` (°C), `weatherCode` and `weatherDescription` (clear sky, rain, thunderstorm…) |
 
-- The city is found with Open-Meteo's geocoding, in any language.
+- The city is found with Open-Meteo's geocoding, by its name in `language` (this computer's language when not
+  given) and in English. Of the places with that name, the most populous is used.
 - With no date, **today** means today in the city's own time zone, not the server's.
 - Open-Meteo forecasts about 16 days ahead. A date beyond that, or in the past, is an error that
   says so, so the agent does not invent a forecast.
