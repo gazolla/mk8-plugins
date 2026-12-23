@@ -31,7 +31,7 @@ public final class GoogleOAuth {
 
     static volatile String AUTH_URL  = "https://accounts.google.com/o/oauth2/v2/auth";
     static volatile String TOKEN_URL = "https://oauth2.googleapis.com/token";
-    static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
+    static final HttpClient HTTP = PqTls.http().connectTimeout(Duration.ofSeconds(15)).build();
     static final SecureRandom RANDOM = new SecureRandom();
 
     /** Google refused the refresh token (revoked, expired, or a "Testing" app's 7-day limit). */

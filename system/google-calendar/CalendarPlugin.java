@@ -6,6 +6,7 @@
 //SOURCES ../../../../kernel/Log.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginConfig.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginBase.java
+//SOURCES ../../helpers/PqTls.java
 //SOURCES ../../helpers/Workspace.java
 //SOURCES ../../helpers/KernelClient.java
 //SOURCES ../../helpers/SecretClient.java
@@ -59,7 +60,7 @@ public class CalendarPlugin {
     static final String SCOPE = "https://www.googleapis.com/auth/calendar";
     static volatile String API = "https://www.googleapis.com/calendar/v3";
     static volatile String REVOKE = "https://oauth2.googleapis.com/revoke";
-    static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
+    static final HttpClient HTTP = PqTls.http().connectTimeout(Duration.ofSeconds(15)).build();
 
     /**
      * The vault, swappable in the tests: (key, conversation) — the vault answers with that conversation's

@@ -2,6 +2,7 @@
 //JAVA 26+
 //DEPS com.fasterxml.jackson.core:jackson-databind:2.17.2
 //SOURCES ../../../../helpers/BootHelper.java
+//SOURCES ../../helpers/PqTls.java
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -28,7 +29,7 @@ import java.util.*;
 public class TelegramSetup {
 
     static final ObjectMapper MAPPER = new ObjectMapper();
-    static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
+    static final HttpClient HTTP = PqTls.http().connectTimeout(Duration.ofSeconds(8)).build();
     static final String TOKEN = "TELEGRAM_BOT_TOKEN", USERS = "TELEGRAM_ALLOWED_USERS";
     /** Telegram's address. Not configurable from outside: the token goes nowhere else (tests set it in-process). */
     static String api = "https://api.telegram.org";

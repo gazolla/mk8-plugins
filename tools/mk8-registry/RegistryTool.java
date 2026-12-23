@@ -6,6 +6,7 @@
 //SOURCES ../../../../kernel/Log.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginConfig.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginBase.java
+//SOURCES ../../helpers/PqTls.java
 //SOURCES ../../helpers/KernelClient.java
 //SOURCES ../../helpers/Net.java
 //SOURCES ../../helpers/Workspace.java
@@ -44,6 +45,7 @@ import java.util.zip.ZipOutputStream;
  */
 public class RegistryTool {
 
+    static final boolean PQ_TLS = PqTls.enable();              // before Net and RegistryClient make their HttpClient
     static final String PREFIX = "capability.tool.registry.";
     static final Pattern ID = Pattern.compile("[a-z0-9][a-z0-9-]{1,62}");
     static final Pattern VERSION = Pattern.compile("\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?");

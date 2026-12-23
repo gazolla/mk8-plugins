@@ -1,6 +1,7 @@
 // Shared helper — HTTPS JSON/REST/GraphQL client with Vault secret lookup and SSRF guard.
 // No JBang header (not an entry point). Included via //SOURCES ../../helpers/ApiClient.java.
 //SOURCES Net.java
+//SOURCES PqTls.java
 //SOURCES SecretClient.java
 //SOURCES ToolKit.java
 
@@ -42,6 +43,8 @@ public final class ApiClient {
 
     public static volatile Transport transport = ApiClient::sendPublic;
     public static volatile SecretLookup secretLookup = SecretClient::get;
+
+    static { PqTls.enable(); }                                  // before Net makes its HttpClient
 
     private ApiClient() {}
 

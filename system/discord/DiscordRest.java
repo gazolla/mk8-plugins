@@ -37,7 +37,7 @@ final class DiscordRest {
 
     final String base;
     final Supplier<String> token;
-    final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+    final HttpClient http = PqTls.http().connectTimeout(Duration.ofSeconds(10)).build();
     /** Bucket key → when it may be called again (epoch ms). */
     final Map<String, Long> blockedUntil = new ConcurrentHashMap<>();
     volatile long globalUntil = 0;

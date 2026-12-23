@@ -6,6 +6,7 @@
 //SOURCES ../../../../kernel/KernelEvent.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginConfig.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginBase.java
+//SOURCES ../../helpers/PqTls.java
 //SOURCES ../../helpers/SecretClient.java
 //SOURCES ../../helpers/ToolKit.java
 
@@ -53,6 +54,7 @@ public class PostgresTool {
     );
 
     public static void main(String[] args) throws Exception {
+        PqTls.enable();
         config = PluginConfig.load("plugin.json");
         PluginBase.run("plugin.json", KernelEvent.DEFAULT_SOCKET, PostgresTool::handle);
     }

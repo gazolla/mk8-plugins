@@ -9,6 +9,7 @@
 //SOURCES ../../../../kernel/Log.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginConfig.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginBase.java
+//SOURCES ../../helpers/PqTls.java
 //SOURCES ../../helpers/SecretClient.java
 //SOURCES ../../helpers/Workspace.java
 //SOURCES ../../helpers/Net.java
@@ -96,6 +97,7 @@ public class GmailTool {
             "capability.tool.gmail.unsubscribe", GmailTool::unsubscribe);
 
     public static void main(String[] args) throws Exception {
+        PqTls.enable();
         KernelEvent.initLogging();
         config = PluginConfig.load("plugin.json");
         PluginBase.run("plugin.json", KernelEvent.DEFAULT_SOCKET, GmailTool::handle);
