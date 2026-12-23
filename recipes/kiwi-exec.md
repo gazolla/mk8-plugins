@@ -1,13 +1,13 @@
 # Kiwi Exec — Founder & Executive Chief of Staff
 
-A lean operational assistant designed for founders, executives, and freelancers running on Telegram, Discord, or the terminal. Intentionally omits software code-generation agents (`coder`, `creator`) for a focused footprint while connecting Gmail, Todoist, Notion, Obsidian, audio voice memos, and PDF/image documents.
+A lean operational assistant designed for founders, executives, and freelancers running on Telegram or the terminal. Intentionally omits software code-generation agents (`coder`, `creator`) for a focused footprint while connecting Gmail, Todoist, Notion, Obsidian, audio voice memos, and PDF/image documents.
 
 ## 1. Included Plugins
 
 | Role | Plugins |
 | :--- | :--- |
 | **Front door & agents** | `assistant`, `planner`, `researcher`, `steward`, `troubleshooter`, `writer` |
-| **Channels & triggers** | `console`, `telegram`, `discord`, `dashboard`, `gmail-watch` (IMAP IDLE alerts) |
+| **Channels & triggers** | `console`, `telegram`, `dashboard`, `gmail-watch` (IMAP IDLE alerts) |
 | **Mail, tasks & notes** | `gmail`, `email-sender-tool`, `tool-todoist`, `tool-notion`, `tool-obsidian` |
 | **Documents, media & web** | `tool-pdf`, `tool-vision`, `tool-audio`, `tool-render`, `tool-firecrawl`, `tool-browser`, `tool-search`, `rss-news-tool`, `tool-compute`, `tool-filesystem`, `tool-datetime`, `tool-weather` |
 | **Platform & safety** | `vault`, `budget`, `context`, `heartbeat`, `workflow`, `triage`, `plugin-installer`, `mk8-registry`, `mcp` |

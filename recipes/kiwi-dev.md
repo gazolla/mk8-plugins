@@ -7,7 +7,7 @@ A purpose-built Kiwi recipe for software engineers, SREs, and technical founders
 | Role | Plugins |
 | :--- | :--- |
 | **Front door & agents** | `assistant`, `coder`, `creator`, `operator` (uses websites; stops before any step that cannot be undone; keeps routines), `planner`, `researcher`, `steward`, `troubleshooter`, `writer` |
-| **Channels & observability** | `console`, `telegram`, `discord`, `dashboard` |
+| **Channels & observability** | `console`, `telegram`, `dashboard` |
 | **Code & docs** | `tool-browser` (read a page, act on the sites you allow, routines, page watchers), `tool-github`, `tool-context7`, `tool-firecrawl`, `tool-search`, `tool-filesystem`, `tool-compute`, `tool-pdf`, `tool-render`, `tool-datetime` |
 | **Errors, issues & infra** | `tool-sentry`, `tool-linear`, `tool-railway`, `tool-cloudflare` |
 | **Databases** | `tool-postgres` (read/write), `tool-sqlite` (workspace SQLite + CSV import/export) |
