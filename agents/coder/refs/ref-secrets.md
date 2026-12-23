@@ -40,7 +40,7 @@ Add `//SOURCES ../../helpers/SecretClient.java` to the usual kernel sources, and
 
 ```java
 ///usr/bin/env jbang "$0" "$@" ; exit $?
-//JAVA 21+
+//JAVA 26+
 //DEPS com.fasterxml.jackson.core:jackson-databind:2.17.2
 //DEPS com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.17.2
 //SOURCES ../../../../kernel/KernelEvent.java

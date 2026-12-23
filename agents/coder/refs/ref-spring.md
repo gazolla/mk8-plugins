@@ -9,7 +9,7 @@ Auto-configures embedded Tomcat, Jackson, and all Spring MVC infrastructure.
 
 ```java
 ///usr/bin/env jbang "$0" "$@" ; exit $?
-//JAVA 21+
+//JAVA 26+
 //DEPS org.springframework.boot:spring-boot-starter-web:3.3.5
 
 import org.springframework.boot.SpringApplication;
@@ -119,4 +119,4 @@ jbang -Dserver.port=8081 MyService.java
 | `spring-boot-starter-data-jpa:3.3.5` | JPA + Hibernate |
 | `spring-boot-starter-security:3.3.5` | Auth + authorization |
 
-Spring Boot 3.x requires Java 17+. With `//JAVA 21+` in JBang it works fine.
+Spring Boot 3.x requires Java 17+. With `//JAVA 26+` in JBang it works fine.

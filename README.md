@@ -18,7 +18,7 @@ mk8-plugins/
 
 ## Prerequisites
 
-- **JDK 21+**
+- **JDK 26+**
 - **[JBang](https://www.jbang.dev/download/)**
 - An **MK8** platform checkout (auto-detected from `--mk8 <path>`, `MK8_ROOT`, `../MK8`, or `~/.mk8/platform`)
 

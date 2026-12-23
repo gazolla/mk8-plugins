@@ -17,7 +17,7 @@ be confirmed from them, list it under `issues` (approved: no) instead of reading
      `handle()`, so the `catch` can reply with the event's correlation.
 
 4. **MK8 conventions** (`mk8-conventions.md` is the reference):
-   - The JBang header: `///usr/bin/env jbang …`, `//JAVA 21+`, `//DEPS`, and `//SOURCES` with a
+   - The JBang header: `///usr/bin/env jbang …`, `//JAVA 26+`, `//DEPS`, and `//SOURCES` with a
      space after the keyword and **four** `../` for a Kiwi plugin (`../../../../kernel/KernelEvent.java`).
    - Only `KernelEvent` / `PluginBase` / `PluginConfig` from the kernel — no `Event`, `BasePlugin`,
      `import dev.mk8.*` or `config.get(...)`.

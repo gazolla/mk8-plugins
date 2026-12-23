@@ -9,7 +9,7 @@ Eclipse Paho is the standard Java client.
 
 ```java
 ///usr/bin/env jbang "$0" "$@" ; exit $?
-//JAVA 21+
+//JAVA 26+
 //DEPS com.fasterxml.jackson.core:jackson-databind:2.17.2
 //DEPS com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.17.2
 //DEPS org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5

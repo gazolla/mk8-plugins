@@ -8,7 +8,7 @@ No extra //DEPS needed. Java 21 virtual threads make blocking I/O as scalable as
 
 ```java
 ///usr/bin/env jbang "$0" "$@" ; exit $?
-//JAVA 21+
+//JAVA 26+
 //DEPS com.fasterxml.jackson.core:jackson-databind:2.17.2
 //DEPS com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.17.2
 //SOURCES ../../../../kernel/KernelEvent.java

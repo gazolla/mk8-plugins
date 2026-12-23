@@ -29,7 +29,7 @@ Kiwi, checked, from [mk8.tools](https://mk8.tools).
 
 ### The easy way
 
-The installer sets up JDK 21+, git, JBang, the MK8 platform and this Kiwi, then runs the
+The installer sets up JDK 26+, git, JBang, the MK8 platform and this Kiwi, then runs the
 onboarding:
 
 ```powershell
@@ -44,7 +44,7 @@ the installer again updates MK8 and keeps your Kiwi.
 
 ### From a clone of MK8
 
-You need JDK 21+ and [JBang](https://www.jbang.dev/download/):
+You need JDK 26+ and [JBang](https://www.jbang.dev/download/):
 
 ```bash
 git clone https://github.com/gazolla/MK8.git
