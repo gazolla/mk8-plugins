@@ -6,6 +6,7 @@
 //SOURCES ../../../../kernel/Log.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginConfig.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginBase.java
+//SOURCES ../../helpers/PqTls.java
 //SOURCES ../../helpers/Workspace.java
 //SOURCES ../../helpers/Gmail.java
 
@@ -507,6 +508,7 @@ public class GmailWatchPlugin {
     static final AtomicBoolean started = new AtomicBoolean();
 
     public static void main(String[] args) throws Exception {
+        PqTls.enable();
         KernelEvent.initLogging();
         baseConfig = PluginConfig.load("plugin.json").raw().path("config");
         load();

@@ -5,6 +5,7 @@
 //SOURCES ../../../../kernel/KernelEvent.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginConfig.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginBase.java
+//SOURCES ../../helpers/PqTls.java
 //SOURCES ../../helpers/SecretClient.java
 //SOURCES ../../helpers/Workspace.java
 
@@ -41,7 +42,7 @@ public class AudioTool {
     static final String DEFAULT_LANGUAGE = "pt-BR";
     static final long MAX_BYTES = 25L * 1024 * 1024;
     static final int MAX_SPEECH_CHARS = 4000;
-    static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
+    static final HttpClient HTTP = PqTls.http().connectTimeout(Duration.ofSeconds(15)).build();
 
     public static void main(String[] args) throws Exception {
         System.out.println("[TOOL-AUDIO] Starting. Transcribe: " + STT_MODEL + " · speak: " + TTS_MODEL + " · workspace: " + Workspace.ROOT);

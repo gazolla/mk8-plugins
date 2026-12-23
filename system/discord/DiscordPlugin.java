@@ -6,6 +6,7 @@
 //SOURCES ../../../../kernel/Log.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginConfig.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginBase.java
+//SOURCES ../../helpers/PqTls.java
 //SOURCES ../../helpers/Channel.java
 //SOURCES ../../helpers/ChatRender.java
 //SOURCES ../../helpers/Pairing.java
@@ -529,7 +530,7 @@ public class DiscordPlugin {
         return f;
     }
 
-    static final HttpClient DOWNLOADS = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(10))
+    static final HttpClient DOWNLOADS = PqTls.http().connectTimeout(java.time.Duration.ofSeconds(10))
             .followRedirects(HttpClient.Redirect.NEVER).build();
 
     // ── Interactions: slash commands, buttons, the secret modal ───────────────

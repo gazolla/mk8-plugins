@@ -17,6 +17,7 @@ import java.util.regex.*;
  * //SOURCES, shared helpers included. What the platform's own code reads or gives (the socket, the
  * logs, the workspace…) belongs to the platform and needs no declaration; that list comes from the
  * MK8 checkout, not from here, and so does the list of basic system variables (PATH…).
+ * Also: shared/PqTls.java is the same file as the platform's.
  *
  * Usage: jbang tests/EnvDeclarationTests.java [--mk8 <path>]
  */
@@ -44,6 +45,9 @@ public class EnvDeclarationTests {
             try (var s = Files.list(repo.resolve(bucket))) { dirs = s.filter(d -> Files.isRegularFile(d.resolve("plugin.json"))).sorted().toList(); }
             for (Path dir : dirs) { plugins++; problems.addAll(problems(dir, platform)); }
         }
+        Path core = mk8.resolve("helpers/PqTls.java"), ours = repo.resolve("shared/PqTls.java");
+        if (Files.isRegularFile(core) && !Files.readAllLines(core).equals(Files.readAllLines(ours)))
+            problems.add("shared/PqTls.java is not the same as MK8's helpers/PqTls.java: change both together");
         problems.forEach(p -> System.out.println("  FAIL  " + p));
         System.out.println("[ENV] " + plugins + " plugins, " + problems.size() + " problem(s)");
         if (plugins == 0 || !problems.isEmpty()) System.exit(1);

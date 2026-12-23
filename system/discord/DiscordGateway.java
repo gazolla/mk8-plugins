@@ -176,7 +176,7 @@ final class DiscordGateway {
     volatile WebSocket socket;
     volatile boolean stopped = false;
     final AtomicLong generation = new AtomicLong();
-    final HttpClient http = HttpClient.newHttpClient();
+    final HttpClient http = PqTls.http().build();
 
     /** Sends a frame now (presence, a beat); false when not connected. */
     boolean send(String frame) {

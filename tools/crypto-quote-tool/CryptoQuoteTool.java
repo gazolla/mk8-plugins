@@ -5,6 +5,7 @@
 //SOURCES ../../../../kernel/KernelEvent.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginConfig.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginBase.java
+//SOURCES ../../helpers/PqTls.java
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.OutputStream;
@@ -37,7 +38,7 @@ public class CryptoQuoteTool {
     // DIA API base URL — free, no API key required
     static final String DIA_QUOTATION_URL = "https://api.diadata.org/v1/quotation/";
 
-    static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+    static final HttpClient HTTP = PqTls.http().connectTimeout(Duration.ofSeconds(10)).build();
 
     // Built-in name-to-symbol mapping for popular cryptocurrencies
     static final Map<String, String> NAME_TO_SYMBOL = Map.ofEntries(

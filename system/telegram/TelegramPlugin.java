@@ -7,6 +7,7 @@
 //SOURCES ../../../../kernel/Log.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginConfig.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginBase.java
+//SOURCES ../../helpers/PqTls.java
 //SOURCES ../../helpers/Channel.java
 //SOURCES ../../helpers/Workspace.java
 //SOURCES ../../helpers/KernelClient.java
@@ -183,6 +184,7 @@ public class TelegramPlugin {
     // ── Main ──────────────────────────────────────────────────────────────────
 
     public static void main(String[] args) throws Exception {
+        PqTls.enable();
         var cfg = PluginConfig.load("plugin.json");
         pluginId = cfg.id();
         loadVisualConfig(cfg.raw());

@@ -7,6 +7,7 @@
 //SOURCES ../../../../kernel/KernelEvent.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginConfig.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginBase.java
+//SOURCES ../../helpers/PqTls.java
 //SOURCES ../../helpers/Workspace.java
 //SOURCES ../../helpers/Net.java
 //SOURCES ../../helpers/Chromium.java
@@ -71,6 +72,7 @@ public class BrowserTool {
     static final Path    WORKSPACE = Workspace.ROOT;
 
     public static void main(String[] args) throws Exception {
+        PqTls.enable();
         Files.createDirectories(WORKSPACE);
         System.out.println("[TOOL-BROWSER] Starting. Workspace: " + WORKSPACE);
         Chromium.closeAtExit();

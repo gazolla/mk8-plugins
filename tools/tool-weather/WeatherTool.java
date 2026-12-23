@@ -5,6 +5,7 @@
 //SOURCES ../../../../kernel/KernelEvent.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginConfig.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginBase.java
+//SOURCES ../../helpers/PqTls.java
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.OutputStream;
@@ -30,7 +31,7 @@ import java.util.Map;
  */
 public class WeatherTool {
 
-    static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+    static final HttpClient HTTP = PqTls.http().connectTimeout(Duration.ofSeconds(10)).build();
     static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(20);
 
     public static void main(String[] args) throws Exception {

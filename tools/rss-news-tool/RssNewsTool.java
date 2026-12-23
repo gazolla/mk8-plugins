@@ -5,6 +5,7 @@
 //SOURCES ../../../../kernel/KernelEvent.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginConfig.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginBase.java
+//SOURCES ../../helpers/PqTls.java
 //SOURCES ../../helpers/Net.java
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -82,6 +83,7 @@ public class RssNewsTool {
     static final Pattern HTML_CHARSET = Pattern.compile("<meta[^>]+charset\\s*=\\s*[\"']?([\\w.:-]+)", Pattern.CASE_INSENSITIVE);
 
     public static void main(String[] args) throws Exception {
+        PqTls.enable();
         PluginBase.run("plugin.json", KernelEvent.DEFAULT_SOCKET, RssNewsTool::handle);
     }
 
