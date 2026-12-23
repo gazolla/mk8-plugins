@@ -31,7 +31,7 @@ Google Calendar; Discord; lists, photos, voice, charts, weather, news.
 
 ## 2. Install
 
-You need JDK 21+ and [JBang](https://www.jbang.dev/download/):
+You need JDK 26+ and [JBang](https://www.jbang.dev/download/):
 
 ```bash
 git clone https://github.com/gazolla/MK8.git

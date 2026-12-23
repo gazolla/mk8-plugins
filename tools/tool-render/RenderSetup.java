@@ -1,5 +1,5 @@
 ///usr/bin/env jbang "$0" "$@" ; exit $?
-//JAVA 21+
+//JAVA 26+
 //DEPS com.microsoft.playwright:playwright:1.65.2
 //SOURCES ../../helpers/ChromiumSetup.java
 //SOURCES ../../helpers/Chromium.java

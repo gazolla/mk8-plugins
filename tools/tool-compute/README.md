@@ -3,8 +3,8 @@
 Language models are bad at arithmetic and at reading 5,000-row files. With this tool the agent
 writes a short Java program, runs it, and reads back only what it prints. You get exact numbers
 (percent change, averages, sums, money with `BigDecimal`, date math, statistics), and large data
-stays in files instead of flooding the conversation. **No setup.** It needs **Java 25** (the
-program is a Java 25 compact source).
+stays in files instead of flooding the conversation. **No setup.** It needs **Java 26+** (the
+program is a Java compact source).
 
 | Capability | Input | Result |
 |---|---|---|
@@ -28,7 +28,7 @@ Libraries: Jackson, commons-csv and commons-math3 (statistics, regression).
 - **The run.** A separate JVM limited to the `java.base` module, 256 MB of memory, 30 seconds,
   and an empty environment (so no secret leaks in). The inputs are *copied* into the run's own
   folder: the workspace itself is never handed over.
-- **The gate is a text check, not an operating-system sandbox** (Java 25 has no SecurityManager).
+- **The gate is a text check, not an operating-system sandbox** (Java has no SecurityManager any more).
   It is a strong filter for agent-written code. It is not a jail for hostile code.
 - Each run (code, inputs, output) is kept in `logs/compute/<id>` for 7 days, then deleted.
 

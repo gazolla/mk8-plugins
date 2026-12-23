@@ -13,7 +13,7 @@ As of 2025 it may be at `1.0.0-beta` or later — check Maven Central.
 
 ```java
 ///usr/bin/env jbang "$0" "$@" ; exit $?
-//JAVA 21+
+//JAVA 26+
 //DEPS com.fasterxml.jackson.core:jackson-databind:2.17.2
 //DEPS com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.17.2
 //DEPS dev.langchain4j:langchain4j:0.36.2

@@ -9,7 +9,7 @@ Starts fast, supports GraalVM native, Jakarta EE annotations.
 
 ```java
 ///usr/bin/env jbang "$0" "$@" ; exit $?
-//JAVA 21+
+//JAVA 26+
 //DEPS io.quarkus.platform:quarkus-bom:3.15.1@pom
 //DEPS io.quarkus:quarkus-rest
 //DEPS io.quarkus:quarkus-rest-jackson

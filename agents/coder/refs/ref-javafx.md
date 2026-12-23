@@ -9,7 +9,7 @@ Use for system plugins that open a desktop window (dashboard, monitor, control p
 
 ```java
 ///usr/bin/env jbang "$0" "$@" ; exit $?
-//JAVA 21+
+//JAVA 26+
 //DEPS com.fasterxml.jackson.core:jackson-databind:2.17.2
 //DEPS com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.17.2
 //DEPS org.openjfx:javafx-controls:21.0.2

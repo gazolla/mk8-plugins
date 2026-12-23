@@ -1,5 +1,5 @@
 ///usr/bin/env jbang "$0" "$@" ; exit $?
-//JAVA 25+
+//JAVA 26+
 //DEPS com.fasterxml.jackson.core:jackson-databind:2.17.2
 //DEPS com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.17.2
 //DEPS org.apache.commons:commons-csv:1.10.0
@@ -25,7 +25,7 @@ import java.util.regex.*;
  * data stays in files; only what the program prints comes back to the conversation.
  *
  * Capability: tool.compute
- *   input  code (a Java 25 compact source: statements, or methods with void main()) or source (a
+ *   input  code (a Java compact source: statements, or methods with void main()) or source (a
  *          workspace .java file with that code); inputs (workspace files the program reads with
  *          In.text/lines/json/csv); output (a workspace file that receives what it prints)
  *   result what the program printed (the first 4000 characters)
@@ -36,7 +36,7 @@ import java.util.regex.*;
  * inputs copied in (the workspace itself is never handed over). Libraries: only those of LIBS,
  * always on the classpath; a //DEPS line is accepted only when it names one of them.
  *
- * The gate is a text check, not an operating-system sandbox (Java 25 has no SecurityManager): the
+ * The gate is a text check, not an operating-system sandbox (Java has no SecurityManager any more): the
  * code may use computation (java.lang, java.util, java.math, java.time, java.text and the LIBS) and
  * In; it may not name files, network, processes, reflection, native access, class loading, the
  * environment or system properties. Each run is kept in logs/compute/<id> for 7 days (code, inputs,
@@ -277,7 +277,7 @@ public class ComputeTool {
 
     static void compile(Path job) throws Exception {
         var javac = javax.tools.ToolProvider.getSystemJavaCompiler();
-        if (javac == null) throw new IllegalStateException("no Java compiler in this JVM (a JDK 25 is needed, not a JRE)");
+        if (javac == null) throw new IllegalStateException("no Java compiler in this JVM (a JDK is needed, not a JRE)");
         Files.createDirectories(job.resolve("classes"));
         ByteArrayOutputStream errors = new ByteArrayOutputStream();
         int rc = javac.run(null, errors, errors, "-proc:none", "-nowarn", "-encoding", "UTF-8",
