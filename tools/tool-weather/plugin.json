@@ -20,6 +20,10 @@
           "type" : "string",
           "description" : "City name to search weather for"
         },
+        "language" : {
+          "type" : "string",
+          "description" : "Language the city name is written in, as an ISO 639-1 code (e.g. pt for 'Lisboa' or 'Londres'). Default: this computer's language, then English."
+        },
         "date" : {
           "type" : "string",
           "description" : "Single date for forecast (format YYYY-MM-DD). Overrides startDate/endDate if provided."

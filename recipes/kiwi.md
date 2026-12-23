@@ -160,7 +160,7 @@ jbang tests/Smoke.java                      # Setup, build every file, run every
 jbang tests/KernelTests.java                # one suite; each tests/*Tests.java runs the same way
 jbang tests/RoutingEval.java                # live: where the assistant sends each request (real model, several minutes; passes at 90%)
 jbang mk8 health t-check                    # environment, kernel, capabilities, workspace
-jbang mk8 dev t-check --assert-capability context.status    # a live one: tools register on first use, so assert them after an --invoke
+jbang mk8 dev t-check --assert-capability chat.respond    # a live one: tools register on first use, so assert them after an --invoke
 jbang mk8 dev t-check --invoke tool.weather.get '{"city":"Lisbon"}'
 jbang mk8 dev t-check --prompt "what time is it?"
 ```

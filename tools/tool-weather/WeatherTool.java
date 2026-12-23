@@ -15,18 +15,22 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
  * WeatherTool — daily forecast for a city (Open-Meteo, no API key).
  *
- * Capability: tool.weather.get {city, date? | startDate?, endDate?}
+ * Capability: tool.weather.get {city, language?, date? | startDate?, endDate?}
  * Dates are YYYY-MM-DD; with none, "today" is today in the city's own time zone.
  */
 public class WeatherTool {
@@ -73,30 +77,12 @@ public class WeatherTool {
             }
 
             // Step 1: Geocode city to get lat/lon
-            String geoUrl = "https://geocoding-api.open-meteo.com/v1/search?name="
-                    + URLEncoder.encode(city, StandardCharsets.UTF_8)
-                    + "&count=1&language=en&format=json";
-
-            HttpRequest geoReq = HttpRequest.newBuilder()
-                    .uri(URI.create(geoUrl))
-                    .timeout(REQUEST_TIMEOUT)
-                    .GET()
-                    .build();
-
-            HttpResponse<String> geoResp = HTTP.send(geoReq, HttpResponse.BodyHandlers.ofString());
-            if (geoResp.statusCode() != 200) {
-                error(event, "Geocoding API returned HTTP " + geoResp.statusCode(), out);
-                return;
-            }
-
-            JsonNode geoData = KernelEvent.MAPPER.readTree(geoResp.body());
-            JsonNode results = geoData.path("results");
-            if (!results.isArray() || results.isEmpty()) {
+            JsonNode location = locate(city, input.path("language").asText(""));
+            if (location == null) {
                 error(event, "City not found: " + city, out);
                 return;
             }
 
-            JsonNode location = results.get(0);
             double lat = location.path("latitude").asDouble();
             double lon = location.path("longitude").asDouble();
             String resolvedCity = location.path("name").asText(city);
@@ -171,6 +157,35 @@ public class WeatherTool {
         } catch (Exception e) {
             error(event, e, out);
         }
+    }
+
+    /**
+     * The city's place in Open-Meteo's geocoding, or null. A search knows a city by its name in one language only
+     * ("Lisboa" searched in English is a village in Mozambique), so it is searched in {@code language} (this
+     * computer's when not given) and in English; of the places with exactly that name, the most populous.
+     */
+    static JsonNode locate(String city, String language) throws Exception {
+        List<JsonNode> found = new ArrayList<>();
+        for (String lang : new LinkedHashSet<>(List.of(language.isBlank() ? Locale.getDefault().getLanguage() : language.strip(), "en"))) {
+            HttpResponse<String> r = HTTP.send(HttpRequest.newBuilder(URI.create("https://geocoding-api.open-meteo.com/v1/search?name="
+                    + URLEncoder.encode(city, StandardCharsets.UTF_8) + "&count=10&format=json&language=" + URLEncoder.encode(lang, StandardCharsets.UTF_8)))
+                    .timeout(REQUEST_TIMEOUT).GET().build(), HttpResponse.BodyHandlers.ofString());
+            if (r.statusCode() != 200) throw new IllegalStateException("Geocoding API returned HTTP " + r.statusCode());
+            KernelEvent.MAPPER.readTree(r.body()).path("results").forEach(found::add);
+        }
+        return pick(city, found);
+    }
+
+    /** Of the places named exactly {@code city} the most populous; with none, the search's own first choice. */
+    static JsonNode pick(String city, List<JsonNode> found) {
+        return found.stream().filter(p -> plain(p.path("name").asText()).equals(plain(city)))
+                .max(Comparator.comparingLong(p -> p.path("population").asLong(0)))
+                .orElse(found.isEmpty() ? null : found.getFirst());
+    }
+
+    /** Without accents and case: "Sao Paulo" is "São Paulo". */
+    static String plain(String name) {
+        return Normalizer.normalize(name.strip(), Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
     }
 
     static String isoDate(String value, String field) {
