@@ -31,7 +31,7 @@ Kiwi, checked, from [mk8.tools](https://mk8.tools).
 
 Compared with the [`kiwi`](https://mk8.tools/recipes/kiwi) recipe, it adds the three family
 plugins and leaves out what a household rarely needs: the plugin-making agents (`creator`,
-`coder`), Discord, MCP, crypto prices, RSS and the calculator.
+`coder`), MCP, crypto prices, RSS and the calculator.
 
 ## 2. Install
 

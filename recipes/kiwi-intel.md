@@ -9,7 +9,7 @@ Designed for recurring research, scraping, market monitoring, and client reporti
 | **Front door & agents** | `assistant`, `planner`, `researcher`, `steward`, `troubleshooter`, `writer` |
 | **Collection & documents** | `tool-firecrawl`, `tool-search`, `tool-browser`, `rss-news-tool`, `tool-pdf`, `tool-vision` |
 | **Storage & exact compute** | `tool-sqlite` (read/write, CSV import/export), `tool-compute`, `tool-filesystem`, `tool-datetime` |
-| **Publishing & delivery** | `tool-render` (charts & paginated PDFs), `tool-notion`, `tool-obsidian`, `gmail`, `email-sender-tool`, `telegram`, `discord`, `console`, `dashboard` |
+| **Publishing & delivery** | `tool-render` (charts & paginated PDFs), `tool-notion`, `tool-obsidian`, `gmail`, `email-sender-tool`, `telegram`, `console`, `dashboard` |
 | **Platform & safety** | `vault`, `budget`, `context`, `heartbeat`, `workflow`, `triage`, `plugin-installer`, `mk8-registry`, `mcp` |
 
 ## 2. Install & Configure
