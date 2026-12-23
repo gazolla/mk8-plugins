@@ -56,7 +56,7 @@ O mesmo texto vale nos quatro projetos; ao mudá-lo, atualize os quatro.
 | **mk8-plugins** | `jbang scripts/Test.java --mk8 ../MK8` |
 | **mk8-tools** | `mvn -B test`; se mexer no banco, também com Postgres, indicado em `MK8_TEST_DATABASE_URL` (sem ela, esses testes são pulados) |
 | **mk8-enterprise** | `jbang tests/EnterpriseTests.java` e `jbang tests/HardeningTests.java` |
-| **Bancada** | `jbang BenchRunner.java`, em `C:\Java\mk8-bench`, com o servidor do mk8-tools no ar |
+| **Bancada** | `jbang tests/bench/BenchRunner.java`, no mk8-enterprise, com os quatro projetos lado a lado; ela liga e desliga o servidor sozinha |
 | **Smoke** | `jbang tests/Smoke.java`, no MK8 |
 
 ### 3.4 Cuidados com a máquina
@@ -79,7 +79,7 @@ Com tudo passando, e antes do commit:
 1. Revise o diff e adicione os arquivos **pelo nome**. Nunca inclua segredos nem arquivos do usuário que não fazem parte da mudança.
 2. Commit com mensagem que explique o motivo.
 3. Push do branch, merge na `main` e push da `main`.
-4. Confira o CI, onde houver. Se falhar, a tarefa não terminou.
+4. Confira o CI do projeto (os quatro têm). Se falhar, a tarefa não terminou. Ele não substitui os testes locais: roda depois do push.
 5. Apague o branch, local e remoto.
 
 **Atenção:** o push na `main` do **mk8-tools** coloca a nova versão do **site** no ar automaticamente. Ele não publica plugins nem receitas (veja a seção 6).
