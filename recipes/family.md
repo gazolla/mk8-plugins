@@ -2,7 +2,7 @@
 
 One Kiwi for a whole household. Everyone talks to it in their own private conversations — and,
 if you like, in a group with all of you — and each person's things stay theirs: their files,
-lists, reminders, e-mail and calendar. Kiwi keeps the shared things too: the family's shopping
+lists, reminders and e-mail. Kiwi keeps the shared things too: the family's shopping
 list, medicines with confirmation, chores in turns, birthdays, secret santa, family polls and
 messages between people with read receipts.
 
@@ -25,7 +25,7 @@ Kiwi, checked, from [mk8.tools](https://mk8.tools).
 | **The front door** | `assistant` — the agent everyone talks to; it knows who is talking |
 | **The team** | `researcher`, `writer`, `planner`, `steward` (long-term goals), `troubleshooter` |
 | **Channels** | `console` (the admin's terminal), `telegram` (everyone: private chats and a family group) |
-| **Each person's own** | `gmail`, `gmail-watch`, `email-sender-tool`, `google-calendar` — every person connects their own account |
+| **Each person's own** | `gmail`, `gmail-watch`, `email-sender-tool` — every person connects their own account |
 | **Tools** | `tool-lists` (shopping, pantry, "where is…"), `tool-vision` (photos), `tool-audio` (voice), `tool-search`, `tool-browser` (read a page, watch one for a change), `tool-weather`, `tool-datetime`, `tool-filesystem`, `tool-render` |
 | **Keeping it safe and running** | `vault`, `budget`, `workflow`, `heartbeat`, `triage`, `context`, `plugin-installer` + `mk8-registry`, `dashboard` |
 
@@ -138,8 +138,7 @@ private chat.
 | "Pizza or sushi tonight?" in the group | a quick vote (60 min) |
 | "What did the family decide?" | a short summary of the result |
 
-**Each person's own e-mail and calendar.** "Connect my e-mail" / "Connect my calendar" — in a
-private chat; the key is kept as that person's, and nobody else's requests use it. "What is
+**Each person's own e-mail.** "Connect my e-mail" — in a private chat; the key is kept as that person's, and nobody else's requests use it. "What is
 connected?" / "Disconnect my e-mail".
 
 **The family's memory.** "Remember that Rex's vaccine is in March", said in the group or "for the
@@ -152,7 +151,7 @@ A person with the role child is never an admin, and gets:
 
 - **Gentle talk**: simple words for her age, nothing adult or scary; serious things (health,
   fear, someone bothering her) gently taken to her guardians.
-- **No sending outside the house** (by default): e-mail, calendar invites and the like are
+- **No sending outside the house** (by default): e-mail and the like are
   refused for her — Kiwi tells her to ask her guardian and offers to leave the guardian a message
   with what she wants.
 - **Quiet hours** (21:00–07:00 by default): if she writes then, she gets a 🌙 time-to-rest reply
@@ -164,7 +163,7 @@ An admin changes them in words: "Bia may use Kiwi until 9:30 pm", "No quiet hour
 
 ## 7. Privacy, in short
 
-- Each person's files, lists, goals, reminders, e-mail and calendar are theirs alone.
+- Each person's files, lists, goals, reminders and e-mail are theirs alone.
 - A space's things are seen by its members only.
 - Kiwi never talks about one person to another, and in a group nothing personal is said.
 - Approvals, keys, installs and people are admin things, and only in private.
