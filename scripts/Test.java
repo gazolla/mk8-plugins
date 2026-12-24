@@ -38,6 +38,9 @@ public class Test {
         Set<String> mcpAndTriage = Set.of("mcp", "triage");                  // McpEnvTests checks the two together
         boolean runMcp = filter.isEmpty() || filter.stream().anyMatch(mcpAndTriage::contains);
         if (!stageFilter.isEmpty() && runMcp) stageFilter.addAll(mcpAndTriage);
+        Set<String> skill = Set.of("skill-library", "context", "researcher");  // SkillTests runs the three together
+        boolean runSkill = filter.isEmpty() || filter.contains("skill-library");
+        if (!stageFilter.isEmpty() && runSkill) stageFilter.addAll(skill);
 
         int exitCode = Stage.runJbang(repo, "tests/EnvDeclarationTests.java", "--mk8", mk8.toString());
         if (exitCode != 0) System.exit(exitCode);
@@ -61,6 +64,8 @@ public class Test {
                 exitCode = Stage.runJbang(stage, "tests/GoogleCalendarTests.java");
             if (exitCode == 0 && (filter.isEmpty() || filter.contains("discord")))
                 exitCode = Stage.runJbang(stage, "tests/DiscordTests.java");
+            if (exitCode == 0 && runSkill)
+                exitCode = Stage.runJbang(stage, "tests/SkillTests.java");
             if (exitCode == 0 && runMcp)
                 exitCode = Stage.runJbang(stage, "tests/McpEnvTests.java");
             if (exitCode == 0) System.out.println("\n[TEST] ALL CHECKS PASSED");
