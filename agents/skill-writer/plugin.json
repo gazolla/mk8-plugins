@@ -2,7 +2,7 @@
   "id": "skill-writer",
   "type": "agent",
   "version": "1.0.0",
-  "requires": {"platform": ">=1.1.0", "plugins": ["skill-library"]},
+  "requires": {"platform": ">=1.2.0", "plugins": ["skill-library"]},
   "description": "Writes a skill: a short procedure, with the only tools it may use, for a kind of request that keeps coming back. It only keeps a candidate in the skill-library; nobody uses it until it is approved.",
   "lifecycle": {
     "mode": "on-demand",
@@ -32,7 +32,7 @@
       "description": "Turn a way that worked, for a kind of request that keeps coming back, into a skill: a procedure an agent will follow, with the only tools it may use. It is kept as a candidate, which nobody uses yet. Answers OUTCOME: candidate (id and version) or OUTCOME: needs_tool (text is not enough, and why). Team card — owns: writing down how a kind of request is done, as a skill; delivers: OUTCOME candidate · needs_tool; ask it for: a need that repeats and already has a way that worked, or the owner asking the team to learn how to do something it just did; not for: doing the request itself, building a tool; how to call: theme = the general need, goal = the owner's words, path = the capabilities called, in order, and what each input needs, evidence = what the result showed; when my result comes back: candidate → it waits, not in use yet; needs_tool → a capability of its own is the way; does not: do the task, approve or start using a skill.",
       "version": "1.0.0",
       "replyEvent": "capability.result",
-      "allowedCallers": ["assistant", "troubleshooter"],
+      "allowedCallers": ["assistant", "troubleshooter", "skill-guard"],
       "inputSchema": {
         "required": ["theme", "goal", "path"],
         "optional": ["evidence", "refusal"],
@@ -41,7 +41,7 @@
           "goal":     { "type": "string", "description": "The request it comes from, in the owner's own words" },
           "path":     { "type": "string", "description": "What worked: the capabilities in the order they were called, exactly as the catalog lists them, and what each input needs" },
           "evidence": { "type": "string", "description": "What the results showed: how to know it worked" },
-          "refusal":  { "type": "string", "description": "Only when an earlier skill for this need was suspended: its id and the reason" }
+          "refusal":  { "type": "string", "description": "Only when an earlier skill for this need was suspended, or refused after its trial: its id and the reason" }
         }
       },
       "outputSchema": {

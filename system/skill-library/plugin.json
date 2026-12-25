@@ -2,7 +2,7 @@
   "id": "skill-library",
   "type": "system",
   "version": "1.0.0",
-  "requires": { "platform": ">=1.1.0" },
+  "requires": { "platform": ">=1.2.0" },
   "description": "Keeps the skills (procedures the owner approved, each with the only tools it may use) and gives an agent, before it starts a task, the one that fits. Needs the kernel's SkillScopeInterceptor: without it no skill is delivered.",
   "lifecycle": { "mode": "persistent" },
   "skillProvider": true,
@@ -14,6 +14,7 @@
     "neverAllow": ["tool.plugin.", "tool.skill."],
     "proposeFor": ["researcher", "writer", "operator", "coder"],
     "minCases": 3,
+    "correctableBy": "skill-guard",
     "catalogTimeoutMs": 5000,
     "lessons": { "capability": "context.load", "input": { "scope": "lessons" }, "timeoutMs": 7000 }
   },
@@ -38,7 +39,7 @@
     },
     {
       "name": "skill.list",
-      "description": "The skills the team has: id, agent, theme, version, status and, when there is one, the reason. candidate: proposed by an agent, in use by nobody; active; replaced by a newer version; suspended; refused by the owner.",
+      "description": "The skills the team has: id, agent, theme, version, status and, when there is one, the reason. candidate: proposed by an agent, in use by nobody; active; replaced by a newer version; suspended; refused.",
       "version": "1.0.0",
       "triggerEvent": "capability.skill.list",
       "replyEvent": "capability.result",
@@ -90,18 +91,38 @@
       "tags": ["skill-writing"]
     },
     {
+      "name": "skill.activate",
+      "description": "Put to use a candidate, or a version approved before, in the place of the version its agent uses now. Only the text with this sha256: another is refused. Asking for it does not approve it.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.skill.activate",
+      "replyEvent": "capability.result",
+      "allowedCallers": ["skill-guard"],
+      "inputSchema": {
+        "required": ["id", "version", "sha256"],
+        "properties": {
+          "id": { "type": "string", "description": "The skill's id (skill.list)" },
+          "version": { "type": "integer" },
+          "sha256": { "type": "string", "description": "Of the text that was tried and approved" }
+        }
+      },
+      "outputSchema": { "properties": { "result": { "type": "object" } } },
+      "exclusive": true,
+      "bidWeight": 1.0,
+      "tags": ["skill-guard"]
+    },
+    {
       "name": "skill.block",
-      "description": "Stop using a skill, when the owner asks for it: it is suspended at once, even for a task already using it, which may call no more tools. {id, reason}. It does not undo what was already done. A candidate is refused: no other is proposed for the same need.",
+      "description": "Stop using a skill, when the owner asks for it or it goes wrong: it is suspended at once, even for a task already using it, which may call no more tools. {id, reason}. It does not undo what was already done. A candidate is refused: no other is proposed for the same need.",
       "version": "1.0.0",
       "triggerEvent": "capability.skill.block",
       "replyEvent": "capability.result",
       "guarded": true,
-      "allowedCallers": ["assistant"],
+      "allowedCallers": ["assistant", "skill-guard"],
       "inputSchema": {
         "required": ["id", "reason"],
         "properties": {
           "id": { "type": "string", "description": "The skill's id (skill.list)" },
-          "reason": { "type": "string", "description": "Why, in the owner's words" }
+          "reason": { "type": "string", "description": "Why; when the owner asks, in their words" }
         }
       },
       "outputSchema": { "properties": { "result": { "type": "object" } } },
@@ -110,7 +131,7 @@
       "tags": ["skill"]
     }
   ],
-  "subscribes": ["capability.skill.load", "capability.skill.list", "capability.skill.get", "capability.skill.propose", "capability.skill.block", "capability.bid.request"],
+  "subscribes": ["capability.skill.load", "capability.skill.list", "capability.skill.get", "capability.skill.propose", "capability.skill.activate", "capability.skill.block", "system.catalog.ready", "capability.bid.request"],
   "publishes": ["capability.register", "capability.invoke", "skill.proposed", "capability.result", "capability.error", "capability.bid.response", "skill.changed", "system.error"],
   "launch": { "name": "SkillLibrary", "command": ["jbang", "SkillLibrary.java"], "order": 20, "delayAfterMs": 0 }
 }

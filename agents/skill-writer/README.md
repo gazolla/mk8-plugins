@@ -16,8 +16,8 @@ An agent of the [Kiwi](https://github.com/gazolla/MK8) team, run by the MK8 agen
 |---|---|---|
 | `agent.skill.write` | `theme`, `goal`, `path`, `evidence?`, `refusal?` | Write the skill and keep it as a candidate, or say that text is not enough (`needs_tool`) |
 
-Only the assistant (the owner asks the team to learn something it just did) and the troubleshooter (a need
-that repeats) may call it.
+Only the assistant (the owner asks the team to learn something it just did), the troubleshooter (a need
+that repeats) and the skill-guard (one correction, after a trial that failed) may call it.
 
 ## What it needs
 
@@ -27,15 +27,12 @@ that repeats) may call it.
 - An LLM: `anthropic/claude-sonnet-5.5` through `openrouter` (fallback: `openai/gpt-6.1-terra`), with the
   application's provider key. Change the model in `plugin.json` → `llm`.
 
-The [tool-skill-trial](../../tools/tool-skill-trial/README.md) can try a skill, but asking for the trial of each
-candidate, and the owner's approval, are planned and **not implemented**: for now a candidate only waits.
+The [skill-guard](../../system/skill-guard/README.md) has each candidate tried and asks the owner. Without it a
+candidate only waits.
 
 ## Install
 
-Not published yet, and in no recipe. From a copy of the
-[mk8-plugins repository](https://github.com/gazolla/mk8-plugins), into an application you already have in MK8's
-`projects/` (here `my-kiwi`):
-
-```bash
-jbang scripts/Lab.java --app my-kiwi --plugin skill-library,skill-writer
-```
+It needs MK8 1.2.0 or newer. Ask Kiwi: *"install the skill-writer plugin from the registry"*. The `mk8-registry` tool
+fetches it from [mk8.tools](https://mk8.tools/plugins/skill-writer), checks its sha256, and the plugin installer
+builds it on an isolated kernel before it goes live. It brings the
+`skill-library` with it.

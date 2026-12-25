@@ -1,0 +1,50 @@
+{
+  "id": "skill-guard",
+  "type": "system",
+  "version": "1.0.0",
+  "requires": { "platform": ">=1.2.0", "plugins": ["skill-library", "tool-skill-trial", "budget"] },
+  "description": "Decides about the skills, by rules and with no LLM: has each candidate tried, asks the owner before one is used, and stops one that goes wrong in use.",
+  "lifecycle": { "mode": "persistent" },
+
+  "guard": {
+    "checkEverySeconds": 60,
+    "answerSeconds": 30,
+    "keepDecisions": 200,
+    "trial": { "minutes": 45, "attempts": 2, "from": "tool-skill-trial" },
+    "correctable": ["outside", "few"],
+    "autoApprove": [],
+    "use": { "deviations": 2, "failures": 2, "lastMissions": 5 },
+    "writer": { "capability": "agent.skill.write", "seconds": 600 },
+    "messages": {
+      "ask": "O {agent} aprendeu um procedimento para «{theme}». Usa só: {tools}. No ensaio acertou {with} de {of} casos, contra {without} de {of} sem ele. Passos escritos pela equipe: «{steps}». Posso ativar?",
+      "active": "🎓 O {agent} já usa o procedimento «{theme}» (v{version}). Para parar, diga \"suspenda a habilidade {id}\".",
+      "notActivated": "⚠️ O procedimento «{theme}» foi aprovado, mas não entrou em uso: {reason}",
+      "suspended": "⚠️ Suspendi o procedimento «{theme}» (v{version}) do {agent}: {reason}. {now}",
+      "back": "Voltou a versão {back}, já aprovada antes.",
+      "none": "O {agent} volta a trabalhar sem ele.",
+      "deviations": "tentou {n} vezes uma ferramenta que ele não permite",
+      "failures": "falhou em {n} das últimas {of} tarefas"
+    }
+  },
+
+  "capabilities": [
+    {
+      "name": "skill.guard.status",
+      "description": "What the guard is doing about the skills: the ones waiting (trial, the owner's answer) and why, how each one in use has gone, and the last decisions with their reasons. {id?}: only that skill.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.skill.guard.status",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "optional": ["id"],
+        "properties": { "id": { "type": "string", "description": "The skill's id (skill.list)" } }
+      },
+      "outputSchema": { "properties": { "result": { "type": "object" } } },
+      "exclusive": true,
+      "bidWeight": 1.0,
+      "tags": ["skill"]
+    }
+  ],
+  "subscribes": ["capability.skill.guard.status", "capability.bid.request", "capability.result", "capability.error", "skill.proposed", "skill.trial.finished", "skill.mission.finished", "approval.decided"],
+  "publishes": ["capability.register", "capability.invoke", "capability.result", "capability.error", "capability.bid.response", "owner.notify"],
+  "launch": { "name": "SkillGuard", "command": ["jbang", "SkillGuard.java"], "order": 25, "delayAfterMs": 0 }
+}

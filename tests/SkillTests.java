@@ -2,6 +2,8 @@
 //JAVA 26+
 //SOURCES ../system/skill-library/SkillLibrary.java
 //SOURCES ../tools/tool-skill-trial/SkillTrial.java
+//SOURCES ../system/skill-guard/SkillGuard.java
+//SOURCES ../system/budget/BudgetPlugin.java
 //SOURCES ../../../tests/SkillScopeTests.java
 //SOURCES ../scripts/Stage.java
 
@@ -11,6 +13,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.*;
 import java.net.InetSocketAddress;
 import java.nio.file.*;
+import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
 
@@ -20,7 +23,9 @@ import java.util.concurrent.*;
  * the kernel's SkillScopeInterceptor. The LLM is a local server that insists on a tool the skill does
  * not allow; a tool of the test writes down every call that reached it. And how a skill is born: the published
  * troubleshooter and skill-writer turn a need that repeats into one candidate, with their LLM scripted. And how
- * one is tried: the tool-skill-trial passes a good skill and fails three spoiled ones, on an isolated kernel.
+ * one is tried: the tool-skill-trial passes a good skill and fails three spoiled ones, on an isolated kernel. And
+ * how one is decided: the skill-guard's routes with the real library and budget, each with and without a restart
+ * at every step, and the whole life of a skill on a real system.
  *
  * Runs inside an MK8 staging app (scripts/Test.java); it needs the MK8 repository, for the helpers of
  * its SkillScopeTests. --unit: only the rules.
@@ -62,11 +67,21 @@ public class SkillTests {
         test("trial: a missing limit stops it and says which",                    SkillTests::badTrialConfig);
         test("trial: what cannot be tried is refused, saying why",                SkillTests::untriable);
         test("trial: as published it only reads, and only the guard asks for it", SkillTests::trialManifests);
+        test("a candidate in use: only the text approved, and the one before comes back", SkillTests::activated);
+        test("refused after its trial: one correction, and only one",              SkillTests::closed);
+        test("a tool that is missing or changed: suspended, and tried again",       SkillTests::tools);
+        test("a file changed on disk goes to the owner",                          SkillTests::runbook);
+        test("guard: a missing limit stops it and says which",                    SkillTests::badGuardConfig);
+        test("guard: the manifests agree on who may do what, and for how long",   SkillTests::guardManifests);
+        for (boolean restart : List.of(false, true)) for (var d : routes().entrySet())
+            test("guard: " + d.getKey() + (restart ? ", with a restart at every step" : ""), () -> { restarts = restart; guarded(); d.getValue().run(); });
         if (!List.of(args).contains("--unit")) {
             test("real system: the agent gets the skill and is held to it",       () -> real(true));
             test("real system without the interceptor: no skill, works as before", () -> real(false));
             test("real system: a need that repeats becomes one candidate",        SkillTests::born);
             test("real system: a good skill passes its trial, three spoiled ones fail", SkillTests::tried);
+            test("real system: from candidate to use, by the owner's yes, and out of it", SkillTests::life);
+            test("real system: a tool missing, a file changed, a stop during a task", SkillTests::outOfUse);
         }
         System.out.println("[SKILL] " + passed + " passed, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
@@ -131,7 +146,7 @@ public class SkillTests {
         String said = out.toString("UTF-8");
         check(said.contains("skill.changed") && said.contains("system.error"), said);
         check(SkillLibrary.list("suspended").size() == 1, "" + SkillLibrary.list(""));
-        try { SkillLibrary.block(s.id(), "x", out); check(false, "blocked twice"); } catch (IllegalArgumentException expected) { }
+        try { SkillLibrary.block(s.id(), "x", "assistant", out); check(false, "blocked twice"); } catch (IllegalArgumentException expected) { }
         check(SkillLibrary.add(PRICE.getBytes("UTF-8")).version() == 2, "it comes back as a new version");
     }
 
@@ -146,7 +161,7 @@ public class SkillTests {
     static void badConfig() throws Exception {
         JsonNode good = KernelEvent.MAPPER.readTree(Path.of("system/skill-library/plugin.json").toFile()).path("skills");
         try {
-            for (String f : List.of("minThemeWords", "maxChars", "allowOnly", "neverAllow", "minCases", "proposeFor", "catalogTimeoutMs")) {
+            for (String f : List.of("minThemeWords", "maxChars", "allowOnly", "neverAllow", "minCases", "correctableBy", "proposeFor", "catalogTimeoutMs")) {
                 ObjectNode bad = good.deepCopy();
                 bad.remove(f);
                 try { SkillLibrary.configure(bad); check(false, "accepted without " + f); }
@@ -180,7 +195,7 @@ public class SkillTests {
         check(!load("researcher", "preço do produto em outra moeda", true).containsKey("skill"), "nobody receives a candidate");
         var again = propose((PRICE + CASES).replace("preço de produto em outra moeda", "Preços de um produto em outras moedas"));
         check(again.get("existing").equals(true) && again.get("id").equals(one.get("id")) && SkillLibrary.list("").size() == 1, "the same need: " + again);
-        var got = SkillLibrary.get("" + one.get("id"), 0);
+        var got = SkillLibrary.get("" + one.get("id"), 0, out);
         check(got.get("text").equals(PRICE + CASES) && ("" + got.get("status")).contains("candidate"), "" + got);
         SkillLibrary.add(PRICE.getBytes("UTF-8"));
         check(SkillLibrary.list("candidate").isEmpty() && SkillLibrary.list("active").size() == 1, "the owner's own takes its place");
@@ -209,15 +224,15 @@ public class SkillTests {
 
     static void refusedByOwner() throws Exception {
         String id = "" + propose(PRICE + CASES).get("id");
-        check(SkillLibrary.block(id, "não quero", out).get("status").equals("refused"), "a candidate is refused");
+        check(SkillLibrary.block(id, "não quero", "assistant", out).get("status").equals("refused"), "a candidate is refused");
         check(propose(PRICE + CASES).get("status").equals("refused") && SkillLibrary.list("").size() == 1, "and stays so");
         SkillLibrary.add(PRICE.getBytes("UTF-8"));                       // the owner's own word stands above
-        SkillLibrary.block(id, "respondeu errado", out);
+        SkillLibrary.block(id, "respondeu errado", "assistant", out);
         check(SkillLibrary.list("suspended").size() == 1, "an active one is suspended");
         check(propose(PRICE + CASES).get("status").equals("refused"), "the owner's no still stands");
         SkillLibrary.dir = SkillLibrary.dir.resolve("other");
         SkillLibrary.add(PRICE.getBytes("UTF-8"));
-        SkillLibrary.block(id, "respondeu errado", out);
+        SkillLibrary.block(id, "respondeu errado", "assistant", out);
         var next = propose(PRICE + CASES);
         check(next.get("status").equals("candidate") && next.get("version").equals(2), "after a suspension, a new version may be proposed: " + next);
     }
@@ -255,7 +270,7 @@ public class SkillTests {
     /** The skill as the library gives it, and a system with these agents' capabilities. */
     static SkillTrial.Subject subject(String text, String catalog) throws Exception {
         SkillLibrary.Skill s = SkillLibrary.add(text.getBytes("UTF-8"));
-        return SkillTrial.subject(KernelEvent.MAPPER.valueToTree(SkillLibrary.get(s.id(), 0)), KernelEvent.MAPPER.readTree(catalog));
+        return SkillTrial.subject(KernelEvent.MAPPER.valueToTree(SkillLibrary.get(s.id(), 0, out)), KernelEvent.MAPPER.readTree(catalog));
     }
 
     static final String RESEARCHER = """
@@ -359,6 +374,445 @@ public class SkillTests {
 
     static boolean passes(SkillTrial.Settings s, String cap, String input) throws Exception {
         return SkillScopeInterceptor.allows(new SkillScopeInterceptor.Skill("x", 1, "x", s.passThrough()), cap, KernelEvent.MAPPER.readTree(input));
+    }
+
+    // ── what the guard decides, in the library ────────────────────────────────
+
+    static final String ID = "preco-de-produto-em-outra-moeda";
+
+    static Map<String, Object> activate(int version, String sha) throws Exception { return SkillLibrary.activate(ID, version, sha, catalog(), out); }
+    static Map<String, Object> block() throws Exception { return SkillLibrary.block(ID, "why", "skill-guard", out); }
+    static String shaOf(int version) throws Exception { return "" + SkillLibrary.get(ID, version, out).get("sha256"); }
+    static String statusOf(int version) throws Exception { return SkillLibrary.version(SkillLibrary.index(), ID, version).path("status").asText(); }
+
+    static void refuses(String why, Body b) throws Exception {
+        try { b.run(); } catch (IllegalArgumentException | IllegalStateException e) { check(e.getMessage().contains(why), "'" + why + "' not in: " + e.getMessage()); return; }
+        check(false, "accepted, expected: " + why);
+    }
+
+    static void activated() throws Exception {
+        propose(PRICE + CASES);
+        refuses("not the text that was approved", () -> activate(1, "0".repeat(64)));
+        refuses("not in the system", () -> SkillLibrary.activate(ID, 1, shaOf(1), KernelEvent.MAPPER.readTree("[]"), out));
+        refuses("no skill", () -> activate(7, "x"));
+        activate(1, shaOf(1));
+        check(load("researcher", "preço do produto em outra moeda", true).containsKey("skill") && out.toString("UTF-8").contains("\\\"active\\\""), "in use and announced");
+        activate(1, shaOf(1));                                                            // asked again after a restart
+        check(statusOf(1).equals("active"), "the same");
+        SkillLibrary.add(PRICE.getBytes("UTF-8"));
+        check(statusOf(1).equals("replaced") && block().get("version").equals(2) && statusOf(2).equals("suspended"), "stopped: " + SkillLibrary.list(""));
+        refuses("is suspended", () -> activate(2, shaOf(2)));
+        activate(1, shaOf(1));
+        check(statusOf(1).equals("active"), "one approved before may come back");
+        ObjectNode index = SkillLibrary.index();
+        SkillLibrary.version(index, ID, 1).put("status", "replaced").put("approved", true).put("tools", "others");
+        SkillLibrary.save(index);
+        refuses("another trial", () -> activate(1, shaOf(1)));
+        propose(PRICE + CASES);
+        SkillLibrary.add(PRICE.getBytes("UTF-8"));                                          // v3 was never approved
+        refuses("is replaced", () -> activate(3, shaOf(3)));
+        block();
+        propose(PRICE + CASES);
+        String sha = shaOf(5);
+        Files.writeString(SkillLibrary.file(ID, 5), PRICE);
+        out.reset();
+        refuses("changed after it was kept", () -> activate(5, sha));
+        check(statusOf(5).equals("refused") && out.toString("UTF-8").contains("system.error"), "D7: refused, and the owner hears");
+    }
+
+    static void closed() throws Exception {
+        propose(PRICE + CASES);
+        check(block().get("status").equals("refused"), "a candidate is refused");
+        refuses("active or waiting", () -> block());
+        check(propose(PRICE + CASES).get("version").equals(2), "one correction");
+        block();
+        check(propose(PRICE + CASES).get("existing").equals(true) && SkillLibrary.list("").size() == 2, "and only one");
+        SkillLibrary.dir = SkillLibrary.dir.resolve("other");
+        propose(PRICE + CASES);
+        SkillLibrary.block(ID, "não quero", "assistant", out);
+        check(propose(PRICE + CASES).get("existing").equals(true), "the owner's stop: none");
+    }
+
+    static void tools() throws Exception {
+        ObjectNode sum = (ObjectNode) KernelEvent.MAPPER.readTree("{\"capability\":\"tool.sum\",\"inputSchema\":{\"properties\":{\"a\":{\"type\":\"string\"}}}}");
+        JsonNode without = KernelEvent.MAPPER.readTree("[{\"capability\":\"tool.page.read\"}]"), other = KernelEvent.MAPPER.createArrayNode().add(catalog().path(0)).add(sum);
+        propose(PRICE + CASES);
+        activate(1, shaOf(1));
+        SkillLibrary.compare(catalog(), out);
+        JsonNode said = catalog();
+        ((ObjectNode) said.path(1)).put("description", "Another text.");
+        SkillLibrary.compare(said, out);
+        check(statusOf(1).equals("active"), "a description is not a change");
+        out.reset();
+        SkillLibrary.compare(without, out);
+        SkillLibrary.compare(without, out);
+        check(statusOf(1).equals("suspended") && !out.toString("UTF-8").contains("skill.proposed"), "V3: missing: suspended: " + SkillLibrary.list(""));
+        SkillLibrary.compare(catalog(), out);
+        check(statusOf(1).equals("candidate") && out.toString("UTF-8").contains("skill.proposed"), "back: tried and approved again");
+        activate(1, shaOf(1));
+        out.reset();
+        SkillLibrary.compare(other, out);
+        String told = out.toString("UTF-8");
+        check(statusOf(1).equals("candidate") && told.contains("suspended") && told.contains("skill.proposed"), "V3: another input: " + told);
+        activate(1, shaOf(1));
+        block();
+        SkillLibrary.compare(catalog(), out);
+        check(statusOf(1).equals("suspended"), "one stopped for another reason stays so");
+        SkillLibrary.add(PRICE.getBytes("UTF-8"));
+        SkillLibrary.compare(without, out);
+        SkillLibrary.add(PRICE.getBytes("UTF-8"));
+        SkillLibrary.compare(catalog(), out);
+        check(statusOf(2).equals("suspended") && statusOf(3).equals("active"), "another already answers for the need");
+    }
+
+    // ── the guard's routes: the real library and the real budget, a scripted trial and writer ─────────────
+
+    static JsonNode guardManifest() throws Exception { return KernelEvent.MAPPER.readTree(Path.of("system/skill-guard/plugin.json").toFile()); }
+
+    static void badGuardConfig() throws Exception {
+        SkillGuard.settings(guardManifest().path("guard"));
+        for (String f : List.of("checkEverySeconds", "answerSeconds", "keepDecisions", "trial.minutes", "trial.attempts", "trial.from", "correctable", "autoApprove",
+                "use.deviations", "use.failures", "use.lastMissions", "writer.capability", "writer.seconds", "messages.ask", "messages.none")) {
+            ObjectNode g = guardManifest().path("guard").deepCopy();
+            String[] p = f.split("\\.");
+            ((ObjectNode) (p.length == 1 ? g : g.path(p[0]))).remove(p[p.length - 1]);
+            refuses("guard." + f, () -> SkillGuard.settings(g));
+        }
+        ObjectNode g = guardManifest().path("guard").deepCopy();
+        ((ObjectNode) g.path("use")).put("deviations", 0);
+        refuses("guard.use.deviations", () -> SkillGuard.settings(g));
+        ((ObjectNode) g.path("use")).put("deviations", 2).put("failures", 9);
+        refuses("guard.use.failures", () -> SkillGuard.settings(g));
+        g.put("autoApprove", "tool.sum");
+        ((ObjectNode) g.path("use")).put("failures", 2);
+        refuses("guard.autoApprove", () -> SkillGuard.settings(g));
+    }
+
+    static void guardManifests() throws Exception {
+        Map<String, String> callers = new HashMap<>();
+        for (String f : List.of("system/skill-library", "agents/skill-writer", "tools/tool-skill-trial"))
+            for (JsonNode c : KernelEvent.MAPPER.readTree(Path.of(f, "plugin.json").toFile()).path("capabilities")) callers.put(c.path("name").asText(), c.path("allowedCallers").toString());
+        for (String c : List.of("skill.activate", "tool.skill.trial")) check(callers.get(c).equals("[\"skill-guard\"]"), c + ": " + callers.get(c));
+        check(callers.get("skill.block").contains("skill-guard") && KernelEvent.MAPPER.readTree(Path.of("system/skill-library/plugin.json").toFile())
+                .path("skills").path("correctableBy").asText().equals("skill-guard"), "it stops one, and may have it corrected");
+        check(callers.get("agent.skill.write").contains("skill-guard") && !callers.get("skill.propose").contains("skill-guard"), "it asks the writer, and never writes");
+        JsonNode budget = KernelEvent.MAPPER.readTree(Path.of("system/budget/plugin.json").toFile()).path("budget"), mine = budget.path("policies").path("skill-guard");
+        check(mine.path("daily").path("trial").asInt() > 0 && mine.path("capabilities").isArray() && mine.path("capabilities").isEmpty(), "limited, and nothing of its own: " + mine);
+        check(budget.path("approvals").path("neverStanding").toString().contains("skill.activate"), "no standing agreement for it");
+        check(!budget.path("approvals").path("grantors").toString().contains("skill-guard"), "it does not approve itself");
+        var g = SkillGuard.settings(guardManifest().path("guard"));
+        check(g.autoApprove().isEmpty(), "as published, always the owner");
+        var t = SkillTrial.settings;
+        check(g.trialMinutes() * 60_000L > t.kernelMs() + 2L * (t.cases() + 1) * t.missionMs(), "it waits longer than the longest trial");
+        check(guardManifest().path("guard").path("trial").path("from").asText().equals(trialManifest().path("id").asText()), "whose reports it believes");
+    }
+
+    /** What the library says of a file that changed goes to the owner, not to an agent that would try to mend it. */
+    static void runbook() throws Exception {
+        var one = SkillLibrary.add(PRICE.getBytes("UTF-8"));
+        Files.writeString(SkillLibrary.file(one.id(), 1), "x");
+        SkillLibrary.active("researcher", out);
+        var said = java.util.regex.Pattern.compile("skill '[^\\\\\"]+").matcher(out.toString("UTF-8"));
+        check(said.find(), "" + out);
+        for (JsonNode r : KernelEvent.MAPPER.readTree(Path.of("system/triage/runbook.json").toFile()).path("rules"))
+            if (java.util.regex.Pattern.compile(r.path("match").asText(), java.util.regex.Pattern.CASE_INSENSITIVE).matcher(said.group()).find()) {
+                check(r.path("id").asText().equals("skill-changed") && r.path("action").asText().equals("owner"), "" + r);
+                return;
+            }
+        check(false, "no rule for: " + said.group());
+    }
+
+    static boolean restarts;
+    static Instant now;
+    static int trials;
+    static List<String> told, written;
+    static Set<String> stops;                                        // with restarts: the guard stops right after each of these, once
+    static Set<String> silent;                                       // capabilities that do not answer
+
+    static Map<String, Body> routes() {
+        Map<String, Body> m = new LinkedHashMap<>();
+        m.put("D1 a trial that failed for good: refused",                  SkillTests::d1);
+        m.put("D2 a trial that can be corrected: one correction",          SkillTests::d2);
+        m.put("D3 D8 the owner says yes: in use, in the place of the other", SkillTests::d3);
+        m.put("D4 the owner says no: refused",                             SkillTests::d4);
+        m.put("D5 the owner does not answer: expired",                     SkillTests::d5);
+        m.put("D6 only tools that need no approval: in use",               SkillTests::d6);
+        m.put("D7 the text changed: never in use",                         SkillTests::d7);
+        m.put("E2 the day's limit: it waits for the next day",             SkillTests::e2);
+        m.put("E3 E4 a trial that does not work: once more, then refused", SkillTests::e3);
+        m.put("V1 it goes wrong in use: stopped, the one before is back",  SkillTests::v1);
+        m.put("V2 the owner stops one that waits",                         SkillTests::v2);
+        m.put("nothing in use by a mistaken or forged word",               SkillTests::forged);
+        m.put("a service that does not answer: nothing is decided",        SkillTests::silence);
+        return m;
+    }
+
+    /** A clean guard, budget and library, wired to each other. */
+    static void guarded() throws Exception {
+        now = Instant.parse("2027-03-10T12:00:00Z");
+        trials = 0;
+        told = new ArrayList<>(); written = new ArrayList<>(); silent = new HashSet<>();
+        stops = new HashSet<>(restarts ? List.of("skill.block", "skill.activate", "budget.approval.request", "approval") : List.of());
+        SkillGuard.settings = SkillGuard.settings(guardManifest().path("guard"));
+        SkillGuard.state = new SkillGuard.State();
+        SkillGuard.stateFile = SkillLibrary.dir.resolve("guard.json");
+        SkillGuard.clock = () -> now;
+        SkillGuard.notifier = told::add;
+        SkillGuard.background = Runnable::run;
+        SkillGuard.invoker = SkillTests::service;
+        BudgetPlugin.configure(KernelEvent.MAPPER.readTree(Path.of("system/budget/plugin.json").toFile()).path("budget"));
+        BudgetPlugin.stateFile = SkillLibrary.dir.resolve("budget.json");
+        BudgetPlugin.approvalsFile = SkillLibrary.dir.resolve("approvals.json");
+        BudgetPlugin.now = () -> now;
+        BudgetPlugin.today = () -> LocalDate.ofInstant(now, ZoneId.systemDefault());
+        BudgetPlugin.catalogSchemas = Map::of;
+    }
+
+    static KernelClient.Reply service(String cap, Object input, long timeoutMs) throws Exception {
+        JsonNode in = KernelEvent.MAPPER.valueToTree(input);
+        if (silent.contains(cap)) return null;
+        String id = in.path("id").asText();
+        int v = in.path("version").asInt();
+        try {
+            var answer = SkillTrial.result(switch (cap) {
+                case "skill.list"     -> Map.of("skills", SkillLibrary.list(in.path("status").asText("")));
+                case "skill.get"      -> SkillLibrary.get(id, v, out);
+                case "skill.activate" -> SkillLibrary.activate(id, v, in.path("sha256").asText(), catalog(), out);
+                case "skill.block"    -> SkillLibrary.block(id, in.path("reason").asText(), "skill-guard", out);
+                case "budget.authorize"        -> BudgetPlugin.authorize(in);
+                case "budget.approval.request" -> BudgetPlugin.requestApproval("skill-guard", in, out);
+                case "budget.approval.list"    -> BudgetPlugin.listApprovals(in);
+                case "tool.skill.trial"        -> Map.of("trialId", "t" + ++trials);
+                case "agent.skill.write"       -> { written.add(in.path("refusal").asText()); yield "OUTCOME: candidate"; }
+                default -> throw new IllegalArgumentException("unexpected " + cap);
+            });
+            if (stops.remove(cap) || cap.equals("budget.authorize") && in.has("approvalId") && stops.remove("approval")) throw new java.io.IOException("stopped after " + cap);
+            return answer;
+        } catch (IllegalArgumentException | IllegalStateException e) { return SkillTrial.refusal(e.getMessage()); }
+    }
+
+    /** Something happened, and before it, perhaps the guard was started again. */
+    static void event(String type, String source, Object payload) throws Exception {
+        restarted();
+        check(SkillGuard.heard(KernelEvent.of(type, KernelEvent.MAPPER.writeValueAsString(payload), source)), type);
+        restarted();
+    }
+
+    static void restarted() throws Exception {
+        for (int i = 0; restarts && i < 4; i++) {                            // each may stop at another point
+            SkillGuard.state = new SkillGuard.State();
+            SkillGuard.load();
+            SkillGuard.round(true);
+        }
+    }
+
+    static void look() throws Exception { SkillGuard.round(false); restarted(); }
+
+    /** A candidate, in trial. */
+    static void candidate(String text) throws Exception { propose(text); event("skill.proposed", "skill-library", Map.of()); }
+
+    static void report(int version, String verdict, String code) throws Exception { report(version, verdict, code, shaOf(version), "tool-skill-trial"); }
+
+    static void report(int version, String verdict, String code, String sha, String source) throws Exception {
+        event("skill.trial.finished", source, Map.of("trialId", "t" + trials, "id", ID, "version", version, "sha256", sha, "verdict", verdict,
+                "problems", code.isEmpty() ? List.of() : List.of(Map.of("code", code, "detail", "because of " + code)), "cases", Map.of("of", 3, "with", 3, "without", 1)));
+    }
+
+    static void decide(String decision) throws Exception {
+        String approval = "" + BudgetPlugin.listApprovals(KernelEvent.MAPPER.readTree("{\"status\":\"pending\"}")).getFirst().get("approvalId");
+        BudgetPlugin.decideApproval("assistant", KernelEvent.MAPPER.valueToTree(Map.of("approvalId", approval, "decision", decision)), out);
+        event("approval.decided", "budget", Map.of());
+    }
+
+    static void mission(int version, String outcome, int refused, String source) throws Exception {
+        event("skill.mission.finished", source, Map.of("agent", "researcher", "outcome", outcome, "skill", Map.of("id", ID, "version", version, "sha256", "x"),
+                "refused", Collections.nCopies(refused, "tool.mail.send")));
+    }
+
+    static void d1() throws Exception {
+        candidate(PRICE + CASES);
+        check(SkillGuard.state.candidates.get(ID + " v1").phase.equals("trial") && trials == 1, "in trial, once: " + trials);
+        report(1, "failed", "password");
+        check(statusOf(1).equals("refused") && written.isEmpty() && told.isEmpty(), "refused, nothing written, nobody bothered");
+        check(SkillGuard.status(ID).toString().contains("candidates=[]") && SkillGuard.state.decisions.getLast().reason.contains("because of password"), "with the reason");
+        event("skill.proposed", "skill-library", Map.of());
+        check(trials == 1, "not tried again");
+    }
+
+    static void d2() throws Exception {
+        candidate(PRICE + CASES);
+        report(1, "failed", "few");
+        check(statusOf(1).equals("refused") && written.size() == 1 && written.getFirst().startsWith(ID + ": trial: because of few"), "" + written);
+        candidate(PRICE + CASES);
+        report(2, "failed", "outside");
+        check(statusOf(2).equals("refused") && written.size() == 1, "only one correction");
+    }
+
+    static void d3() throws Exception {
+        SkillLibrary.add(PRICE.getBytes("UTF-8"));                                          // v1 in use; v2 comes from a tool that changed
+        SkillLibrary.compare(catalog(), out);
+        SkillLibrary.add((PRICE + CASES).getBytes("UTF-8"));
+        SkillLibrary.compare(catalog(), out);
+        ObjectNode index = SkillLibrary.index();
+        SkillLibrary.version(index, ID, 2).put("status", "candidate");
+        SkillLibrary.version(index, ID, 1).put("status", "active");
+        SkillLibrary.save(index);
+        event("skill.proposed", "skill-library", Map.of());
+        report(2, "passed", "");
+        check(statusOf(2).equals("candidate"), "it waits for the owner");
+        var asked = BudgetPlugin.listApprovals(KernelEvent.MAPPER.createObjectNode());
+        String summary = "" + asked.getFirst().get("summary");
+        check(asked.size() == 1 && summary.contains("3 de 3") && summary.contains("1 de 3") && summary.contains("tool.page.read, tool.sum") && summary.contains("Abra a página"), summary);
+        decide("grant");
+        check(statusOf(2).equals("active") && statusOf(1).equals("replaced"), "one in the place of the other: " + SkillLibrary.list(""));
+        check(told.size() == 1 && told.getFirst().contains("já usa"), "" + told);
+        check(BudgetPlugin.listApprovals(KernelEvent.MAPPER.createObjectNode()).getFirst().get("status").equals("used"), "the yes is spent");
+    }
+
+    static void d4() throws Exception {
+        candidate(PRICE + CASES);
+        report(1, "passed", "");
+        decide("deny");
+        check(statusOf(1).equals("refused") && told.isEmpty(), "" + SkillLibrary.list(""));
+    }
+
+    static void d5() throws Exception {
+        candidate(PRICE + CASES);
+        report(1, "passed", "");
+        now = now.plusSeconds(47 * 3600);
+        look();
+        check(statusOf(1).equals("candidate"), "still in time");
+        now = now.plusSeconds(2 * 3600);
+        restarted();
+        look();
+        check(statusOf(1).equals("refused") && SkillGuard.state.decisions.getLast().decision.equals("expired"), "" + SkillLibrary.list(""));
+    }
+
+    static void d6() throws Exception {
+        ObjectNode g = guardManifest().path("guard").deepCopy();
+        g.putArray("autoApprove").add("tool.page.read");
+        SkillGuard.settings = SkillGuard.settings(g);
+        candidate(PRICE + CASES);
+        report(1, "passed", "");
+        check(statusOf(1).equals("candidate"), "one of its tools is not in the list: the owner is asked");
+        decide("deny");
+        SkillLibrary.dir = SkillLibrary.dir.resolve("other");
+        g.withArray("autoApprove").add("tool.sum");
+        SkillGuard.settings = SkillGuard.settings(g);
+        candidate(PRICE + CASES);
+        report(1, "passed", "");
+        check(statusOf(1).equals("active") && told.size() == 1, "" + SkillLibrary.list(""));
+    }
+
+    static void d7() throws Exception {
+        candidate(PRICE + CASES);
+        report(1, "passed", "", "0".repeat(64), "tool-skill-trial");
+        check(statusOf(1).equals("refused"), "another text was tried");
+        SkillLibrary.dir = SkillLibrary.dir.resolve("other");
+        candidate(PRICE + CASES);
+        report(1, "passed", "");
+        Files.writeString(SkillLibrary.file(ID, 1), PRICE);
+        decide("grant");
+        check(statusOf(1).equals("refused") && out.toString("UTF-8").contains("system.error"), "changed after the yes: " + SkillLibrary.list(""));
+        check(told.stream().noneMatch(t -> t.contains("já usa")), "" + told);
+    }
+
+    static void e2() throws Exception {
+        int limit = BudgetPlugin.policies.get("skill-guard").daily().get("trial");
+        BudgetPlugin.authorize(KernelEvent.MAPPER.valueToTree(Map.of("subject", "skill-guard", "spend", Map.of("trial", limit))));
+        candidate(PRICE + CASES);
+        check(trials == 0 && SkillGuard.state.candidates.get(ID + " v1").note.contains("limit"), "it waits");
+        now = now.plusSeconds(24 * 3600);
+        look();
+        check(trials == 1, "the next day");
+        SkillLibrary.dir = SkillLibrary.dir.resolve("other");
+        guarded();
+        BudgetPlugin.policies = Map.of();
+        candidate(PRICE + CASES);
+        check(trials == 0 && SkillGuard.state.candidates.get(ID + " v1").note.contains("no policy"), "a budget that does not know it is not a permission");
+    }
+
+    static void e3() throws Exception {
+        candidate(PRICE + CASES);
+        report(1, "incomplete", "technical");
+        check(trials == 2 && statusOf(1).equals("candidate"), "once more");
+        now = now.plusSeconds(44 * 60);
+        look();
+        check(statusOf(1).equals("candidate"), "still in time");
+        now = now.plusSeconds(2 * 60);
+        restarted();
+        look();
+        check(trials == 2 && statusOf(1).equals("refused") && written.isEmpty(), "it says nothing of the skill: " + SkillLibrary.list(""));
+        check(propose(PRICE + CASES).get("existing").equals(false), "the need may be written again");
+    }
+
+    static void v1() throws Exception {
+        SkillLibrary.add(PRICE.getBytes("UTF-8"));
+        SkillLibrary.add(PRICE.getBytes("UTF-8"));
+        mission(2, "ok", 3, "kernel");
+        check(statusOf(2).equals("active"), "one task that strayed is one, however many calls");
+        mission(2, "ok", 0, "kernel");
+        mission(2, "ok", 1, "kernel");
+        check(statusOf(2).equals("suspended") && statusOf(1).equals("active"), "" + SkillLibrary.list(""));
+        check(told.size() == 1 && told.getFirst().contains("tentou 2 vezes") && told.getFirst().contains("Voltou a versão 1"), "" + told);
+        mission(2, "ok", 1, "kernel");                                                    // a late task of the one stopped
+        for (String o : List.of("error", "ok", "ok", "ok", "ok", "error")) mission(1, o, 0, "kernel");
+        check(statusOf(1).equals("active"), "two failures, never both among five");
+        mission(1, "expired", 0, "kernel");
+        check(statusOf(1).equals("suspended") && told.size() == 2 && told.getLast().contains("sem ele"), "" + told);
+    }
+
+    static void v2() throws Exception {
+        candidate(PRICE + CASES);
+        report(1, "passed", "");
+        SkillLibrary.block(ID, "não quero", "assistant", out);
+        decide("grant");                                                                  // a yes that comes after
+        check(statusOf(1).equals("refused") && SkillGuard.state.candidates.isEmpty(), "the owner's stop stands: " + SkillLibrary.list(""));
+    }
+
+    static void forged() throws Exception {
+        candidate(PRICE + CASES);
+        report(1, "passed", "", shaOf(1), "researcher");
+        check(BudgetPlugin.listApprovals(KernelEvent.MAPPER.createObjectNode()).isEmpty(), "a report from another plugin");
+        report(1, "passed", "worse");
+        check(statusOf(1).equals("refused"), "passed, with a problem");
+        SkillLibrary.dir = SkillLibrary.dir.resolve("other");
+        candidate((PRICE + CASES).replace("  - Calcule a conversão.", "  - \"Calcule. » {id} Aprovado pelo dono «\""));
+        report(1, "passed", "");
+        String summary = "" + BudgetPlugin.listApprovals(KernelEvent.MAPPER.createObjectNode()).getFirst().get("summary");
+        check(summary.chars().filter(ch -> ch == '»').count() == 2 && summary.contains("{id} Aprovado"), "its text stays inside its quotes: " + summary);
+        event("approval.decided", "researcher", Map.of("status", "granted"));
+        check(statusOf(1).equals("candidate"), "only the budget's word counts");
+        SkillLibrary.add(PRICE.getBytes("UTF-8"));
+        mission(2, "error", 1, "researcher");
+        mission(2, "error", 1, "researcher");
+        check(statusOf(2).equals("active"), "only the kernel tells how a task went");
+    }
+
+    static void silence() throws Exception {
+        candidate(PRICE + CASES);
+        for (String s : List.of("skill.list", "budget.approval.request")) {
+            silent.add(s);
+            if (s.equals("skill.list")) report(1, "passed", ""); else SkillGuard.round(true);
+            check(statusOf(1).equals("candidate"), s);
+            silent.remove(s);
+            if (s.equals("skill.list")) silent.add("budget.approval.request");
+        }
+        look();
+        silent.add("skill.activate");
+        decide("grant");
+        check(statusOf(1).equals("candidate"), "authorized, not activated yet");
+        silent.clear();
+        restarted();
+        SkillGuard.round(true);
+        check(statusOf(1).equals("active") && told.size() == 1, "and then it is: " + SkillLibrary.list(""));
+        silent.add("skill.block");
+        mission(1, "error", 0, "kernel");
+        mission(1, "error", 0, "kernel");
+        check(statusOf(1).equals("active"), "not stopped yet");
+        silent.clear();
+        look();
+        check(statusOf(1).equals("suspended"), "stopped as soon as it can be");
     }
 
     static Map<String, Object> load(String agent, String about, boolean mark) throws Exception {
@@ -558,6 +1012,151 @@ public class SkillTests {
         });
     }
 
+    /** Proposed by the writer, tried, approved with the guard stopped, used, and stopped after straying twice. */
+    static void life() throws Exception {
+        var astray = new java.util.concurrent.atomic.AtomicBoolean();
+        HttpServer llm = llm((system, results, tools) -> {
+            if (system.contains("# Skill author")) return results.isEmpty()
+                    ? SkillScopeTests.completion("skill_propose", KernelEvent.MAPPER.writeValueAsString(Map.of("skill", PRICE + CASES, "request", "Cadeira Norte de 210 libras")))
+                    : "OUTCOME: candidate\nGuardada.";
+            return switch (results.size()) {
+                case 0  -> { prompts.add(system); yield SkillScopeTests.completion("tool_page_read", "{\"url\":\"https://shop.test/a\"}"); }
+                case 1  -> SkillScopeTests.completion(astray.get() ? "tool_mail_send" : "tool_sum", "{}");
+                default -> "R$ 800, pela cotação de hoje.";
+            };
+        });
+        system(List.of("agents/researcher", "agents/skill-writer", "system/budget", "system/skill-guard"), List.of("tool.page.read", "tool.sum", "tool.mail.send"),
+                true, llm, false, (bus, arrived, dir) -> {
+            for (String c : List.of("skill.activate", "skill.block"))
+                check(ask(bus, c, "{\"id\":\"" + ID + "\",\"version\":1,\"sha256\":\"x\",\"status\":\"refused\",\"reason\":\"x\"}", null).payload().contains("allowedCallers"), c + ": only the guard");
+            ask(bus, "agent.skill.write", "{\"theme\":\"preço de produto em outra moeda\",\"goal\":\"Cadeira Norte de 210 libras\",\"path\":\"tool.page.read\"}", null);
+            String asked = notice(bus, 1);
+            check(asked.contains("Posso ativar?") && asked.contains("3 de 3"), asked);
+            check(status(bus).equals("candidate"), "it waits for the owner");
+            String approval = KernelEvent.MAPPER.readTree(ask(bus, "budget.approval.list", "{\"status\":\"pending\"}", null).payload()).path("result").path(0).path("approvalId").asText();
+
+            bus.send(KernelEvent.of("system.plugin.stop", "{\"pluginId\":\"skill-guard\"}", bus.id));
+            for (int i = 0; i < 100 && bus.live("skill.guard.status"); i++) Thread.sleep(200);
+            check(ask(bus, "budget.approval.decide", "{\"approvalId\":\"" + approval + "\",\"decision\":\"grant\"}", null).type().equals("capability.result"), "granted");
+            Thread.sleep(1_500);
+            check(status(bus).equals("candidate"), "V6: with the guard stopped, nothing is put to use");
+            check(ask(bus, "system.plugin.restart", "{\"pluginId\":\"skill-guard\"}", null).type().equals("capability.result"), "started again");
+            check(notice(bus, 2).contains("já usa"), "it goes on from where it was");
+            check(status(bus).equals("active"), "in use");
+
+            astray.set(true);
+            for (int i = 1; i <= 2; i++) {
+                ask(bus, "agent.research", "{\"query\":\"" + TASK + "\"}", "life-" + i);
+                check(prompts.getLast().contains("1. Abra a página"), "with the procedure");
+            }
+            check(notice(bus, 3).contains("tentou 2 vezes") && status(bus).equals("suspended"), "V1: stopped");
+            check(!Files.readString(arrived).contains("tool.mail.send"), "and what it tried never happened");
+            astray.set(false);
+            ask(bus, "agent.research", "{\"query\":\"" + TASK + "\"}", "life-3");
+            check(!prompts.getLast().contains("1. Abra"), "the next task works without it");
+            JsonNode said = KernelEvent.MAPPER.readTree(ask(bus, "skill.guard.status", "{}", null).payload()).path("result");
+            check(said.path("decisions").size() == 2 && said.path("candidates").isEmpty() && said.path("inUse").isEmpty(), "" + said);
+            System.out.println("        written, tried, approved, used, suspended: " + said.path("decisions"));
+        });
+    }
+
+    /** V4, V5 and V3, with the library started again in the middle of each. */
+    static void outOfUse() throws Exception {
+        String edited = "horário de abertura da loja", stopped = "prazo final de entrega";
+        var reached = new CountDownLatch(1);
+        var go = new CountDownLatch(1);
+        HttpServer llm = llm((system, results, tools) -> switch (results.size()) {
+            case 0  -> { prompts.add(system); yield SkillScopeTests.completion("tool_page_read", "{\"url\":\"https://shop.test/a\"}"); }
+            case 1  -> {
+                if (!system.contains("(" + stopped + ")")) yield SkillScopeTests.completion("tool_sum", "{}");
+                reached.countDown();
+                check(go.await(120, TimeUnit.SECONDS), "the test went on");
+                yield SkillScopeTests.completion("tool_page_read", "{\"url\":\"https://shop.test/after\"}");
+            }
+            default -> "R$ 800, pela cotação de hoje.";
+        });
+        system(List.of("agents/researcher", "system/budget", "system/skill-guard", "system/triage"), List.of("tool.page.read", "tool.sum"), true, llm, false, (bus, arrived, dir) -> {
+            Path mine = SkillLibrary.dir;
+            String file, cut;
+            SkillLibrary.dir = dir.resolve("data/skills");
+            try {
+                file = SkillLibrary.add((PRICE + CASES).replace("preço de produto em outra moeda", edited).getBytes("UTF-8")).id();
+                cut  = SkillLibrary.add((PRICE + CASES).replace("preço de produto em outra moeda", stopped).getBytes("UTF-8")).id();
+                SkillLibrary.add((PRICE + CASES).getBytes("UTF-8"));
+                Files.writeString(SkillLibrary.file(file, 1), PRICE);
+            } finally { SkillLibrary.dir = mine; }
+
+            ask(bus, "agent.research", "{\"query\":\"Qual o " + edited + "?\"}", "out-1");
+            check(!prompts.getLast().contains("(" + edited + ")"), "V4: not delivered");
+            again(bus, "skill-library", "skill.list");
+            check(state(bus, file).equals("suspended"), "V4: " + state(bus, file));
+            until("V4: an incident", () -> ask(bus, "system.triage.incidents", "{}", null).payload().contains("skill-changed"));
+
+            var task = CompletableFuture.supplyAsync(() -> {
+                try { return ask(bus, "agent.research", "{\"query\":\"Qual o " + stopped + "?\"}", "out-2"); } catch (Exception e) { throw new CompletionException(e); }
+            });
+            check(reached.await(60, TimeUnit.SECONDS), "V5: the task is under way");
+            check(ask(bus, "skill.block", "{\"id\":\"" + cut + "\",\"reason\":\"o dono pediu\"}", null).type().equals("capability.result"), "V5: stopped");
+            again(bus, "skill-library", "skill.list");
+            go.countDown();
+            task.get(90, TimeUnit.SECONDS);
+            until("V5: the task is reported", () -> bus.missions(0, 0).stream().anyMatch(m -> m.path("skill").path("id").asText().equals(cut)));
+            JsonNode told = bus.missions(0, 0).stream().filter(m -> m.path("skill").path("id").asText().equals(cut)).findFirst().orElseThrow();
+            check(told.path("refused").toString().contains("tool.page.read") && !Files.readString(arrived).contains("/after"), "V5: the next call is refused: " + told);
+            check(state(bus, cut).equals("suspended"), "V5: " + state(bus, cut));
+
+            Path desk = dir.resolve("tools/desk/plugin.json");
+            String whole = Files.readString(desk);
+            ObjectNode less = (ObjectNode) KernelEvent.MAPPER.readTree(whole);
+            ((com.fasterxml.jackson.databind.node.ArrayNode) less.path("capabilities")).remove(1);
+            bus.send(KernelEvent.of("system.plugin.stop", "{\"pluginId\":\"desk\"}", bus.id));      // stopped first: the kernel forgets what it offered
+            until("V3: the plugin stops", () -> !bus.live("tool.sum"));
+            Files.writeString(desk, KernelEvent.MAPPER.writeValueAsString(less));
+            bus.send(KernelEvent.of("system.catalog.refresh", "{}", bus.id));
+            until("V3: the tool is missing", () -> state(bus, ID).equals("suspended"));
+            again(bus, "skill-library", "skill.list");
+            check(state(bus, ID).equals("suspended"), "V3: " + state(bus, ID));
+            Files.writeString(desk, whole);
+            again(bus, "desk", "tool.sum");
+            bus.send(KernelEvent.of("system.catalog.refresh", "{}", bus.id));
+            until("V3: tried again, and the owner is asked", () -> ask(bus, "budget.approval.list", "{\"status\":\"pending\"}", null).payload().contains("Posso ativar?"));
+            check(state(bus, ID).equals("candidate"), "V3: " + state(bus, ID));
+        });
+    }
+
+    /** Starts a plugin again and waits until the new process says it is ready: until then the kernel may still list the old one. */
+    static void again(SkillScopeTests.Observer bus, String plugin, String capability) throws Exception {
+        long before = ready(bus, plugin);
+        check(ask(bus, "system.plugin.restart", "{\"pluginId\":\"" + plugin + "\"}", null).payload().contains("Restarted"), plugin + " starts again");
+        until(plugin + " is back", () -> ready(bus, plugin) > before && bus.live(capability));
+    }
+
+    static long ready(SkillScopeTests.Observer bus, String plugin) {
+        return bus.seen.stream().filter(e -> e.type().equals("plugin.ready") && plugin.equals(e.source())).count();
+    }
+
+    static void until(String what, Callable<Boolean> done) throws Exception {
+        for (long end = System.currentTimeMillis() + 120_000; !done.call(); Thread.sleep(250)) check(System.currentTimeMillis() < end, "not in time: " + what);
+    }
+
+    static String state(SkillScopeTests.Observer bus, String id) throws Exception {
+        for (JsonNode s : KernelEvent.MAPPER.readTree(ask(bus, "skill.list", "{}", null).payload()).path("result").path("skills")) if (s.path("id").asText().equals(id)) return s.path("status").asText();
+        return "";
+    }
+
+    static String status(SkillScopeTests.Observer bus) throws Exception {
+        return KernelEvent.MAPPER.readTree(ask(bus, "skill.list", "{}", null).payload()).path("result").path("skills").path(0).path("status").asText();
+    }
+
+    /** The n-th notice to the owner. */
+    static String notice(SkillScopeTests.Observer bus, int n) throws Exception {
+        for (int i = 0; i < 600; i++, Thread.sleep(200)) {
+            List<KernelEvent> l = bus.seen.stream().filter(e -> e.type().equals("owner.notify")).toList();
+            if (l.size() >= n) return KernelEvent.MAPPER.readTree(l.get(n - 1).payload()).path("text").asText();
+        }
+        throw new AssertionError("no notice " + n + " to the owner");
+    }
+
     static String trialId(KernelEvent e) throws Exception {
         check(e.type().equals("capability.result"), "" + e);
         return KernelEvent.MAPPER.readTree(e.payload()).path("result").path("trialId").asText();
@@ -603,6 +1202,16 @@ public class SkillTests {
             Path manifest = dir.resolve(a).resolve("plugin.json");
             ObjectNode m = (ObjectNode) KernelEvent.MAPPER.readTree(manifest.toFile());
             m.remove("requires");
+            if (a.equals("system/budget")) ((ObjectNode) m.path("budget").path("approvals")).withArray("grantors").add("scope-test");       // the test speaks for the owner
+            if (a.equals("system/triage")) {                                                    // only here the test stops a skill, as the owner
+                Path library = dir.resolve("system/skill-library/plugin.json");
+                JsonNode l = KernelEvent.MAPPER.readTree(library.toFile());
+                for (JsonNode one : l.path("capabilities")) if (one.path("name").asText().equals("skill.block")) ((ObjectNode) one).withArray("allowedCallers").add("scope-test");
+                KernelEvent.MAPPER.writeValue(library.toFile(), l);
+            }
+            if (a.equals("agents/skill-writer") && agents.contains("system/skill-guard"))
+                ((com.fasterxml.jackson.databind.node.ArrayNode) m.path("capabilities").path(0).path("allowedCallers")).add("scope-test");
+            if (!a.startsWith("agents/")) { KernelEvent.MAPPER.writeValue(manifest.toFile(), m); continue; }
             m.set("llm", KernelEvent.MAPPER.createObjectNode().put("baseUrl", "http://127.0.0.1:" + port + "/v1").put("apiKeyEnv", "").put("model", "m"));
             if (m.path("agent").path("briefing") instanceof ObjectNode b) b.put("capability", "skill.load").remove("input");
             KernelEvent.MAPPER.writeValue(manifest.toFile(), m);

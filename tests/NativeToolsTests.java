@@ -68,6 +68,7 @@ public class NativeToolsTests {
 
     public static void main(String[] args) throws Exception {
         boolean offline = List.of(args).contains("--offline");
+        if (offline) namesWithoutDns();
 
         for (String name : TARGET_TOOLS) {
             Path dir = TOOLS.resolve(name);
@@ -182,6 +183,19 @@ public class NativeToolsTests {
         } finally {
             RegistryClient.deleteTree(tmpOut);
         }
+    }
+
+    /** The answers of the services are scripted, but each tool still resolves its host: here, never by the machine's DNS. */
+    static void namesWithoutDns() throws Exception {
+        StringBuilder hosts = new StringBuilder("127.0.0.1 localhost\n::1 localhost\n");
+        for (String h : List.of("example.com", "www.example.com", "api.example.com", "api.github.com", "github.com", "api.firecrawl.dev",
+                "api.cloudflare.com", "backboard.railway.app", "context7.com", "api.linear.app", "api.todoist.com", "sentry.io",
+                "api.notion.com", "openrouter.ai", "nextjs.org")) hosts.append("93.184.215.14 ").append(h).append('\n');
+        Path f = Path.of(System.getProperty("java.io.tmpdir"), "mk8-hosts-" + ProcessHandle.current().pid() + ".txt");   // createTempFile resolves a name
+        f.toFile().deleteOnExit();
+        Files.writeString(f, hosts);
+        System.setProperty("jdk.net.hosts.file", f.toString());    // read once, when the first name is resolved
+        check(java.net.InetAddress.getByName("api.github.com").getHostAddress().equals("93.184.215.14"), "a name was resolved before this");
     }
 
     static boolean names(String src, String event) {

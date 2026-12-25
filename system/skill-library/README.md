@@ -10,11 +10,11 @@ kernel refuses every call of that task outside the skill's list, until the agent
 | `skill.list` | the skills: id, agent, theme, version, status | anyone |
 | `skill.get` | one skill whole: its text, and the procedure its agent receives | anyone |
 | `skill.propose` | keeps a skill as a candidate, or says why not | `skill-writer` |
-| `skill.block` | suspends a skill at once, even in a task already using it; refuses a candidate | the assistant, for the owner (`guarded`) |
+| `skill.activate` | puts to use the very text that was approved: a candidate, or a version in use before | `skill-guard` |
+| `skill.block` | suspends a skill at once, even in a task already using it; refuses a candidate | the assistant, for the owner (`guarded`), and `skill-guard` |
 
-No LLM. The [tool-skill-trial](../../tools/tool-skill-trial/README.md) tries a skill on an isolated kernel. Asking for
-the trial of each candidate, and approving it, are planned and **not implemented**: a candidate waits, and no agent
-receives it.
+No LLM, and it decides nothing: the [skill-guard](../skill-guard/README.md) has each candidate tried and asks the
+owner. Without the guard a candidate only waits, and no agent receives it.
 
 ## Setup
 
@@ -84,18 +84,25 @@ It is kept as a **candidate** only when:
 - it repeats nothing particular of the request it came from: addresses, e-mails, numbers of two digits or
   more, and names (a capital inside a sentence).
 
-One per need: while a skill for it is a candidate, active or refused by the owner, the answer is that one and
-nothing is written. After a suspension a new version may be proposed. These limits are in `plugin.json`, block
+One per need: while a skill for it is a candidate or active, or the owner refused one here, the answer is that one and
+nothing is written. After one that was suspended, a new version may be proposed; after one the guard refused
+(`correctableBy`), one more. These limits are in `plugin.json`, block
 `skills`. The event `skill.proposed {id, version, agent}` announces each candidate.
 
 To see one: *"mostre a habilidade <id>"*. To refuse it: *"recuse a habilidade <id>"*. A text of your own, added
 with `--add`, takes its place.
 
+## When a tool changes
+
+Each time the catalog changes, the tools of the active skills are compared with it. One is missing, or
+takes another input: the skill is suspended. Once its tools are all there it is a candidate again, to be tried and approved.
+This includes a tool of an external server that is not connected when the catalog changes.
+
 ## What is kept
 
 `data/skills/<id>/v<n>.yaml` is the text of each version, which never changes; `data/skills/index.json`
-has the state and the sha256 of each. When a file no longer matches its sha256, the skill is suspended
-and the triage opens an incident.
+has the state and the sha256 of each. When a file no longer matches its sha256, an active skill is
+suspended, a candidate is refused, and the triage opens an incident.
 
 ## Limits
 
@@ -107,12 +114,9 @@ and the triage opens an incident.
 
 ## Install
 
-Not published yet. From a copy of the [mk8-plugins repository](https://github.com/gazolla/mk8-plugins), into
-an application you already have in MK8's `projects/` (here `my-kiwi`; it replaces the plugin's folder there):
-
-```bash
-jbang scripts/Lab.java --app my-kiwi --plugin skill-library
-```
+It needs MK8 1.2.0 or newer. Ask Kiwi: *"install the skill-library plugin from the registry"*. The `mk8-registry` tool
+fetches it from [mk8.tools](https://mk8.tools/plugins/skill-library), checks its sha256, and the plugin installer
+builds it on an isolated kernel before it goes live.
 
 ## Source and tests
 
