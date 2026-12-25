@@ -8,12 +8,13 @@ kernel refuses every call of that task outside the skill's list, until the agent
 |---|---|---|
 | `skill.load` | the agent's briefing: the lessons about the task and at most one skill | agents |
 | `skill.list` | the skills: id, agent, theme, version, status | anyone |
-| `skill.get` | one skill whole, with its text | anyone |
+| `skill.get` | one skill whole: its text, and the procedure its agent receives | anyone |
 | `skill.propose` | keeps a skill as a candidate, or says why not | `skill-writer` |
 | `skill.block` | suspends a skill at once, even in a task already using it; refuses a candidate | the assistant, for the owner (`guarded`) |
 
-No LLM. Trying a candidate, and approving it, are planned and **not implemented**: a candidate waits, and no
-agent receives it.
+No LLM. The [tool-skill-trial](../../tools/tool-skill-trial/README.md) tries a skill on an isolated kernel. Asking for
+the trial of each candidate, and approving it, are planned and **not implemented**: a candidate waits, and no agent
+receives it.
 
 ## Setup
 

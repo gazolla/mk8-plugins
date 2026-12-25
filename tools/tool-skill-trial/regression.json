@@ -1,0 +1,6 @@
+{
+  "cases": [
+    { "capability": "tool.skill.trial", "input": {}, "error": true, "contains": ["id is required"] },
+    { "capability": "tool.skill.trial", "input": { "id": "any" }, "error": true, "contains": ["no provider for: skill.get"] }
+  ]
+}

@@ -53,7 +53,7 @@
     },
     {
       "name": "skill.get",
-      "description": "One skill whole: its text (theme, tools it allows, steps, cases), status and sha256. {id, version?}.",
+      "description": "One skill whole: its text (theme, tools it allows, steps, cases), the procedure its agent receives, status and sha256. {id, version?}.",
       "version": "1.0.0",
       "triggerEvent": "capability.skill.get",
       "replyEvent": "capability.result",
