@@ -1,7 +1,7 @@
 {
   "id": "context",
   "type": "system",
-  "version": "1.3.3",
+  "version": "1.3.2",
   "requires": {
     "platform": ">=1.0.3"
   },
@@ -140,7 +140,7 @@
     },
     {
       "name": "context.save",
-      "description": "Write one identity file. soul/user/goal/summary: replaces the whole file with content; pass the version that context_load returned (a file changed since then is refused: load again and merge). journal: one dated entry; pass ref (e.g. the workflow id) so the same kind+ref is recorded only once. The goal's Status line (ativo/pausado) never changes through a save once set: use context.goal.status. Journal kinds: decisao, tentativa, resultado, reflexao, bloqueio, proposta, aviso (a note sent to the owner). lessons: content is one line, \"<plugin or theme>: <what failed> → <what worked>\", appended (the same lesson is kept once; no version). With counted:true a lesson is one line per theme (the text before ':'): saved again, its line is replaced by the newest and counted, and the answer is {saved, seen, recurring, repeated} — seen: how many times it was saved; recurring: true once, when seen reaches the number this Kiwi is configured for; repeated: true from then on. Soul needs ratified:true, which is allowed only after the user explicitly approved the exact text. summary is capped at 4000 characters. Each file has its own writers: soul and user by the assistant, goal, journal and summary by the steward, lessons by the creator and the troubleshooter. Several goals: each is named by its Pasta (pass pasta; the Pasta of a goal never changes).",
+      "description": "Write one identity file. soul/user/goal/summary: replaces the whole file with content; pass the version that context_load returned (a file changed since then is refused: load again and merge). journal: one dated entry; pass ref (e.g. the workflow id) so the same kind+ref is recorded only once. The goal's Status line (ativo/pausado) never changes through a save once set: use context.goal.status. Journal kinds: decisao, tentativa, resultado, reflexao, bloqueio, proposta, aviso (a note sent to the owner). lessons: content is one line, \"<plugin or theme>: <what failed> → <what worked>\", appended (the same lesson is kept once; no version). With counted:true a lesson is one line per theme (the text before ':'): saved again, its line is replaced by the newest and counted, and the answer is {saved, seen, recurring} — seen: how many times it was saved; recurring: true once, when seen reaches the number this Kiwi is configured for. Soul needs ratified:true, which is allowed only after the user explicitly approved the exact text. summary is capped at 4000 characters. Each file has its own writers: soul and user by the assistant, goal, journal and summary by the steward, lessons by the creator and the troubleshooter. Several goals: each is named by its Pasta (pass pasta; the Pasta of a goal never changes).",
       "version": "1.0.0",
       "triggerEvent": "capability.context.save",
       "replyEvent": "capability.result",
@@ -177,7 +177,7 @@
           },
           "counted": {
             "type": "boolean",
-            "description": "lessons only: one line per theme, counted each time it is saved again, with the day it was last seen; the answer says seen, recurring, repeated and lastSeen (the previous time)"
+            "description": "lessons only: one line per theme, counted each time it is saved again, with the day it was last seen; the answer says seen, recurring and lastSeen (the previous time)"
           },
           "version": {
             "type": "string",
