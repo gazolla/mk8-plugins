@@ -69,4 +69,4 @@ the `skill-library`, the `tool-skill-trial` and the `budget` with it.
 
 The source lives in `system/skill-guard`. `jbang scripts/Test.java --plugin skill-guard` runs `tests/SkillTests.java`: the
 rules with the real library and budget, with and without a restart at every step, and the whole life of a skill on a
-real system with a scripted LLM. The bench of the four projects runs every route on a real system.
+real system with a scripted LLM.
