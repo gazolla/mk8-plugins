@@ -6,7 +6,7 @@ Official plugin and recipe catalog repository for [MK8](https://github.com/gazol
 
 ```text
 mk8-plugins/
-├── agents/                  # LLM agent personas + shared team.md (9 agents)
+├── agents/                  # LLM agent personas + shared team.md (10 agents)
 ├── system/                  # Persistent system services and channels (19 plugins)
 ├── tools/                   # On-demand tools (28 plugins, including native GitHub/Firecrawl/Postgres/Obsidian/Cloudflare/Railway/Context7/SQLite/Linear/Todoist/Sentry/Notion/PDF)
 ├── shared/                  # DRY helpers embedded automatically at pack time (ApiClient, SqlKit, ToolKit, Channel, Pairing, ChatRender, Gmail, Chromium, ChromiumSetup, Reach, Words)
@@ -27,7 +27,7 @@ mk8-plugins/
 Run contract, recipe, packaging, unit tests, and build checks for all plugins (or a subset):
 
 ```bash
-# Full check (environment declarations, builds all 56 plugins, validates 7 recipes, runs NativeToolsTests + tool smoke gates)
+# Full check (environment declarations, builds all 57 plugins, validates 7 recipes, runs NativeToolsTests + tool smoke gates)
 jbang scripts/Test.java
 
 # Offline / fast mode (skip network regression cases)

@@ -12,13 +12,16 @@
     "maxChars": 6000,
     "allowOnly": ["tool."],
     "neverAllow": ["tool.plugin.", "tool.skill."],
+    "proposeFor": ["researcher", "writer", "operator", "coder"],
+    "minCases": 3,
+    "catalogTimeoutMs": 5000,
     "lessons": { "capability": "context.load", "input": { "scope": "lessons" }, "timeoutMs": 7000 }
   },
 
   "capabilities": [
     {
       "name": "skill.load",
-      "description": "An agent's briefing: the team lessons about its task and, when one fits, a procedure for it. From then on the agent may use only the tools that procedure allows, until it answers.",
+      "description": "An agent's briefing: the team lessons about its task and, when one fits, a procedure for it. From then on the agent may use only the tools that procedure allows, until it answers. The agent runtime asks for it when a task starts: never call it as a tool.",
       "version": "1.0.0",
       "triggerEvent": "capability.skill.load",
       "replyEvent": "capability.result",
@@ -35,13 +38,13 @@
     },
     {
       "name": "skill.list",
-      "description": "The skills the team has: id, agent, theme, version, status (active, replaced, suspended) and, when suspended, the reason.",
+      "description": "The skills the team has: id, agent, theme, version, status and, when there is one, the reason. candidate: proposed by an agent, in use by nobody; active; replaced by a newer version; suspended; refused by the owner.",
       "version": "1.0.0",
       "triggerEvent": "capability.skill.list",
       "replyEvent": "capability.result",
       "inputSchema": {
         "optional": ["status"],
-        "properties": { "status": { "type": "string", "enum": ["active", "replaced", "suspended"], "description": "Only the versions in this state" } }
+        "properties": { "status": { "type": "string", "enum": ["candidate", "active", "replaced", "suspended", "refused"], "description": "Only the versions in this state" } }
       },
       "outputSchema": { "properties": { "result": { "type": "object" } } },
       "exclusive": true,
@@ -49,8 +52,46 @@
       "tags": ["skill"]
     },
     {
+      "name": "skill.get",
+      "description": "One skill whole: its text (theme, tools it allows, steps, cases), status and sha256. {id, version?}.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.skill.get",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "required": ["id"],
+        "optional": ["version"],
+        "properties": {
+          "id": { "type": "string", "description": "The skill's id (skill.list)" },
+          "version": { "type": "integer", "description": "Default: the newest" }
+        }
+      },
+      "outputSchema": { "properties": { "result": { "type": "object" } } },
+      "exclusive": true,
+      "bidWeight": 1.0,
+      "tags": ["skill", "skill-writing"]
+    },
+    {
+      "name": "skill.propose",
+      "description": "Keep a new skill as a candidate: nobody uses it. Refused, saying why, when it does not follow the format, uses a tool that does not exist or repeats something particular of the request. Answers {id, version, status, existing}; existing true: this need already has that one, and nothing was written.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.skill.propose",
+      "replyEvent": "capability.result",
+      "allowedCallers": ["skill-writer"],
+      "inputSchema": {
+        "required": ["skill", "request"],
+        "properties": {
+          "skill": { "type": "string", "description": "The skill in YAML, no code fences: agent (one of researcher, writer, operator, coder), theme, allow, steps, cases" },
+          "request": { "type": "string", "description": "The owner's request it came from, word for word, to check that nothing particular of it is in the skill" }
+        }
+      },
+      "outputSchema": { "properties": { "result": { "type": "object" } } },
+      "exclusive": true,
+      "bidWeight": 1.0,
+      "tags": ["skill-writing"]
+    },
+    {
       "name": "skill.block",
-      "description": "Stop using a skill, when the owner asks for it: it is suspended at once, even for a task already using it, which may call no more tools. {id, reason}. It does not undo what was already done.",
+      "description": "Stop using a skill, when the owner asks for it: it is suspended at once, even for a task already using it, which may call no more tools. {id, reason}. It does not undo what was already done. A candidate is refused: no other is proposed for the same need.",
       "version": "1.0.0",
       "triggerEvent": "capability.skill.block",
       "replyEvent": "capability.result",
@@ -69,7 +110,7 @@
       "tags": ["skill"]
     }
   ],
-  "subscribes": ["capability.skill.load", "capability.skill.list", "capability.skill.block", "capability.bid.request"],
-  "publishes": ["capability.register", "capability.result", "capability.error", "capability.bid.response", "skill.changed", "system.error"],
+  "subscribes": ["capability.skill.load", "capability.skill.list", "capability.skill.get", "capability.skill.propose", "capability.skill.block", "capability.bid.request"],
+  "publishes": ["capability.register", "capability.invoke", "skill.proposed", "capability.result", "capability.error", "capability.bid.response", "skill.changed", "system.error"],
   "launch": { "name": "SkillLibrary", "command": ["jbang", "SkillLibrary.java"], "order": 20, "delayAfterMs": 0 }
 }

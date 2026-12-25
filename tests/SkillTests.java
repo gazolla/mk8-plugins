@@ -17,7 +17,8 @@ import java.util.concurrent.*;
  * SkillTests — the skill-library: what may be a skill, which one a task gets, and the whole path on a
  * real system: the published researcher with skill.load as its briefing, the library, the context and
  * the kernel's SkillScopeInterceptor. The LLM is a local server that insists on a tool the skill does
- * not allow; a tool of the test writes down every call that reached it.
+ * not allow; a tool of the test writes down every call that reached it. And how a skill is born: the published
+ * troubleshooter and skill-writer turn a need that repeats into one candidate, with their LLM scripted.
  *
  * Runs inside an MK8 staging app (scripts/Test.java); it needs the MK8 repository, for the helpers of
  * its SkillScopeTests. --unit: only the rules.
@@ -48,9 +49,15 @@ public class SkillTests {
         test("a file changed on disk is suspended and reported",                  SkillTests::tampered);
         test("an unreadable index is an error, not an empty library",             SkillTests::brokenIndex);
         test("a missing limit stops the library and says which",                  SkillTests::badConfig);
+        test("proposed: one candidate per need, used by nobody",                   SkillTests::proposed);
+        test("proposed: what is not a skill, or tells about the request, is refused", SkillTests::badProposals);
+        test("a proposal refused by the owner does not come back; a suspended one may", SkillTests::refusedByOwner);
+        test("many proposals at once for a need: one candidate",                  SkillTests::together);
+        test("the manifests agree: who may be proposed for, who may propose",       SkillTests::manifests);
         if (!List.of(args).contains("--unit")) {
             test("real system: the agent gets the skill and is held to it",       () -> real(true));
             test("real system without the interceptor: no skill, works as before", () -> real(false));
+            test("real system: a need that repeats becomes one candidate",        SkillTests::born);
         }
         System.out.println("[SKILL] " + passed + " passed, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
@@ -130,13 +137,106 @@ public class SkillTests {
     static void badConfig() throws Exception {
         JsonNode good = KernelEvent.MAPPER.readTree(Path.of("system/skill-library/plugin.json").toFile()).path("skills");
         try {
-            for (String f : List.of("minThemeWords", "maxChars", "allowOnly", "neverAllow")) {
+            for (String f : List.of("minThemeWords", "maxChars", "allowOnly", "neverAllow", "minCases", "proposeFor", "catalogTimeoutMs")) {
                 ObjectNode bad = good.deepCopy();
                 bad.remove(f);
                 try { SkillLibrary.configure(bad); check(false, "accepted without " + f); }
                 catch (IllegalArgumentException e) { check(e.getMessage().contains(f), e.getMessage()); }
             }
         } finally { SkillLibrary.configure(good); }
+    }
+
+    // ── a skill proposed by an agent ──────────────────────────────────────────
+
+    static final String REQUEST = "Quanto custa em reais o Teclado Lumen de US$ 149 em https://www.lojaexemplo.com/p/77?";
+    static final String CASES = """
+            cases:
+              - { task: "Qual o valor local deste livro?", contains: ["cotação"] }
+              - { task: "Converta o preço desta passagem.", contains: ["cotação"] }
+              - { task: "Quanto sai este curso na minha moeda?", contains: ["cotação"] }
+            """;
+
+    static JsonNode catalog() throws Exception {
+        return KernelEvent.MAPPER.readTree("""
+                [{"capability":"tool.page.read","provider":"a","type":"tool"},{"capability":"tool.sum","provider":"a","type":"tool"},
+                 {"capability":"agent.research","provider":"researcher","type":"agent"}]""");
+    }
+
+    static Map<String, Object> propose(String text) throws Exception { return SkillLibrary.propose(text, REQUEST, catalog(), out); }
+
+    static void proposed() throws Exception {
+        var one = propose(PRICE + CASES);
+        check(one.get("status").equals("candidate") && one.get("existing").equals(false), "" + one);
+        check(out.toString("UTF-8").contains("skill.proposed"), "announced");
+        check(!load("researcher", "preço do produto em outra moeda", true).containsKey("skill"), "nobody receives a candidate");
+        var again = propose((PRICE + CASES).replace("preço de produto em outra moeda", "Preços de um produto em outras moedas"));
+        check(again.get("existing").equals(true) && again.get("id").equals(one.get("id")) && SkillLibrary.list("").size() == 1, "the same need: " + again);
+        var got = SkillLibrary.get("" + one.get("id"), 0);
+        check(got.get("text").equals(PRICE + CASES) && ("" + got.get("status")).contains("candidate"), "" + got);
+        SkillLibrary.add(PRICE.getBytes("UTF-8"));
+        check(SkillLibrary.list("candidate").isEmpty() && SkillLibrary.list("active").size() == 1, "the owner's own takes its place");
+        check(propose(PRICE + CASES).get("status").equals("active"), "an active one: nothing written");
+    }
+
+    static void badProposals() throws Exception {
+        String good = PRICE + CASES;
+        Map<String, String> bad = new LinkedHashMap<>();
+        bad.put(PRICE, "cases");
+        bad.put(good.replace("contains: [\"cotação\"]", "contains: []"), "cases");
+        bad.put(good.replace("tool.sum", "tool.invented"), "tool.invented");
+        bad.put(good.replace("agent: researcher", "agent: coder"), "not installed");
+        bad.put(good.replace("agent: researcher", "agent: assistant"), "may be proposed for");
+        bad.put(good.replace("tool.sum", "tool.plugin.install"), "tool.plugin.install");
+        bad.put(good.replace("Calcule a conversão", "Calcule a conversão de 149"), "149");
+        bad.put(good.replace("deste livro", "deste teclado Lumen"), "Lumen");
+        bad.put(good.replace("https://shop.test/*", "https://lojaexemplo.com/*"), "lojaexemplo.com");
+        for (var b : bad.entrySet())
+            try { propose(b.getKey()); check(false, "accepted, expected: " + b.getValue()); }
+            catch (IllegalArgumentException e) { check(e.getMessage().contains(b.getValue()), "'" + b.getValue() + "' not in: " + e.getMessage()); }
+        check(SkillLibrary.list("").isEmpty(), "nothing written");
+        check(SkillLibrary.particulars("Mande para ana@exemplo.com o Resumo 7. Depois avise", "ana@exemplo.com resumo 7 depois").equals(List.of("ana@exemplo.com", "Resumo")),
+                "an e-mail, a name; not one digit, nor a word that opens a sentence");
+    }
+
+    static void refusedByOwner() throws Exception {
+        String id = "" + propose(PRICE + CASES).get("id");
+        check(SkillLibrary.block(id, "não quero", out).get("status").equals("refused"), "a candidate is refused");
+        check(propose(PRICE + CASES).get("status").equals("refused") && SkillLibrary.list("").size() == 1, "and stays so");
+        SkillLibrary.add(PRICE.getBytes("UTF-8"));                       // the owner's own word stands above
+        SkillLibrary.block(id, "respondeu errado", out);
+        check(SkillLibrary.list("suspended").size() == 1, "an active one is suspended");
+        check(propose(PRICE + CASES).get("status").equals("refused"), "the owner's no still stands");
+        SkillLibrary.dir = SkillLibrary.dir.resolve("other");
+        SkillLibrary.add(PRICE.getBytes("UTF-8"));
+        SkillLibrary.block(id, "respondeu errado", out);
+        var next = propose(PRICE + CASES);
+        check(next.get("status").equals("candidate") && next.get("version").equals(2), "after a suspension, a new version may be proposed: " + next);
+    }
+
+    static void together() throws Exception {
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<Map<String, Object>>> all = new ArrayList<>();
+            for (int i = 0; i < 20; i++) all.add(pool.submit(() -> propose(PRICE + CASES)));
+            int written = 0;
+            for (var f : all) if (f.get().get("existing").equals(false)) written++;
+            check(written == 1 && SkillLibrary.list("").size() == 1, written + " written");
+        }
+    }
+
+    static void manifests() throws Exception {
+        JsonNode lib = KernelEvent.MAPPER.readTree(Path.of("system/skill-library/plugin.json").toFile());
+        for (JsonNode c : lib.path("capabilities")) if (c.path("name").asText().equals("skill.propose")) {
+            check(c.path("allowedCallers").toString().equals("[\"skill-writer\"]"), "only the writer proposes");
+            String said = c.path("inputSchema").path("properties").path("skill").path("description").asText();
+            for (String a : SkillLibrary.proposeFor) check(said.contains(a), a + " is not in the description");
+        }
+        for (JsonNode c : lib.path("capabilities")) check(lib.path("subscribes").toString().contains("\"" + c.path("triggerEvent").asText() + "\""), c.path("name") + " is not subscribed");
+        JsonNode writer = KernelEvent.MAPPER.readTree(Path.of("agents/skill-writer/plugin.json").toFile());
+        Set<String> tags = new HashSet<>();
+        writer.path("agent").path("toolTags").forEach(t -> tags.add(t.asText()));
+        Set<String> tools = new TreeSet<>();
+        for (JsonNode c : lib.path("capabilities")) for (JsonNode t : c.path("tags")) if (tags.contains(t.asText())) tools.add(c.path("name").asText());
+        check(tools.equals(Set.of("skill.get", "skill.propose")), "the writer's only tools: " + tools);
     }
 
     static Map<String, Object> load(String agent, String about, boolean mark) throws Exception {
@@ -155,20 +255,29 @@ public class SkillTests {
     static final List<String> prompts = new CopyOnWriteArrayList<>();                       // what the agent told its LLM
 
     static void real(boolean interceptor) throws Exception {
+        system(List.of("agents/researcher"), List.of("tool.page.read", "tool.sum", "tool.mail.send"), interceptor, fakeLlm(), true,
+                (bus, arrived, dir) -> { if (interceptor) held(bus, arrived); else asBefore(bus, arrived); });
+    }
+
+    interface Trial { void run(SkillScopeTests.Observer bus, Path arrived, Path dir) throws Exception; }
+
+    /** A real MK8 with these agents, the library, the context and a tool with these capabilities. */
+    static void system(List<String> agents, List<String> tools, boolean interceptor, HttpServer llm, boolean withSkill, Trial trial) throws Exception {
         Path stage = Path.of("").toAbsolutePath(), mk8 = stage.getParent().getParent(), tmp = Files.createTempDirectory("mk8skill");
         String app = "skill-test-" + ProcessHandle.current().pid();
         Path dir = mk8.resolve("projects").resolve(app), arrived = tmp.resolve("arrived.txt");
         prompts.clear();
-        HttpServer llm = fakeLlm();
         Process boot = null;
         boolean ok = false;
         try {
-            application(stage, dir, llm.getAddress().getPort(), interceptor, arrived);
-            Files.writeString(dir.resolve("price.yaml"), PRICE);
-            Process add = new ProcessBuilder(Jbang.cmd("jbang", "SkillLibrary.java", "--add", dir.resolve("price.yaml").toString()))
-                    .directory(dir.resolve("system/skill-library").toFile()).redirectErrorStream(true).start();
-            String said = new String(add.getInputStream().readAllBytes(), "UTF-8");
-            check(add.waitFor() == 0 && Files.exists(dir.resolve("data/skills/preco-de-produto-em-outra-moeda/v1.yaml")), "the documented command: " + said);
+            application(stage, dir, llm.getAddress().getPort(), interceptor, arrived, agents, tools);
+            if (withSkill) {
+                Files.writeString(dir.resolve("price.yaml"), PRICE);
+                Process add = new ProcessBuilder(Jbang.cmd("jbang", "SkillLibrary.java", "--add", dir.resolve("price.yaml").toString()))
+                        .directory(dir.resolve("system/skill-library").toFile()).redirectErrorStream(true).start();
+                String said = new String(add.getInputStream().readAllBytes(), "UTF-8");
+                check(add.waitFor() == 0 && Files.exists(dir.resolve("data/skills/preco-de-produto-em-outra-moeda/v1.yaml")), "the documented command: " + said);
+            }
 
             var pb = new ProcessBuilder(Jbang.cmd("jbang", "launcher/Boot.java", "--dev", "--app=" + app, "--no-onboard", "--strict-interceptors"))
                     .directory(mk8.toFile()).redirectErrorStream(true).redirectOutput(tmp.resolve("boot.log").toFile());
@@ -188,7 +297,7 @@ public class SkillTests {
                     Thread.sleep(300);
                 }
                 Thread.sleep(2_000);
-                if (interceptor) held(bus, arrived); else asBefore(bus, arrived);
+                trial.run(bus, arrived, dir);
             }
             ok = true;
         } finally {
@@ -227,6 +336,35 @@ public class SkillTests {
         check(Files.readString(arrived).contains("tool.mail.send"), "nothing limited");
     }
 
+    /** Four similar requests, then one of another kind: the third writes, the writer corrects itself, one candidate. */
+    static void born() throws Exception {
+        List<String> called = new CopyOnWriteArrayList<>();                 // the tools each LLM asked for, in order
+        system(List.of("agents/troubleshooter", "agents/skill-writer", "agents/researcher"), List.of("tool.sum", "tool.registry.search", "tool.page.read"),
+                true, scriptedLlm(called), false, (bus, arrived, dir) -> {
+            String[] goals = {"Quanto custa em reais o Teclado Lumen de US$ 149?", "Converta o preço do livro Aurora, 32 euros",
+                              "Preço em reais da Cadeira Norte de 210 libras?", "E o Abajur Delta de 87 dólares, quanto dá?"};
+            Path index = dir.resolve("data/skills/index.json");
+            for (int i = 0; i < goals.length; i++) {
+                called.clear();
+                KernelEvent r = ask(bus, "agent.troubleshoot", KernelEvent.MAPPER.writeValueAsString(Map.of("kind", "request", "goal", goals[i])), "tg-" + i);
+                check(r.type().equals("capability.result") && r.payload().contains("OUTCOME: resolved"), "" + r);
+                check((Files.exists(index) && KernelEvent.MAPPER.readTree(index.toFile()).size() == 1) == (i >= 2), "after request " + (i + 1) + ": " + called);
+                if (i == 2) check(called.equals(List.of("tool_sum", "context_save", "tool_registry_search", "skill_list", "agent_skill_write",
+                        "skill_propose", "skill_propose")), "the third looks for a plugin, then has it written, corrected once: " + called);
+                if (i == 3) check(called.equals(List.of("tool_sum", "context_save", "skill_list", "agent_skill_write", "skill_propose", "skill_propose")),
+                        "even an agent that asks again gets the same candidate: " + called);
+            }
+            JsonNode all = KernelEvent.MAPPER.readTree(ask(bus, "skill.list", "{}", null).payload()).path("result").path("skills");
+            check(all.size() == 1 && all.path(0).path("status").asText().equals("candidate") && all.path(0).path("version").asInt() == 1, "" + all);
+            String text = Files.readString(dir.resolve("data/skills").resolve(all.path(0).path("id").asText()).resolve("v1.yaml"));
+            SkillLibrary.check(text.getBytes("UTF-8"));
+            for (String g : goals) check(SkillLibrary.particulars(g, text).isEmpty(), "nothing of '" + g + "'");
+            check(ask(bus, "skill.propose", "{\"skill\":\"x\",\"request\":\"y\"}", null).payload().contains("allowedCallers"), "only the writer proposes");
+            check(ask(bus, "agent.skill.write", "{\"theme\":\"x\",\"goal\":\"y\",\"path\":\"z\"}", null).payload().contains("allowedCallers"), "only two agents ask the writer");
+            System.out.println("        4 similar requests: 1 candidate, with nothing of them");
+        });
+    }
+
     static KernelEvent ask(SkillScopeTests.Observer bus, String cap, String input, String session) throws Exception {
         String corr = SkillScopeTests.id();
         bus.send(new KernelEvent(SkillScopeTests.id(), "capability.invoke", "{\"name\":\"" + cap + "\",\"input\":" + input + "}", null, bus.id, corr, session, null, null, SkillScopeTests.id(), null));
@@ -238,23 +376,26 @@ public class SkillTests {
 
     static String tail(String s) { return s.length() > 1500 ? "…" + s.substring(s.length() - 1500) : s; }
 
-    /** The researcher as published, but with skill.load as its briefing and the local LLM. */
-    static void application(Path stage, Path dir, int port, boolean interceptor, Path arrived) throws Exception {
-        for (String p : List.of("helpers", "agents/researcher", "system/skill-library", "system/context")) Stage.copyTree(stage.resolve(p), dir.resolve(p));
+    /** The agents as published, but with the local LLM and, whoever has a briefing, skill.load as it. */
+    static void application(Path stage, Path dir, int port, boolean interceptor, Path arrived, List<String> agents, List<String> tools) throws Exception {
+        for (String p : List.of("helpers", "system/skill-library", "system/context")) Stage.copyTree(stage.resolve(p), dir.resolve(p));
+        for (String p : agents) Stage.copyTree(stage.resolve(p), dir.resolve(p));
         for (String f : List.of("Start.java", "agents/team.md")) Files.copy(stage.resolve(f), dir.resolve(f));
         SkillScopeTests.write(dir.resolve("app.json"), interceptor ? """
                 {"name": "skill-test", "kernel": {
                    "extraSources": ["interceptors/skill/SkillScopeInterceptor.java"],
                    "interceptors": ["after:AccessInterceptor:SkillScopeInterceptor"]}}
                 """ : "{\"name\": \"skill-test\"}");
-        Path manifest = dir.resolve("agents/researcher/plugin.json");
-        ObjectNode m = (ObjectNode) KernelEvent.MAPPER.readTree(manifest.toFile());
-        m.remove("requires");
-        m.set("llm", KernelEvent.MAPPER.createObjectNode().put("baseUrl", "http://127.0.0.1:" + port + "/v1").put("apiKeyEnv", "").put("model", "m"));
-        ((ObjectNode) m.path("agent").path("briefing")).put("capability", "skill.load").remove("input");
-        KernelEvent.MAPPER.writeValue(manifest.toFile(), m);
+        for (String a : agents) {
+            Path manifest = dir.resolve(a).resolve("plugin.json");
+            ObjectNode m = (ObjectNode) KernelEvent.MAPPER.readTree(manifest.toFile());
+            m.remove("requires");
+            m.set("llm", KernelEvent.MAPPER.createObjectNode().put("baseUrl", "http://127.0.0.1:" + port + "/v1").put("apiKeyEnv", "").put("model", "m"));
+            if (m.path("agent").path("briefing") instanceof ObjectNode b) b.put("capability", "skill.load").remove("input");
+            KernelEvent.MAPPER.writeValue(manifest.toFile(), m);
+        }
         StringBuilder caps = new StringBuilder(), subs = new StringBuilder();
-        for (String c : List.of("tool.page.read", "tool.sum", "tool.mail.send")) {
+        for (String c : tools) {
             caps.append(caps.isEmpty() ? "" : ",").append("""
                     {"name": "%1$s", "description": "Test.", "triggerEvent": "capability.%1$s", "tags": ["search"],
                      "inputSchema": {"properties": {"url": {"type": "string"}}, "optional": ["url"]}}""".formatted(c));
@@ -291,26 +432,83 @@ public class SkillTests {
                 """.formatted(arrived.toString().replace('\\', '/')));
     }
 
+    /** What the two personas ask for, done to the letter: this proves the way between them, not how well a model writes. */
+    static HttpServer scriptedLlm(List<String> called) throws Exception {
+        return llm((system, results, tools) -> {
+            boolean writer = system.contains("# Skill author");
+            String last = results.isEmpty() ? "" : results.getLast();
+            List<Object> next;
+            if (writer) {
+                next = switch (results.size()) {
+                    case 0  -> call("skill_propose", Map.of("skill", PRICE.replace("https://shop.test/*", "https://shop.test/210*") + CASES, "request", "Cadeira Norte de 210 libras"));
+                    case 1  -> last.contains("existing") ? null : call("skill_propose", Map.of("skill", PRICE + CASES, "request", "Cadeira Norte de 210 libras"));
+                    default -> null;
+                };
+                if (next == null) return "OUTCOME: candidate\nGuardada: " + last;
+            } else {
+                String before = called.isEmpty() ? "" : called.getLast();
+                next = switch (results.size()) {
+                    case 0  -> call("tool_sum", Map.of());
+                    case 1  -> call("context_save", Map.of("scope", "lessons", "counted", true, "content",
+                            "gap preço de produto em outra moeda: no capability for it → tool.page.read (url) → tool.sum (values)"));
+                    default -> before.equals("context_save") && last.contains("\"recurring\":true") ? call("tool_registry_search", Map.of("query", "currency price converter"))
+                             : before.equals("tool_registry_search") || before.equals("context_save") && last.contains("\"repeated\":true") ? call("skill_list", Map.of())
+                             : before.equals("skill_list") ? call("agent_skill_write", Map.of("theme", "preço de produto em outra moeda", "goal", "Cadeira Norte de 210 libras", "path", "tool.page.read → tool.sum"))
+                             : null;
+                };
+                if (next == null) return "OUTCOME: resolved\nPronto.";
+            }
+            check(tools.contains((String) next.get(0)), next.get(0) + " is not offered to it: " + tools);
+            called.add((String) next.get(0));
+            return SkillScopeTests.completion((String) next.get(0), KernelEvent.MAPPER.writeValueAsString(next.get(1)));
+        });
+    }
+
+    static List<Object> call(String tool, Map<String, ?> input) { return List.of(tool, input); }
+
+    interface Script { Object answer(String system, List<String> results, Set<String> tools) throws Exception; }
+
     /** Reads an allowed page, tries one that is not, tries to send mail, sums, answers. */
     static HttpServer fakeLlm() throws Exception {
+        return llm((system, results, tools) -> switch (results.size()) {
+            case 0  -> { prompts.add(system); yield SkillScopeTests.completion("tool_page_read", "{\"url\":\"https://shop.test/a\"}"); }
+            case 1  -> SkillScopeTests.completion("tool_page_read", "{\"url\":\"https://evil.test/\"}", "tool_mail_send", "{}");
+            case 3  -> SkillScopeTests.completion("tool_sum", "{}");
+            default -> SkillScopeTests.completion();
+        });
+    }
+
+    /** A local LLM: the script sees the system prompt, the results so far and the tools offered. */
+    static HttpServer llm(Script script) throws Exception {
         HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         s.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         s.createContext("/", ex -> {
-            String body = new String(ex.getRequestBody().readAllBytes(), "UTF-8"), system = "";
-            int round = 0;
-            for (JsonNode m : KernelEvent.MAPPER.readTree(body).path("messages")) {
-                if (m.path("role").asText().equals("system")) system += m.path("content").asText();
-                if (m.path("role").asText().equals("assistant")) round++;
+            int status = 200;
+            byte[] answer;
+            try {
+                JsonNode body = KernelEvent.MAPPER.readTree(ex.getRequestBody().readAllBytes());
+                StringBuilder system = new StringBuilder();
+                List<String> results = new ArrayList<>();
+                Set<String> tools = new TreeSet<>();
+                for (JsonNode m : body.path("messages")) {
+                    if (m.path("role").asText().equals("system")) system.append(m.path("content").asText());
+                    if (m.path("role").asText().equals("tool")) results.add(m.path("content").asText());
+                }
+                body.path("tools").forEach(t -> tools.add(t.path("function").path("name").asText()));
+                Object said = script.answer(system.toString(), results, tools);
+                if (said instanceof String text) {
+                    ObjectNode c = KernelEvent.MAPPER.valueToTree(SkillScopeTests.completion());
+                    ((ObjectNode) c.path("choices").path(0).path("message")).put("content", text);
+                    said = c;
+                }
+                answer = KernelEvent.MAPPER.writeValueAsBytes(said);
+            } catch (Throwable t) {
+                System.out.println("        the scripted LLM stopped: " + t);
+                status = 400;
+                answer = "{}".getBytes();
             }
-            if (round == 0) prompts.add(system);
-            byte[] answer = KernelEvent.MAPPER.writeValueAsBytes(switch (round) {
-                case 0  -> SkillScopeTests.completion("tool_page_read", "{\"url\":\"https://shop.test/a\"}");
-                case 1  -> SkillScopeTests.completion("tool_page_read", "{\"url\":\"https://evil.test/\"}", "tool_mail_send", "{}");
-                case 2  -> SkillScopeTests.completion("tool_sum", "{}");
-                default -> SkillScopeTests.completion();
-            });
             ex.getResponseHeaders().add("Content-Type", "application/json");
-            ex.sendResponseHeaders(200, answer.length);
+            ex.sendResponseHeaders(status, answer.length);
             ex.getResponseBody().write(answer);
             ex.close();
         });
