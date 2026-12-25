@@ -37,7 +37,7 @@ import java.util.*;
  *     - capability: tool.compute
  *   steps:
  *     - Abra a página do produto e copie preço e moeda.
- *   cases:                                        # optional here: kept for the trial, not implemented yet
+ *   cases:                                        # optional here: what tool-skill-trial asks the agent
  *     - { task: "Quanto custa em reais o item desta página?", contains: ["R$"] }
  *
  * Each version is a file that never changes, data/skills/<id>/v<n>.yaml (the id comes from the theme),
@@ -314,7 +314,7 @@ public class SkillLibrary {
         return new Skill(id, version, sha(bytes), theme, text);
     }
 
-    /** One version (0: the newest) with its text, as it was kept. */
+    /** One version (0: the newest) with its text, as it was kept, and the procedure its agent receives. */
     static Map<String, Object> get(String id, int version) throws Exception {
         JsonNode versions = locked(() -> index()).path(id), v = versions.path((version > 0 ? version : versions.size()) - 1);
         if (v.isMissingNode()) throw new IllegalArgumentException("no skill '" + id + "'" + (version > 0 ? " v" + version : "") + " (skill.list has them)");
@@ -323,6 +323,7 @@ public class SkillLibrary {
         Map<String, Object> one = described(id, v);
         one.put("sha256", v.path("sha256").asText());
         one.put("text", new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+        one.put("procedure", procedure(new Skill(id, v.path("version").asInt(), v.path("sha256").asText(), v.path("theme").asText(), check(bytes))));
         return one;
     }
 

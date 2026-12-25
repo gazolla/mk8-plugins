@@ -27,8 +27,8 @@ that repeats) may call it.
 - An LLM: `anthropic/claude-sonnet-5.5` through `openrouter` (fallback: `openai/gpt-6.1-terra`), with the
   application's provider key. Change the model in `plugin.json` → `llm`.
 
-Trying a candidate and asking the owner to approve it are planned and **not implemented**: for now a
-candidate only waits.
+The [tool-skill-trial](../../tools/tool-skill-trial/README.md) can try a skill, but asking for the trial of each
+candidate, and the owner's approval, are planned and **not implemented**: for now a candidate only waits.
 
 ## Install
 

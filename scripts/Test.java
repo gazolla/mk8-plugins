@@ -38,8 +38,8 @@ public class Test {
         Set<String> mcpAndTriage = Set.of("mcp", "triage");                  // McpEnvTests checks the two together
         boolean runMcp = filter.isEmpty() || filter.stream().anyMatch(mcpAndTriage::contains);
         if (!stageFilter.isEmpty() && runMcp) stageFilter.addAll(mcpAndTriage);
-        Set<String> skill = Set.of("skill-library", "context", "researcher", "troubleshooter", "skill-writer");  // SkillTests runs them together
-        boolean runSkill = filter.isEmpty() || filter.contains("skill-library") || filter.contains("skill-writer");
+        Set<String> skill = Set.of("skill-library", "context", "researcher", "troubleshooter", "skill-writer", "tool-skill-trial");  // SkillTests runs them together
+        boolean runSkill = filter.isEmpty() || filter.contains("skill-library") || filter.contains("skill-writer") || filter.contains("tool-skill-trial");
         if (!stageFilter.isEmpty() && runSkill) stageFilter.addAll(skill);
 
         int exitCode = Stage.runJbang(repo, "tests/EnvDeclarationTests.java", "--mk8", mk8.toString());
