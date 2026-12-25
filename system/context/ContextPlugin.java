@@ -369,7 +369,7 @@ public class ContextPlugin {
     /**
      * A counted lesson: its theme (before ':') names it. Saved again, its line is replaced by the
      * newest and its count goes up; recurring is true once, when the count reaches the configured
-     * lessonsRecurringAfter. Called under LOCK.
+     * lessonsRecurringAfter; repeated from then on. Called under LOCK.
      */
     static Map<String, Object> counted(Path f, String current, String line) throws Exception {
         line = SEEN.matcher(line).replaceFirst("");          // a line copied from a briefing keeps no count
@@ -394,7 +394,8 @@ public class ContextPlugin {
         if (at >= 0) lines.set(at, stored); else lines.add(stored);
         write(f, String.join("\n", lines) + "\n");
         Log.rawInfo("[CONTEXT] counted lesson '" + theme + "' seen " + seen);
-        Map<String, Object> r = new java.util.LinkedHashMap<>(Map.of("saved", "lessons", "seen", seen, "recurring", seen == lessonsRecurringAfter));
+        Map<String, Object> r = new java.util.LinkedHashMap<>(Map.of("saved", "lessons", "seen", seen, "recurring", seen == lessonsRecurringAfter,
+                "repeated", seen >= lessonsRecurringAfter));
         if (!lastSeen.isEmpty()) r.put("lastSeen", lastSeen);
         return r;
     }

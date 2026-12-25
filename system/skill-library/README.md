@@ -8,9 +8,12 @@ kernel refuses every call of that task outside the skill's list, until the agent
 |---|---|---|
 | `skill.load` | the agent's briefing: the lessons about the task and at most one skill | agents |
 | `skill.list` | the skills: id, agent, theme, version, status | anyone |
-| `skill.block` | suspends a skill at once, even in a task already using it | the assistant, for the owner (`guarded`) |
+| `skill.get` | one skill whole, with its text | anyone |
+| `skill.propose` | keeps a skill as a candidate, or says why not | `skill-writer` |
+| `skill.block` | suspends a skill at once, even in a task already using it; refuses a candidate | the assistant, for the owner (`guarded`) |
 
-No LLM. Nothing here writes, tries or approves a skill on its own: that is planned and **not implemented**.
+No LLM. Trying a candidate, and approving it, are planned and **not implemented**: a candidate waits, and no
+agent receives it.
 
 ## Setup
 
@@ -69,6 +72,24 @@ jbang SkillLibrary.java --add my-skill.yaml
 
 It is active from the next task on. Adding the same theme again makes a new version, which takes its place.
 
+## A skill proposed by an agent
+
+When a need repeats, the `troubleshooter` asks the `skill-writer`, which writes the skill and proposes it here.
+It is kept as a **candidate** only when:
+
+- it follows the format above, and brings at least `minCases` cases: requests of the same kind, invented,
+  each with what a right answer must have (`cases: [{ task: …, contains: [ … ] }]`);
+- its agent is in `proposeFor` and installed, and every tool in `allow` exists in the system now;
+- it repeats nothing particular of the request it came from: addresses, e-mails, numbers of two digits or
+  more, and names (a capital inside a sentence).
+
+One per need: while a skill for it is a candidate, active or refused by the owner, the answer is that one and
+nothing is written. After a suspension a new version may be proposed. These limits are in `plugin.json`, block
+`skills`. The event `skill.proposed {id, version, agent}` announces each candidate.
+
+To see one: *"mostre a habilidade <id>"*. To refuse it: *"recuse a habilidade <id>"*. A text of your own, added
+with `--add`, takes its place.
+
 ## What is kept
 
 `data/skills/<id>/v<n>.yaml` is the text of each version, which never changes; `data/skills/index.json`
@@ -77,6 +98,8 @@ and the triage opens an incident.
 
 ## Limits
 
+- The search for what is particular to a request reads the words, not their meaning: a name that opens a
+  sentence, or in capitals, passes. Read a candidate before you copy it into a skill of your own.
 - The kernel checks the tool and the pinned fields, not whether what is asked of the tool makes sense.
 - Suspending a skill stops what comes next; it does not undo what was done.
 - Two tasks of one agent at once in the same conversation turn share the limit of the one with a skill.
@@ -93,5 +116,5 @@ jbang scripts/Lab.java --app my-kiwi --plugin skill-library
 ## Source and tests
 
 The source lives in `system/skill-library`. `jbang scripts/Test.java --plugin skill-library` runs
-`tests/SkillTests.java`: the rules, and a real system with the researcher; MK8's `SkillScopeTests` checks the
+`tests/SkillTests.java`: the rules, and real systems with the agents and a scripted LLM; MK8's `SkillScopeTests` checks the
 kernel's side.
