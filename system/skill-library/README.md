@@ -10,11 +10,12 @@ kernel refuses every call of that task outside the skill's list, until the agent
 | `skill.list` | the skills: id, agent, theme, version, status | anyone |
 | `skill.get` | one skill whole: its text, and the procedure its agent receives | anyone |
 | `skill.propose` | keeps a skill as a candidate, or says why not | `skill-writer` |
+| `skill.activate` | puts a candidate to use: the very text that was approved | `skill-guard` |
+| `skill.close` | says how a version ended: failed, refused, expired or suspended | `skill-guard` |
 | `skill.block` | suspends a skill at once, even in a task already using it; refuses a candidate | the assistant, for the owner (`guarded`) |
 
-No LLM. The [tool-skill-trial](../../tools/tool-skill-trial/README.md) tries a skill on an isolated kernel. Asking for
-the trial of each candidate, and approving it, are planned and **not implemented**: a candidate waits, and no agent
-receives it.
+No LLM, and it decides nothing: the [skill-guard](../skill-guard/README.md) has each candidate tried and asks the
+owner. Without the guard a candidate only waits, and no agent receives it.
 
 ## Setup
 
@@ -84,12 +85,18 @@ It is kept as a **candidate** only when:
 - it repeats nothing particular of the request it came from: addresses, e-mails, numbers of two digits or
   more, and names (a capital inside a sentence).
 
-One per need: while a skill for it is a candidate, active or refused by the owner, the answer is that one and
-nothing is written. After a suspension a new version may be proposed. These limits are in `plugin.json`, block
+One per need: while a skill for it is a candidate, active or refused, the answer is that one and nothing is written.
+After one that was suspended, that expired or that failed its trial, a new version may be proposed; the second to fail
+(`maxFailed`) is refused. These limits are in `plugin.json`, block
 `skills`. The event `skill.proposed {id, version, agent}` announces each candidate.
 
 To see one: *"mostre a habilidade <id>"*. To refuse it: *"recuse a habilidade <id>"*. A text of your own, added
 with `--add`, takes its place.
+
+## When a tool changes
+
+Each time the catalog changes, the tools of the active skills are compared with it. One is missing: the skill is not
+delivered until it is back. One takes another input: the skill is a candidate again, to be tried and approved.
 
 ## What is kept
 

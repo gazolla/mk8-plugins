@@ -18,7 +18,8 @@ recorded here.
 | `budget.approval.revoke` | end a standing agreement |
 | `owner.inform` | one short note to the owner |
 
-**Setup**: none. The policies are the `budget` block in `plugin.json`.
+**Setup**: none. The policies are the `budget` block in `plugin.json`. The one of the `skill-guard` limits the trials of
+skills in a day (`trial`), and gives it nothing to do without your approval.
 
 ## Install
 

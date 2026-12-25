@@ -7,8 +7,8 @@ happened. It has no LLM of its own, and it approves and changes nothing.
 |---|---|---|---|
 | `tool.skill.trial` | `id`, `version?` (default: the newest) | `{trialId}` at once; the report comes in the event `skill.trial.finished` | `skill-guard` |
 
-`skill-guard`, which will ask for the trial of each candidate and decide with the report, is planned and **not
-implemented**. Until then nothing in Kiwi starts a trial.
+The [skill-guard](../../system/skill-guard/README.md) asks for the trial of each candidate and decides with the report.
+Without it nothing in Kiwi starts a trial.
 
 ## How a trial works
 
