@@ -1,7 +1,7 @@
 {
   "id": "plugin-installer",
   "type": "system",
-  "version": "1.5.2",
+  "version": "1.5.3",
   "requires": {
     "platform": ">=1.0.3"
   },

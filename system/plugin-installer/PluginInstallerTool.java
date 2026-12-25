@@ -9,6 +9,7 @@
 //SOURCES ../../../../kernel/ProcessTree.java
 //SOURCES ../../helpers/Workspace.java
 //SOURCES ../../helpers/KernelClient.java
+//SOURCES ../../helpers/IsolatedKernel.java
 //SOURCES ../../../../helpers/Plugins.java
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -1146,33 +1147,20 @@ public class PluginInstallerTool {
         if (capName.isBlank()) return "smoke gate: skipped (no capability declared)";
         int timeoutSec = smokeTest != null ? smokeTest.path("timeoutSec").asInt(SMOKE_TIMEOUT_SEC) : SMOKE_TIMEOUT_SEC;
 
-        Path logs   = Files.createTempDirectory("mk8-smoke-");
-        Path socket = logs.resolve("k.sock");
-        Process kernel = null, plugin = null;
-        try {
-            log("smoke: starting isolated kernel on " + socket, out);
-            kernel = new ProcessBuilder(Jbang.cmd("jbang", mk8Root.resolve("kernel/Kernel.java").toString(),
-                            "--socket=" + socket, "--scan=" + staging, "--log-level=WARN", "CapabilityInterceptor"))
-                    .directory(mk8Root.resolve("kernel").toFile())
-                    .redirectErrorStream(true).redirectOutput(logs.resolve("kernel.log").toFile())
-                    .start();
-            if (!KernelSocket.awaitAlive(socket, SMOKE_KERNEL_MS))
-                throw new IllegalStateException("isolated kernel did not start\n" + tail(logs.resolve("kernel.log")));
-
-            var pb = new ProcessBuilder(Jbang.cmd(toArray(pjNode.path("launch").path("command"))))
-                    .directory(staging.toFile())
-                    .redirectErrorStream(true).redirectOutput(logs.resolve("plugin.log").toFile());
-            cleanSmokeEnv(pb.environment(), socket.toString());
-            plugin = pb.start();
+        log("smoke: starting an isolated kernel", out);
+        try (var kernel = IsolatedKernel.start(mk8Root, staging, SMOKE_KERNEL_MS, (dir, env) -> {}, "CapabilityInterceptor")) {
+            Path socket = kernel.socket;
+            Process plugin = kernel.launch("plugin", staging, env -> cleanSmokeEnv(env, socket.toString()),
+                    toArray(pjNode.path("launch").path("command")));
 
             long deadline = System.currentTimeMillis() + timeoutSec * 1000L;
             while (!isLive(socket, capName)) {
                 if (!plugin.isAlive())
                     throw new IllegalStateException("plugin exited (code " + plugin.exitValue() + ") before registering "
-                            + capName + "\n" + tail(logs.resolve("plugin.log")));
+                            + capName + "\n" + kernel.tail("plugin"));
                 if (System.currentTimeMillis() > deadline)
                     throw new IllegalStateException(capName + " did not register within " + timeoutSec + "s\n"
-                            + tail(logs.resolve("plugin.log")));
+                            + kernel.tail("plugin"));
                 Thread.sleep(500);
             }
             if (cases.isEmpty())
@@ -1210,13 +1198,7 @@ public class PluginInstallerTool {
                     + (cases.size() - oldCases) + " new — " + last + ")";
         } catch (Exception e) {
             throw new IllegalStateException("smoke gate failed: " + e.getMessage(), e);
-        } finally {
-            var procs = new ArrayList<ProcessHandle>();
-            if (plugin != null) procs.add(plugin.toHandle());
-            if (kernel != null) procs.add(kernel.toHandle());
-            ProcessTree.stopAll(procs, 3_000);   // frees the staging dir before it is moved (Windows)
-            deleteDirectory(logs);
-        }
+        }                                          // closed: the staging dir is free to be moved (Windows)
     }
 
     static final Set<String> SMOKE_BASE_ENV = Set.of(
@@ -1241,9 +1223,8 @@ public class PluginInstallerTool {
 
     /** true when the isolated kernel lists {@code capName} as live. */
     static boolean isLive(Path socket, String capName) throws Exception {
-        KernelClient.Reply r = KernelClient.invoke(socket, "system.capability.list", Map.of(), 5_000);
-        if (r == null || !r.ok()) return false;
-        JsonNode list = KernelEvent.MAPPER.readTree(KernelEvent.MAPPER.readTree(r.payload()).path("result").asText("[]"));
+        JsonNode list = IsolatedKernel.catalog(socket, 5_000);
+        if (list == null) return false;
         for (JsonNode c : list)
             if (capName.equals(c.path("capability").asText()) && c.path("live").asBoolean()) return true;
         return false;
@@ -1259,11 +1240,6 @@ public class PluginInstallerTool {
         String   text = res.isTextual() ? res.asText().trim() : res.toString().trim();
         if (text.isBlank() || "null".equalsIgnoreCase(text) || "{}".equals(text))
             throw new IllegalStateException("smoke test returned an empty result: " + payload);
-    }
-
-    static String tail(Path log) {
-        try { return "--- output ---\n" + truncate(new String(Files.readAllBytes(log)), 1500); }
-        catch (Exception e) { return ""; }
     }
 
     static String truncate(String s, int max) {
