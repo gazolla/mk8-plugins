@@ -6,10 +6,10 @@ Official plugin and recipe catalog repository for [MK8](https://github.com/gazol
 
 ```text
 mk8-plugins/
-├── agents/                  # LLM agent personas + shared team.md (10 agents)
-├── system/                  # Persistent system services and channels (20 plugins)
-├── tools/                   # On-demand tools (29 plugins, including native GitHub/Firecrawl/Postgres/Obsidian/Cloudflare/Railway/Context7/SQLite/Linear/Todoist/Sentry/Notion/PDF)
-├── shared/                  # DRY helpers embedded automatically at pack time (ApiClient, SqlKit, ToolKit, Channel, Pairing, ChatRender, Gmail, Chromium, ChromiumSetup, IsolatedKernel, Reach, Words)
+├── agents/                  # LLM agent personas + shared team.md (8 agents)
+├── system/                  # Persistent system services and channels (17 plugins)
+├── tools/                   # On-demand tools (28 plugins, including native GitHub/Firecrawl/Postgres/Obsidian/Cloudflare/Railway/Context7/SQLite/Linear/Todoist/Sentry/Notion/PDF)
+├── shared/                  # DRY helpers embedded automatically at pack time (ApiClient, SqlKit, ToolKit, Channel, Pairing, ChatRender, Gmail, Chromium, ChromiumSetup, Reach)
 ├── recipes/                 # Application recipes (kiwi, kiwi-base, family, kiwi-dev, kiwi-exec, kiwi-intel, kiwi-finance) + manuals
 ├── tests/                   # Plugin contract, packaging and unit test suites
 ├── scripts/                 # Portable staging, verification and mk8.tools publishing tools
@@ -27,7 +27,7 @@ mk8-plugins/
 Run contract, recipe, packaging, unit tests, and build checks for all plugins (or a subset):
 
 ```bash
-# Full check (environment declarations, builds all 59 plugins, validates 7 recipes, runs NativeToolsTests + tool smoke gates)
+# Full check (environment declarations, builds all 55 plugins, validates 7 recipes, runs NativeToolsTests + tool smoke gates)
 jbang scripts/Test.java
 
 # Offline / fast mode (skip network regression cases)

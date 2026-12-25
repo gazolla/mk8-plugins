@@ -7,7 +7,6 @@
 //SOURCES ../../../../kernel/interceptors/plugin/PluginConfig.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginBase.java
 //SOURCES ../../helpers/Workspace.java
-//SOURCES ../../helpers/Words.java
 //SOURCES MemoryIndex.java
 //DEPS org.xerial:sqlite-jdbc:3.46.1.3
 
@@ -369,7 +368,7 @@ public class ContextPlugin {
     /**
      * A counted lesson: its theme (before ':') names it. Saved again, its line is replaced by the
      * newest and its count goes up; recurring is true once, when the count reaches the configured
-     * lessonsRecurringAfter; repeated from then on. Called under LOCK.
+     * lessonsRecurringAfter. Called under LOCK.
      */
     static Map<String, Object> counted(Path f, String current, String line) throws Exception {
         line = SEEN.matcher(line).replaceFirst("");          // a line copied from a briefing keeps no count
@@ -394,8 +393,7 @@ public class ContextPlugin {
         if (at >= 0) lines.set(at, stored); else lines.add(stored);
         write(f, String.join("\n", lines) + "\n");
         Log.rawInfo("[CONTEXT] counted lesson '" + theme + "' seen " + seen);
-        Map<String, Object> r = new java.util.LinkedHashMap<>(Map.of("saved", "lessons", "seen", seen, "recurring", seen == lessonsRecurringAfter,
-                "repeated", seen >= lessonsRecurringAfter));
+        Map<String, Object> r = new java.util.LinkedHashMap<>(Map.of("saved", "lessons", "seen", seen, "recurring", seen == lessonsRecurringAfter));
         if (!lastSeen.isEmpty()) r.put("lastSeen", lastSeen);
         return r;
     }
@@ -654,7 +652,16 @@ public class ContextPlugin {
     }
 
     /** A Pasta as a file name: lower case, accents dropped, anything else → "-" ("Viagem Lisboa" → "viagem-lisboa"). */
-    static String slug(String s) { return Words.slug(s); }
+    static String slug(String s) {
+        String n = java.text.Normalizer.normalize(s == null ? "" : s.strip(), java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
+        return n.replaceAll("[^a-z0-9-]+", "-").replaceAll("^-+|-+$", "");
+    }
+
+    /** Words too common to say what a task or a lesson is about. */
+    static final Set<String> COMMON = Set.of("para", "como", "com", "sobre", "quando", "isso", "esse", "essa",
+            "este", "esta", "pelo", "pela", "mais", "porque", "fazer", "quero", "preciso", "favor", "with", "that",
+            "this", "from", "when", "what", "then", "have", "please", "tool", "tools", "agent", "worked", "failed");
 
     /**
      * The lesson lines ("- <theme>: …") about the task, best first, at most k: a word of the theme
@@ -662,19 +669,29 @@ public class ContextPlugin {
      * 4+ letters, one a prefix of the other ("grafico" ~ "graficos").
      */
     static String relevantLessons(String lessons, String about, int k) {
-        Set<String> task = Words.of(about);
+        Set<String> task = words(about);
         record Hit(String line, int score) {}
         List<Hit> hits = new ArrayList<>();
         for (String line : lessons.split("\n")) {
             String l = line.strip();
             if (!l.startsWith("- ")) continue;
             int colon = l.indexOf(':');
-            boolean theme = colon > 0 && Words.of(l.substring(2, colon)).stream().anyMatch(w -> Words.matches(w, task));
-            int score = (int) Words.of(l).stream().filter(w -> Words.matches(w, task)).count();
+            boolean theme = colon > 0 && words(l.substring(2, colon)).stream().anyMatch(w -> matches(w, task));
+            int score = (int) words(l).stream().filter(w -> matches(w, task)).count();
             if (theme || score >= 2) hits.add(new Hit(l, score + (theme ? 10 : 0)));
         }
         hits.sort(Comparator.comparingInt(Hit::score).reversed());   // stable: equal scores keep file order
         return String.join("\n", hits.stream().limit(k).map(Hit::line).toList());
+    }
+
+    static boolean matches(String w, Set<String> task) {
+        return task.stream().anyMatch(t -> t.startsWith(w) || w.startsWith(t));
+    }
+
+    static Set<String> words(String s) {
+        Set<String> w = new HashSet<>();
+        for (String t : slug(s).split("-")) if (t.length() >= 4 && !COMMON.contains(t)) w.add(t);
+        return w;
     }
 
     /** Entries of the goal newer than its summary (untagged ones count too while it is the only goal). */

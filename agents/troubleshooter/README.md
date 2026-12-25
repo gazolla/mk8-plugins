@@ -28,9 +28,7 @@ Java code. Agents call it as a tool; the owner talks to the assistant, which del
   (`gap <the need>: no capability for it → <capabilities, in order>`): the next similar request,
   by any agent, starts from that way instead of searching again. A gap is counted each time it
   comes back (`context.save` with `counted`); when the context plugin says it recurs (its
-  configured number of times), it looks for a ready plugin on mk8.tools and offers it. With none, it asks
-  the `skill-writer`, when installed, to write the way down as a candidate skill, once per need; without
-  that agent, it offers the owner a capability of its own.
+  configured number of times), the answer also offers the owner a capability of its own for it.
   A problem that took more than one way is saved counted too, its theme saying what kind it was
   (`tool <plugin>`, `agent <agent>` or `route <where it went>`), so the lessons show which plugins,
   agents and paths keep failing.
