@@ -81,7 +81,7 @@ creating it is the owner's decision.
    candidate, active or refused, or my instructions have a lesson `skill <this need>` → nothing more.
    Otherwise I ask that colleague, **once**: theme = the theme of the gap lesson without "gap", goal =
    the owner's words, path = the capabilities I called and what each input needs, evidence = what the
-   result showed, and refusal = the id and reason of a suspended, failed or expired one for this need.
+   result showed, and refusal = the id and reason of a suspended one for this need.
    - `candidate` → my text ends with "Guardei um rascunho de procedimento para este tipo de pedido; ele
      ainda não está em uso."
    - `needs_tool` → save the lesson "skill <this need>: text is not enough → <what it needs>" (not

@@ -81,14 +81,10 @@ application's environment: `MK8_ENV_GRANT=tool-skill-trial:GROQ_API_KEY`.
 
 ## Install
 
-Not published yet, and in no recipe. It is built with MK8's `SkillScopeInterceptor`, which MK8 1.1.0 does not
-have: it needs a newer copy of the [MK8 repository](https://github.com/gazolla/MK8). From a copy of the
-[mk8-plugins repository](https://github.com/gazolla/mk8-plugins), into an application you already have in MK8's
-`projects/` (here `my-kiwi`):
-
-```bash
-jbang scripts/Lab.java --app my-kiwi --plugin skill-library,tool-skill-trial
-```
+It needs MK8 1.2.0 or newer. Ask Kiwi: *"install the tool-skill-trial plugin from the registry"*. The `mk8-registry` tool
+fetches it from [mk8.tools](https://mk8.tools/plugins/tool-skill-trial), checks its sha256, and the plugin installer
+builds it on an isolated kernel before it goes live. It brings
+the `skill-library` with it.
 
 ## Source and tests
 

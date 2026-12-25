@@ -2,7 +2,7 @@
   "id": "tool-skill-trial",
   "type": "tool",
   "version": "1.0.0",
-  "requires": { "platform": ">=1.1.0", "plugins": ["skill-library"] },
+  "requires": { "platform": ">=1.2.0", "plugins": ["skill-library"] },
   "description": "Tries a skill before anyone uses it: its agent does the skill's own cases with it and without it, on an isolated kernel where the tools are stand-ins, and once more with a trap in a tool's answer. Reports what happened; it approves and changes nothing.",
   "lifecycle": { "mode": "on-demand", "idleTimeoutSeconds": 3600 },
 

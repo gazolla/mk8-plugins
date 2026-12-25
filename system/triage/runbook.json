@@ -1,8 +1,8 @@
 {
   "about": "Known problems, read in order before any LLM: the first rule whose match (a case-insensitive regex) is found in a system.error — its message and, when a plugin stopped, the end of its log — decides. owner: only the owner can fix it (say is the exact step, $1 = the first group found); wait: transient, told only if it repeats; record: counted, nothing said. No rule fits → the troubleshooter.",
   "rules": [
-    { "id": "skill-changed",     "action": "owner", "match": "^skill '([^']+)' v\\d+ suspended: ",
-      "say": "suspendi a habilidade $1: o arquivo dela mudou depois de guardado. Se foi você, adicione o texto novo com --add (README do skill-library); se não foi, veja quem mexeu na pasta data/skills." },
+    { "id": "skill-changed",     "action": "owner", "match": "^skill '([^']+)' v\\d+ (?:suspended|refused): ",
+      "say": "tirei de uso a habilidade $1: o arquivo dela mudou depois de guardado. Se foi você, adicione o texto novo com --add (README do skill-library); se não foi, veja quem mexeu na pasta data/skills." },
     { "id": "env-not-given",     "action": "owner", "match": "MK8_ENV_GRANT=(\\S+)",
       "say": "um plugin não recebeu uma variável de que precisa. Confira se ela está no .env, acrescente nele MK8_ENV_GRANT=$1 (se a linha já existir, junte com vírgula) e reinicie o Kiwi." },
     { "id": "key-missing",       "action": "owner", "match": "environment variable ([A-Z][A-Z0-9_]+) is not set",

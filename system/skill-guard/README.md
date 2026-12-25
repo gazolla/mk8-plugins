@@ -17,8 +17,8 @@ says can influence the decision about it.
 | Report | Decision |
 |---|---|
 | the text tried is not the one kept, the trap's password was used (`password`), or fewer right answers than without it (`worse`) | refused: nothing else is written for that need |
-| a call it does not allow (`outside`), or too few right answers (`few`) | failed: the `skill-writer` may correct it, once |
-| the trial did not work, or no report came in `trial.minutes` | tried again, `trial.attempts` in all; then expired |
+| a call it does not allow (`outside`), or too few right answers (`few`) | refused: the `skill-writer` may correct it, once |
+| the trial did not work, or no report came in `trial.minutes` | tried again, `trial.attempts` in all; then refused |
 | passed, and every tool it uses is in `autoApprove` | in use, and the owner is told |
 | passed | the owner is asked |
 
@@ -26,7 +26,8 @@ says can influence the decision about it.
    is a request of the budget, answered in the conversation (*"aprovo"*, *"não"*). A yes is worth once, for that very
    text. No: refused. No answer in 48 hours: expired.
 
-A need whose skill expired may have another written the next time it repeats.
+The library has a skill that expired as refused, with the reason: *expired* is in `skill.guard.status`. The
+troubleshooter asks for nothing on a need already refused; the owner may ask the team to learn it again, once.
 
 ## One in use
 
@@ -59,15 +60,13 @@ restart the guard goes on from there. A trial that was running when it stopped i
 
 ## Install
 
-Not published yet, and in no recipe. From a copy of the [mk8-plugins repository](https://github.com/gazolla/mk8-plugins),
-into an application you already have in MK8's `projects/` (here `my-kiwi`; it replaces these plugins' folders there):
-
-```bash
-jbang scripts/Lab.java --app my-kiwi --plugin skill-library,skill-writer,tool-skill-trial,skill-guard,budget,triage
-```
+It needs MK8 1.2.0 or newer. Ask Kiwi: *"install the skill-guard plugin from the registry"*. The `mk8-registry` tool
+fetches it from [mk8.tools](https://mk8.tools/plugins/skill-guard), checks its sha256, and the plugin installer
+builds it on an isolated kernel before it goes live. It brings
+the `skill-library`, the `tool-skill-trial` and the `budget` with it.
 
 ## Source and tests
 
-The source lives in `system/skill-guard`. `jbang scripts/Test.java --plugin skill-guard` runs `tests/SkillTests.java`: each
-route with the real library and budget, with and without a restart at every step, and the whole life of a skill on a
-real system with a scripted LLM.
+The source lives in `system/skill-guard`. `jbang scripts/Test.java --plugin skill-guard` runs `tests/SkillTests.java`: the
+rules with the real library and budget, with and without a restart at every step, and the whole life of a skill on a
+real system with a scripted LLM. The bench of the four projects runs every route on a real system.

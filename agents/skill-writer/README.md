@@ -32,10 +32,7 @@ candidate only waits.
 
 ## Install
 
-Not published yet, and in no recipe. From a copy of the
-[mk8-plugins repository](https://github.com/gazolla/mk8-plugins), into an application you already have in MK8's
-`projects/` (here `my-kiwi`):
-
-```bash
-jbang scripts/Lab.java --app my-kiwi --plugin skill-library,skill-writer
-```
+It needs MK8 1.2.0 or newer. Ask Kiwi: *"install the skill-writer plugin from the registry"*. The `mk8-registry` tool
+fetches it from [mk8.tools](https://mk8.tools/plugins/skill-writer), checks its sha256, and the plugin installer
+builds it on an isolated kernel before it goes live. It brings the
+`skill-library` with it.

@@ -51,17 +51,14 @@ import java.util.*;
  *   jbang SkillLibrary.java --add my-skill.yaml
  *
  * An agent may also propose one (skill.propose): it is kept as a candidate, which no agent receives. One
- * per need: while a skill for it is a candidate, active or refused, nothing else is written. It must use
- * tools that exist, and repeat nothing particular of the request it came from.
+ * per need: while a skill for it is a candidate or active, or the owner stopped one that waited, nothing else is
+ * written; after one that correctableBy refused, one more. It must use tools that exist, and repeat nothing
+ * particular of the request it came from.
  *
- * The skill-guard has a candidate tried and approved, and says here how it ended: skill.activate puts it to use,
- * skill.close ends it. This library decides nothing: it keeps the states true. States of a version:
- *   candidate → active | refused (nothing else is written for its need) | failed (one corrected version may
- *   be) | expired (not decided: it may be written again); active → replaced by a newer one | suspended.
- * One that was approved and then replaced comes back when the newer one is suspended for how it worked.
- *
- * The tools of an active skill are compared with the catalog each time this changes: one is missing, the
- * skill is not delivered until it is back; one takes another input, the skill is a candidate again.
+ * skill.activate puts to use the very text that was tried and approved, in one write with the version it
+ * replaces; skill.block stops one (active: suspended; candidate: refused). Each time the catalog changes the tools of
+ * the active skills are compared with it: one that is missing, or takes another input, suspends the skill, which is a
+ * candidate again, for another trial, once its tools are there.
  */
 public class SkillLibrary {
 
@@ -72,14 +69,10 @@ public class SkillLibrary {
 
     static volatile Path dir = Workspace.PROJECT_ROOT.resolve("data").resolve("skills");
     static final String CATALOG = "system.capability.list";
-    /** The states in which a need already has its skill (or the owner's no): no other is proposed. */
-    static final Set<String> TAKEN = Set.of("candidate", "active", "refused");
-    static int minThemeWords, maxChars, minCases, maxFailed;
-    /** Tools of active skills that the catalog does not have now. */
-    static volatile Set<String> missing = Set.of();
+    static int minThemeWords, maxChars, minCases;
     static Set<String> proposeFor;
     static List<String> allowOnly, neverAllow;
-    static String lessonsFrom;
+    static String lessonsFrom, correctableBy;
     static JsonNode lessonsInput;
     static long lessonsTimeoutMs;
     static long catalogTimeoutMs;
@@ -119,9 +112,7 @@ public class SkillLibrary {
                             catalog(event.sessionId()), o),
                     "capability.skill.activate", (in, event, o) -> activate(ToolKit.reqStr(in, "id"), (int) ToolKit.reqPosLong(in, "version"),
                             ToolKit.reqStr(in, "sha256"), catalog(event.sessionId()), o),
-                    "capability.skill.close", (in, event, o) -> close(ToolKit.reqStr(in, "id"), (int) ToolKit.reqPosLong(in, "version"),
-                            ToolKit.reqStr(in, "status"), ToolKit.reqStr(in, "reason"), o),
-                    "capability.skill.block", (in, event, o) -> block(ToolKit.reqStr(in, "id"), ToolKit.reqStr(in, "reason"), o)));
+                    "capability.skill.block", (in, event, o) -> block(ToolKit.reqStr(in, "id"), ToolKit.reqStr(in, "reason"), event.source(), o)));
         }, SkillLibrary::compare);
     }
 
@@ -132,7 +123,8 @@ public class SkillLibrary {
         allowOnly        = prefixes(c, "allowOnly");
         neverAllow       = prefixes(c, "neverAllow");
         minCases         = positive(c, "minCases");
-        maxFailed        = positive(c, "maxFailed");
+        correctableBy    = c.path("correctableBy").asText("");
+        if (correctableBy.isBlank()) throw new IllegalArgumentException("plugin.json: skills.correctableBy must be the id of the plugin after whose refusal one more may be proposed");
         proposeFor       = Set.copyOf(prefixes(c, "proposeFor"));
         catalogTimeoutMs = positive(c, "catalogTimeoutMs");
         lessonsFrom      = c.path("lessons").path("capability").asText("");       // empty: no lessons
@@ -171,11 +163,6 @@ public class SkillLibrary {
         Skill best = null;
         long most = minThemeWords - 1;
         for (Skill s : active(agent, out)) {
-            if (allowed(s.text()).stream().anyMatch(missing::contains)) {     // look again, for the next task
-                Log.rawInfo("[SKILL-LIBRARY] " + s.id() + " not delivered: a tool it uses is missing " + missing);
-                Thread.ofVirtual().start(() -> compare(out));
-                continue;
-            }
             long n = Words.of(s.theme()).stream().filter(w -> Words.matches(w, task)).count();
             if (n > most) { best = s; most = n; }
             else if (n == most) best = null;
@@ -240,9 +227,10 @@ public class SkillLibrary {
 
     /** A version whose file is not the one that was kept: out of use, and the owner hears of it. */
     static void tampered(String id, int version, String problem, OutputStream out) throws Exception {
-        if (move(id, version, Set.of("active", "candidate"), "suspended", problem, out) == 0) return;
+        String to = "suspended";
+        if (move(id, version, "active", to, problem, false, out) == 0 && move(id, version, "candidate", to = "refused", problem, false, out) == 0) return;
         PluginBase.publish(KernelEvent.of("system.error", KernelEvent.MAPPER.writeValueAsString(Map.of(
-                "source", SOURCE_ID, "message", "skill '" + id + "' v" + version + " suspended: " + problem)), SOURCE_ID), out);
+                "source", SOURCE_ID, "message", "skill '" + id + "' v" + version + " " + to + ": " + problem)), SOURCE_ID), out);
     }
 
     /** The owner's own: checked, kept as the next version of its theme's skill, and active. */
@@ -272,9 +260,8 @@ public class SkillLibrary {
 
         Map<String, Object> answer = locked(() -> {
             ObjectNode index = index();
-            for (var e : index.properties()) for (JsonNode v : e.getValue())
-                if (TAKEN.contains(v.path("status").asText()) && sameNeed(v.path("theme").asText(), text.path("theme").asText()))
-                    return Map.of("id", e.getKey(), "version", v.path("version").asInt(), "status", v.path("status").asText(), "existing", true);
+            var there = taken(index, text.path("theme").asText());
+            if (there != null) return Map.of("id", there.getKey(), "version", there.getValue().path("version").asInt(), "status", there.getValue().path("status").asText(), "existing", true);
             Skill s = store(index, bytes, text, "candidate");
             return Map.of("id", s.id(), "version", s.version(), "status", "candidate", "existing", false);
         });
@@ -283,6 +270,20 @@ public class SkillLibrary {
             proposed("" + answer.get("id"), (int) answer.get("version"), agent, out);
         }
         return answer;
+    }
+
+    /** The version that already answers for this need, so that no other is proposed; or null. */
+    static Map.Entry<String, JsonNode> taken(ObjectNode index, String theme) {
+        Map.Entry<String, JsonNode> refused = null;
+        for (var e : index.properties()) for (JsonNode v : e.getValue()) {
+            if (!sameNeed(v.path("theme").asText(), theme)) continue;
+            String status = v.path("status").asText();
+            if (status.equals("candidate") || status.equals("active") || v.path("forGood").asBoolean(false)) return Map.entry(e.getKey(), v);
+            if (!status.equals("refused")) continue;
+            if (refused != null) return Map.entry(e.getKey(), v);          // the corrected one was refused too
+            refused = Map.entry(e.getKey(), v);
+        }
+        return null;
     }
 
     /** Every word of one theme is in the other. */
@@ -380,7 +381,7 @@ public class SkillLibrary {
 
     // ── What the guard decided ────────────────────────────────────────────────
 
-    /** Puts a candidate to use, in the place of the active one: the very text that was tried and approved. */
+    /** Puts to use, in the place of the active one, a candidate or a version that was approved before: only its very text. */
     static Map<String, Object> activate(String id, int version, String sha256, JsonNode catalog, OutputStream out) throws Exception {
         Skill s = read(id, version(locked(() -> index()), id, version), out);
         if (!s.sha256().equals(sha256)) throw new IllegalArgumentException("'" + id + "' v" + version + " is not the text that was approved");
@@ -389,8 +390,11 @@ public class SkillLibrary {
         boolean now = locked(() -> {
             ObjectNode index = index(), v = version(index, id, version);
             if (v.path("status").asText().equals("active")) return false;            // asked again: it already is
-            if (!v.path("status").asText().equals("candidate"))
-                throw new IllegalArgumentException("'" + id + "' v" + version + " is " + v.path("status").asText() + ", not a candidate");
+            boolean back = v.path("status").asText().equals("replaced") && v.path("approved").asBoolean(false);
+            if (!v.path("status").asText().equals("candidate") && !back)
+                throw new IllegalArgumentException("'" + id + "' v" + version + " is " + v.path("status").asText() + ", not a candidate nor one approved before");
+            if (back && v.has("tools") && !v.path("tools").asText().equals(contracts))
+                throw new IllegalArgumentException("a tool that '" + id + "' v" + version + " uses takes another input now: it needs another trial");
             for (JsonNode other : index.path(id)) replace((ObjectNode) other, Set.of("active"));
             v.put("status", "active").put("tools", contracts).put("at", now()).remove("reason");
             save(index);
@@ -398,41 +402,6 @@ public class SkillLibrary {
         });
         if (now) changed(id, version, "active", out);
         return Map.of("id", id, "version", version, "status", "active");
-    }
-
-    static final Map<String, String> ENDS = Map.of("failed", "candidate", "refused", "candidate", "expired", "candidate", "suspended", "active");
-
-    /**
-     * Ends a version, from the only state each end comes from. failed: again says whether a corrected one may still be
-     * proposed; after maxFailed for the same need it is refused instead. suspended: the last one that was approved
-     * and replaced comes back, in the same write (active: its version, 0 when there is none).
-     */
-    static Map<String, Object> close(String id, int version, String status, String reason, OutputStream out) throws Exception {
-        String from = ENDS.get(status);
-        if (from == null) throw new IllegalArgumentException("status: one of " + new TreeSet<>(ENDS.keySet()));
-        Map<String, Object> answer = locked(() -> {
-            ObjectNode index = index(), v = version(index, id, version);
-            if (!v.path("status").asText().equals(from))
-                throw new IllegalArgumentException("'" + id + "' v" + version + " is " + v.path("status").asText() + ", not " + from);
-            int before = 0, back = 0;
-            for (var e : index.properties()) for (JsonNode o : e.getValue())
-                if (o.path("status").asText().equals("failed") && sameNeed(o.path("theme").asText(), v.path("theme").asText())) before++;
-            String to = status.equals("failed") && before + 1 >= maxFailed ? "refused" : status;
-            v.put("status", to).put("reason", reason).put("at", now());
-            if (to.equals("suspended"))
-                for (int n = index.path(id).size(); n > 0 && back == 0; n--) {
-                    ObjectNode o = version(index, id, n);
-                    if (!o.path("status").asText().equals("replaced") || !o.path("approved").asBoolean(false)) continue;
-                    o.put("status", "active").put("at", now());
-                    back = n;
-                }
-            save(index);
-            return Map.of("id", id, "version", version, "status", to, "active", back, "again", to.equals("failed"));
-        });
-        Log.rawInfo("[SKILL-LIBRARY] " + id + " v" + version + " " + answer.get("status") + ": " + reason);
-        changed(id, version, "" + answer.get("status"), out);
-        if (!answer.get("active").equals(0)) changed(id, (int) answer.get("active"), "active", out);
-        return answer;
     }
 
     static void changed(String id, int version, String status, OutputStream out) throws Exception {
@@ -466,37 +435,44 @@ public class SkillLibrary {
         catch (Exception e) { Log.rawInfo("[SKILL-LIBRARY] the tools of the skills were not compared: " + e.getMessage()); }
     }
 
-    /** The active skills against the catalog as it is now. */
+    /** The active skills, and those a tool took out of use, against the catalog as it is now. */
     static void compare(JsonNode catalog, OutputStream out) throws Exception {
-        Set<String> there = new HashSet<>(), gone = new TreeSet<>();
-        catalog.forEach(c -> there.add(c.path("capability").asText()));
-        List<Skill> again = new ArrayList<>();
+        record Seen(String id, int version, String agent) {}
+        List<Seen> stopped = new ArrayList<>(), again = new ArrayList<>();
         locked(() -> {
             ObjectNode index = index();
             boolean write = false;
             for (var e : index.properties()) for (JsonNode n : e.getValue()) {
-                if (!n.path("status").asText().equals("active")) continue;
                 ObjectNode v = (ObjectNode) n;
+                boolean active = v.path("status").asText().equals("active");
+                if (!active && !(v.path("status").asText().equals("suspended") && v.path("byTool").asBoolean(false))) continue;
                 JsonNode text;
                 try { text = check(Files.readAllBytes(file(e.getKey(), v.path("version").asInt()))); }
                 catch (Exception x) { continue; }                           // the next delivery says so
                 String now = contracts(text, catalog);
-                if (now == null) { allowed(text).stream().filter(t -> !there.contains(t)).forEach(gone::add); continue; }
-                if (now.equals(v.path("tools").asText())) continue;
-                if (v.has("tools")) {
-                    v.put("status", "candidate").put("reason", "a tool it uses takes another input now").put("at", now()).remove(List.of("tools", "approved"));
-                    again.add(new Skill(e.getKey(), v.path("version").asInt(), v.path("sha256").asText(), v.path("theme").asText(), text));
-                } else v.put("tools", now);                                 // the owner's own, seen for the first time
+                if (active) {
+                    if (now != null && now.equals(v.path("tools").asText())) continue;
+                    write = true;
+                    if (now != null && !v.has("tools")) { v.put("tools", now); continue; }      // the owner's own, seen for the first time
+                    v.put("status", "suspended").put("byTool", true).put("at", now())
+                            .put("reason", now == null ? "a tool it uses is not in the system" : "a tool it uses takes another input now").remove(List.of("tools", "approved"));
+                    stopped.add(new Seen(e.getKey(), v.path("version").asInt(), v.path("agent").asText()));
+                }
+                if (now == null || taken(index, v.path("theme").asText()) != null) continue;
+                v.put("status", "candidate").put("at", now()).remove("byTool");
+                again.add(new Seen(e.getKey(), v.path("version").asInt(), v.path("agent").asText()));
                 write = true;
             }
             if (write) save(index);
             return null;
         });
-        missing = Set.copyOf(gone);
-        for (Skill s : again) {
-            Log.rawInfo("[SKILL-LIBRARY] " + s.id() + " v" + s.version() + " is a candidate again: a tool it uses changed");
+        for (Seen s : stopped) {
+            Log.rawInfo("[SKILL-LIBRARY] " + s.id() + " v" + s.version() + " suspended: a tool it uses changed or is missing");
             changed(s.id(), s.version(), "suspended", out);                 // whoever is using it stops
-            proposed(s.id(), s.version(), s.text().path("agent").asText(), out);
+        }
+        for (Seen s : again) {
+            changed(s.id(), s.version(), "candidate", out);
+            proposed(s.id(), s.version(), s.agent(), out);
         }
     }
 
@@ -554,23 +530,25 @@ public class SkillLibrary {
         return l;
     }
 
-    static Map<String, Object> block(String id, String reason, OutputStream out) throws Exception {
-        int version = move(id, 0, Set.of("active"), "suspended", reason, out);
+    /** Active: suspended. Waiting: refused, for good unless by correctableBy. */
+    static Map<String, Object> block(String id, String reason, String by, OutputStream out) throws Exception {
+        int version = move(id, 0, "active", "suspended", reason, false, out);
         if (version > 0) return Map.of("id", id, "version", version, "status", "suspended");
-        version = move(id, 0, Set.of("candidate"), "refused", reason, out);
+        version = move(id, 0, "candidate", "refused", reason, !by.equals(correctableBy), out);
         if (version > 0) return Map.of("id", id, "version", version, "status", "refused");
         throw new IllegalArgumentException("no skill '" + id + "' active or waiting (skill.list has them)");
     }
 
     /**
-     * Takes a version (0: any) from one of these states to another, and says so on the bus: suspended, the kernel stops
-     * the tasks using it. 0: none was in them.
+     * Takes a version (0: any) from one state to another, and says so on the bus: suspended, the kernel stops the
+     * tasks using it. forGood: nothing else is written for its need. 0: none was in that state.
      */
-    static int move(String id, int which, Set<String> from, String to, String reason, OutputStream out) throws Exception {
+    static int move(String id, int which, String from, String to, String reason, boolean forGood, OutputStream out) throws Exception {
         int version = locked(() -> {
             ObjectNode index = index();
-            for (JsonNode v : index.path(id)) if (from.contains(v.path("status").asText()) && (which == 0 || which == v.path("version").asInt())) {
+            for (JsonNode v : index.path(id)) if (v.path("status").asText().equals(from) && (which == 0 || which == v.path("version").asInt())) {
                 ((ObjectNode) v).put("status", to).put("reason", reason).put("at", now());
+                if (forGood) ((ObjectNode) v).put("forGood", true);
                 save(index);
                 return v.path("version").asInt();
             }
@@ -591,7 +569,7 @@ public class SkillLibrary {
 
     static String sha(byte[] b) throws Exception { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(b)); }
 
-    /** {id: [{version, agent, theme, sha256, status, at, reason?, approved?, tools?}]}. Unreadable: an error, never "no skills yet". */
+    /** {id: [{version, agent, theme, sha256, status, at, reason?, approved?, tools?, byTool?, forGood?}]}. Unreadable: an error, never "no skills yet". */
     static ObjectNode index() throws Exception {
         Path f = dir.resolve("index.json");
         if (!Files.exists(f)) return KernelEvent.MAPPER.createObjectNode();

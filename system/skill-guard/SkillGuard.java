@@ -27,20 +27,21 @@ import java.util.function.Supplier;
  *   new     one trial at a time, within the budget's daily "trial" limit (tool.skill.trial)
  *   trial   waits for skill.trial.finished; none in trial.minutes counts as a technical failure
  *   judged  by the report's first problem, the worst: technical → tried again, trial.attempts in all, then
- *           expired; in "correctable" → failed, and the writer may correct it once; any other → refused;
+ *           refused; in "correctable" → refused, and the writer may correct it once; any other → refused;
  *           none → in use when all its tools are in autoApprove, else the owner is asked
  *   asked   budget.approval.request; granted → budget.authorize, which only takes the owner's yes to this very
  *           text, once → skill.activate; denied → refused; no answer in time → expired
+ *   ending  skill.block, whatever the end: the library has it as refused, and why; expired is the guard's own word
  *
  * One in use (skill.mission.finished, from the kernel): use.deviations tasks that tried a tool it does not allow,
- * or use.failures failed among the last use.lastMissions, and it is suspended; the version approved before it comes back.
+ * or use.failures failed among the last use.lastMissions, and it is suspended (skill.block); the last version approved before it, if there is one, comes back (skill.activate).
  *
  * The library keeps the states; what is under way is in data/skill-guard.json, written before each step, so a
  * restart goes on from there. Every round starts from the library's list: a candidate somebody else ended is dropped.
  */
 public class SkillGuard {
 
-    static final String SOURCE_ID = "skill-guard", ACTIVATE = "skill.activate", KERNEL = "kernel";
+    static final String SOURCE_ID = "skill-guard", ACTIVATE = "skill.activate", BLOCK = "skill.block", LIST = "skill.list", KERNEL = "kernel";
     static final int MAX_REASON = 300, MAX_TEXT = 600;
 
     interface Invoker { KernelClient.Reply invoke(String capability, Object input, long timeoutMs) throws Exception; }
@@ -62,6 +63,8 @@ public class SkillGuard {
     /** A candidate under way. until: when to look again without being told. */
     public static class Candidate {
         public String id, agent = "", theme = "", sha256 = "", phase = "new", trialId = "", approvalId = "", until = "", note = "";
+        public String decision = "", why = "";                     // ending: how, and what the library is told
+        public boolean correct;
         public int version, attempts;
         public boolean paid;                                        // this trial is already in today's count
         public List<String> tools = List.of(), steps = List.of();
@@ -71,6 +74,7 @@ public class SkillGuard {
     public static class Use {
         public String id;
         public int version, deviations;
+        public String why = "";                                     // being stopped, and the reason
         public List<String> last = new ArrayList<>();
     }
     public static class Decision { public String id, decision, reason, at; public int version; }
@@ -197,19 +201,16 @@ public class SkillGuard {
 
     /** Takes each candidate as far as it goes now, and stops what went wrong in use. look: do not wait for "until". */
     static synchronized void round(boolean look) throws Exception {
-        var r = invoker.invoke("skill.list", Map.of(), settings.answerMs());
+        var r = invoker.invoke(LIST, Map.of(), settings.answerMs());
         if (r == null || !r.ok()) { Log.rawInfo("[SKILL-GUARD] no list of skills: " + reason(r)); return; }
-        Map<String, JsonNode> candidates = new LinkedHashMap<>();
-        Map<String, JsonNode> active = new HashMap<>();
+        Map<String, JsonNode> all = new LinkedHashMap<>(), candidates = new LinkedHashMap<>();
         for (JsonNode s : result(r).path("skills")) {
+            all.put(key(s), s);
             if (s.path("status").asText().equals("candidate")) candidates.put(key(s), s);
-            if (s.path("status").asText().equals("active")) active.put(key(s), s);
         }
-        state.candidates.keySet().retainAll(candidates.keySet());
-        state.uses.keySet().retainAll(active.keySet());
-        for (var u : List.copyOf(state.uses.entrySet())) {
-            String why = wrong(u.getValue());
-            if (why != null) suspend(u.getValue(), active.get(u.getKey()), why);
+        for (Candidate c : List.copyOf(state.candidates.values())) if (!candidates.containsKey(c.id + " v" + c.version)) gone(c, all.get(c.id + " v" + c.version));
+        for (Use u : List.copyOf(state.uses.values())) {
+            try { inUse(u, all); } catch (Exception x) { Log.rawError("[SKILL-GUARD] " + u.id + " v" + u.version + ": " + x.getMessage()); }
         }
         for (var e : candidates.entrySet()) {
             Candidate c = state.candidates.computeIfAbsent(e.getKey(), k -> new Candidate());
@@ -228,6 +229,7 @@ public class SkillGuard {
             case "trial"  -> early(c, false) ? false : technical(c, "no report in " + settings.trialMinutes() + " minutes");
             case "judged" -> judge(c);
             case "asked"  -> early(c, look) ? false : owner(c);
+            case "ending" -> stop(c);
             default -> throw new IllegalStateException("unknown phase " + c.phase);
         };
     }
@@ -284,23 +286,18 @@ public class SkillGuard {
         c.note = why;
         Log.rawInfo("[SKILL-GUARD] " + c.id + " v" + c.version + " trial " + c.attempts + " did not work: " + why);
         if (c.attempts < settings.attempts()) return true;
-        end(c, "expired", "it could not be tried: " + why);
-        return false;
+        return end(c, "refused", "it could not be tried: " + why, false);
     }
 
     static boolean judge(Candidate c) throws Exception {
         JsonNode r = c.report, worst = r.path("problems").path(0);
         String verdict = r.path("verdict").asText(), why = worst.path("detail").asText();
         if (!key(r).equals(c.id + " v" + c.version) || !r.path("sha256").asText().equals(c.sha256))
-            end(c, "refused", "the text tried is not the one kept");
-        else if (verdict.equals("incomplete")) return technical(c, why);
-        else if (verdict.equals("passed") && worst.isMissingNode()) {
-            if (!c.tools.isEmpty() && settings.autoApprove().containsAll(c.tools)) use(c, "its tools are in autoApprove");
-            else return request(c);
-        } else if (settings.correctable().contains(worst.path("code").asText())) {
-            if (end(c, "failed", "trial: " + why)) correct(c, "trial: " + why);
-        } else end(c, "refused", "trial: " + (why.isEmpty() ? "unreadable report" : why));
-        return false;
+            return end(c, "refused", "the text tried is not the one kept", false);
+        if (verdict.equals("incomplete")) return technical(c, why);
+        if (verdict.equals("passed") && worst.isMissingNode())
+            return !c.tools.isEmpty() && settings.autoApprove().containsAll(c.tools) ? use(c, "its tools are in autoApprove") : request(c);
+        return end(c, "refused", "trial: " + (why.isEmpty() ? "unreadable report" : why), settings.correctable().contains(worst.path("code").asText()));
     }
 
     /** What the owner approves: this capability, this version, this very text. */
@@ -335,39 +332,80 @@ public class SkillGuard {
             case "granted" -> {
                 var a = invoker.invoke("budget.authorize", Map.of("subject", SOURCE_ID, "spend", Map.of(), "capabilities", List.of(ACTIVATE),
                         "dag", dag(c), "approvalId", c.approvalId), settings.answerMs());
-                if (a != null && a.ok() && result(a).path("allowed").asBoolean(false) && !result(a).path("unlimited").asBoolean(false)) use(c, "the owner approved it");
-                else c.note = "budget: " + (a != null && a.ok() ? result(a).path("reason").asText("no policy for " + SOURCE_ID) : reason(a));
+                if (a != null && a.ok() && result(a).path("allowed").asBoolean(false) && !result(a).path("unlimited").asBoolean(false)) return use(c, APPROVED);
+                c.note = "budget: " + (a != null && a.ok() ? result(a).path("reason").asText("no policy for " + SOURCE_ID) : reason(a));
             }
-            case "used"    -> use(c, "the owner approved it");               // authorized, and stopped before it was put to use
-            case "denied"  -> end(c, "refused", "the owner said no" + (mine.hasNonNull("note") ? ": " + mine.path("note").asText() : ""));
-            default        -> end(c, "expired", "the owner did not decide (" + status + ")");
+            case "used"    -> { return use(c, APPROVED); }               // authorized, and stopped before it was put to use
+            case "denied"  -> { return end(c, "refused", "the owner said no" + (mine.hasNonNull("note") ? ": " + mine.path("note").asText() : ""), false); }
+            default        -> { return end(c, "expired", "the owner did not decide (" + status + ")", false); }
         }
         return false;
     }
 
-    static void use(Candidate c, String why) throws Exception {
+    static final String APPROVED = "the owner approved it";
+
+    static boolean use(Candidate c, String why) throws Exception {
+        c.why = why;
+        save();
         var r = invoker.invoke(ACTIVATE, Map.of("id", c.id, "version", c.version, "sha256", c.sha256), settings.answerMs());
-        if (r == null) { c.note = ACTIVATE + " did not answer"; return; }             // the next round asks again
-        if (r.ok()) {
-            state.candidates.values().remove(c);
-            decided(c.id, c.version, "active", why);
-            notifier.accept(message("active", about(c)));
-            return;
-        }
-        end(c, "expired", "not activated: " + reason(r));
+        if (r == null) { c.note = ACTIVATE + " did not answer"; return false; }       // the next round asks again
+        if (r.ok()) { activated(c); return false; }
         Map<String, String> v = about(c);
         v.put("reason", clean(reason(r)));
+        end(c, "refused", "not activated: " + reason(r), false);
         notifier.accept(message("notActivated", v));
+        return true;
     }
 
-    /** True: a corrected version may still be proposed. */
-    static boolean end(Candidate c, String status, String why) throws Exception {
-        var r = invoker.invoke("skill.close", Map.of("id", c.id, "version", c.version, "status", status, "reason", cut(why, MAX_REASON)), settings.answerMs());
-        if (r == null) { c.note = "skill.close did not answer"; return false; }         // still a candidate: the next round again
-        state.candidates.values().remove(c);                        // not closed: somebody else ended it, or the next round finds it again
-        if (r.ok()) decided(c.id, c.version, result(r).path("status").asText(status), why);
-        else Log.rawInfo("[SKILL-GUARD] " + c.id + " v" + c.version + " not closed: " + reason(r));
-        return r.ok() && result(r).path("again").asBoolean(false);
+    static void activated(Candidate c) throws Exception {
+        state.candidates.values().remove(c);
+        decided(c.id, c.version, "active", c.why);
+        notifier.accept(message("active", about(c)));
+    }
+
+    /** Written before the library is told, so that a stop in the middle loses neither the reason nor the correction. */
+    static boolean end(Candidate c, String decision, String why, boolean correct) throws Exception {
+        c.phase = "ending";
+        c.decision = decision;
+        c.why = cut(why, MAX_REASON);
+        c.correct = correct;
+        save();
+        return true;
+    }
+
+    static boolean stop(Candidate c) throws Exception {
+        JsonNode now = listed(c.id, c.version);                       // skill.block takes the id: only while this version is the one waiting
+        if (now == null) return false;
+        if (now.path("status").asText().equals("candidate")) {
+            var r = invoker.invoke(BLOCK, Map.of("id", c.id, "reason", c.why), settings.answerMs());
+            if (r == null || !r.ok()) { c.note = BLOCK + ": " + reason(r); return false; }                       // the next round again
+            now = listed(c.id, c.version);
+            if (now == null) return false;
+        }
+        gone(c, now);
+        return false;
+    }
+
+    /** One that is no longer a candidate: by the guard's own step, which a stop may have cut short, or by somebody else. */
+    static void gone(Candidate c, JsonNode now) throws Exception {
+        String status = now == null ? "" : now.path("status").asText();
+        if (status.equals("active") && !c.why.isEmpty() && !c.phase.equals("ending")) { activated(c); return; }
+        state.candidates.values().remove(c);
+        if (!c.phase.equals("ending") || !status.equals("refused")) { save(); return; }
+        decided(c.id, c.version, c.decision, c.why);
+        if (!c.correct || !now.path("reason").asText().equals(c.why)) return;
+        var r = invoker.invoke(LIST, Map.of("status", "refused"), settings.answerMs());
+        if (r == null || !r.ok()) return;                              // the need, when it repeats, is written again
+        for (JsonNode s : result(r).path("skills")) if (s.path("id").asText().equals(c.id) && s.path("version").asInt() != c.version) return;   // one correction only
+        correct(c, c.why);
+    }
+
+    /** A version as the library has it now; missing when it has none; null when it does not answer. */
+    static JsonNode listed(String id, int version) throws Exception {
+        var r = invoker.invoke(LIST, Map.of(), settings.answerMs());
+        if (r == null || !r.ok()) return null;
+        for (JsonNode s : result(r).path("skills")) if (key(s).equals(id + " v" + version)) return s;
+        return KernelEvent.MAPPER.missingNode();
     }
 
     /** Asks the writer for a corrected version, and does not wait: it arrives as another candidate, or not at all. */
@@ -383,14 +421,44 @@ public class SkillGuard {
 
     // ── One in use ────────────────────────────────────────────────────────────
 
-    static void suspend(Use u, JsonNode listed, String why) throws Exception {
-        var r = invoker.invoke("skill.close", Map.of("id", u.id, "version", u.version, "status", "suspended", "reason", why), settings.answerMs());
-        if (r == null || !r.ok()) { Log.rawError("[SKILL-GUARD] " + u.id + " v" + u.version + " not suspended: " + reason(r)); return; }
-        state.uses.remove(u.id + " v" + u.version);
-        decided(u.id, u.version, "suspended", why);
-        Map<String, String> v = new HashMap<>(Map.of("id", u.id, "version", "" + u.version, "reason", why, "back", result(r).path("active").asText(),
-                "agent", listed.path("agent").asText(), "theme", clean(listed.path("theme").asText())));
-        v.put("now", message(result(r).path("active").asInt() > 0 ? "back" : "none", v));
+    /** Stops one that went wrong, brings back the version approved before it, and tells the owner. */
+    static void inUse(Use u, Map<String, JsonNode> all) throws Exception {
+        String key = u.id + " v" + u.version;
+        JsonNode mine = all.getOrDefault(key, KernelEvent.MAPPER.missingNode());
+        boolean active = mine.path("status").asText().equals("active");
+        if (u.why.isEmpty() && active) {
+            String why = wrong(u);
+            if (why == null) return;
+            u.why = why;
+            save();
+        }
+        if (active) {
+            var r = invoker.invoke(BLOCK, Map.of("id", u.id, "reason", u.why), settings.answerMs());
+            if (r == null || !r.ok()) { Log.rawError("[SKILL-GUARD] " + key + " not suspended: " + reason(r)); return; }
+        } else if (u.why.isEmpty() || !mine.path("status").asText().equals("suspended") || !mine.path("reason").asText().equals(u.why)) {
+            state.uses.remove(key);                                    // stopped by somebody else: nothing comes back
+            return;
+        }
+        int back = 0;
+        List<JsonNode> before = new ArrayList<>();
+        for (JsonNode s : all.values()) if (s.path("id").asText().equals(u.id) && !key(s).equals(key)) {
+            if (s.path("status").asText().equals("active")) back = s.path("version").asInt();                      // before a stop in the middle
+            if (s.path("status").asText().equals("replaced")) before.addFirst(s);
+        }
+        for (JsonNode s : before) {
+            if (back > 0) break;
+            var g = invoker.invoke("skill.get", Map.of("id", u.id, "version", s.path("version").asInt()), settings.answerMs());
+            if (g == null) return;                                     // the next round goes on from here
+            if (!g.ok()) continue;
+            var a = invoker.invoke(ACTIVATE, Map.of("id", u.id, "version", s.path("version").asInt(), "sha256", result(g).path("sha256").asText()), settings.answerMs());
+            if (a == null) return;
+            if (a.ok()) back = s.path("version").asInt();              // the library takes only one that was approved
+        }
+        state.uses.remove(key);
+        decided(u.id, u.version, "suspended", u.why);
+        Map<String, String> v = new HashMap<>(Map.of("id", u.id, "version", "" + u.version, "reason", u.why, "back", "" + back,
+                "agent", mine.path("agent").asText(), "theme", clean(mine.path("theme").asText())));
+        v.put("now", message(back > 0 ? "back" : "none", v));
         notifier.accept(message("suspended", v));
     }
 
