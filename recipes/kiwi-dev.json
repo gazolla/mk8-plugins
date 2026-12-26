@@ -1,6 +1,6 @@
 {
   "recipe": "kiwi-dev",
-  "version": "1.0.13",
+  "version": "1.0.14",
   "platform": ">=1.0.4",
   "frontDoor": "assistant",
   "description": "AI software, SRE & incident copilot: triage Sentry stacktraces, search GitHub code and Context7 docs, inspect PostgreSQL/SQLite schemas read-only, check Railway/Cloudflare infra, stage Linear tickets or GitHub PRs under approval gates.",

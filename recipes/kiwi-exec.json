@@ -1,6 +1,6 @@
 {
   "recipe": "kiwi-exec",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "platform": ">=1.0.4",
   "frontDoor": "assistant",
   "description": "Founder & executive Chief of Staff: monitor primary mail with Gmail Watch, sync Todoist tasks and Notion/Obsidian notes, triage PDFs/photos/voice notes, and deliver Telegram briefings with draft/send approval gates.",

@@ -1,6 +1,6 @@
 {
   "recipe": "kiwi-intel",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "platform": ">=1.0.4",
   "frontDoor": "assistant",
   "description": "Market, SEO & competitor intelligence pipeline: crawl websites and extract structured JSON via Firecrawl, snapshot history in SQLite with CSV/JSON exports, compute metrics in Java, and publish PDF/chart reports to Notion, Obsidian, or email.",
