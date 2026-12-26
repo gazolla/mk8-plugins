@@ -17,10 +17,35 @@ channel straight to the vault without passing through an agent.
 | `secret.connections` | "my connections": the plugins with a personal account and whether she connected each (never values) |
 | `secret.forget` | "disconnect my e-mail": removes her own keys of that plugin |
 
-**Setup**: `KIWI_VAULT_KEY`, the encryption key, is generated on the first start. The onboarding
+**Setup**: the encryption key is generated on the first start, in `vault.key`; `KIWI_VAULT_KEY`, when
+set, is used instead. The onboarding
 (`jbang mk8 onboard <app>`) can also store the plugins' secrets ahead of time: its step
 `VaultSetup.java` lists what each installed plugin declares and asks for what is missing
 (`--all` asks without the per-plugin question).
+
+## The key
+
+In plain text, `vault.key` sits beside `secrets.enc`: a copy of the folder opens the vault. From
+1.6.0 the system can keep the key for this computer account:
+
+| System | Who keeps it | In `vault.key` |
+|---|---|---|
+| Windows | DPAPI | the key, encrypted (`dpapi:…`) |
+| macOS | Keychain (`security`) | a reference (`keychain:…`) |
+| Linux desktop | Secret Service (`secret-tool`, from libsecret) | a reference (`secret-service:…`) |
+| Server, Docker | you, in `KIWI_VAULT_KEY` (32 bytes, base64) | not used |
+
+A new key is born protected on Windows. An existing one changes only when you answer **y** to
+"Protect it now?" in `jbang mk8 onboard <app>`; a plain key keeps working, and the vault says so when it starts.
+
+Before protecting it:
+
+- Every application that uses the folder needs vault 1.6.0 or newer: an older one no longer opens it.
+- It opens only in this computer account. On another computer, or after reinstalling the system,
+  the secrets are entered again. The vault never replaces a key it cannot open.
+- It does not protect against a program running in your own account, nor older copies of the folder.
+- On macOS and Linux, a Kiwi started in the background needs the Keychain or the Secret Service
+  unlocked. This was tested on CI machines only, not on a desktop in daily use.
 
 ## Install
 
