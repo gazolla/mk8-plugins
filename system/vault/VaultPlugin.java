@@ -7,17 +7,23 @@
 //SOURCES ../../../../kernel/interceptors/plugin/PluginConfig.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginBase.java
 //SOURCES Accounts.java
+//RUNTIME_OPTIONS --enable-native-access=ALL-UNNAMED
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
+import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.foreign.*;
+import java.lang.invoke.MethodHandle;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.nio.file.attribute.*;
 import java.security.SecureRandom;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 
 /**
  * VaultPlugin — secrets store for the Kiwi distro.
@@ -37,8 +43,10 @@ import java.util.*;
  *
  * Storage: ~/.kiwi/secrets.enc (MK8_VAULT_DIR moves it) — AES-256-GCM encrypted JSON map, file perms 0600. The AES key is
  * read from env KIWI_VAULT_KEY (base64-32B) if set, else auto-generated into ~/.kiwi/vault.key (0600).
- * Values are NEVER logged (only keys/ops). This is local at-rest protection; OS Keychain is a future
- * upgrade behind the same capabilities.
+ * vault.key is the key in plain text, or — "scheme:rest" — kept by the system for this account, so a
+ * copy of the folder does not open the vault: Windows DPAPI, macOS Keychain, Linux Secret Service.
+ * A new key is born protected on Windows; an existing one only when the owner says so (VaultSetup).
+ * Values are NEVER logged (only keys/ops). This is local at-rest protection.
  */
 public class VaultPlugin {
 
@@ -66,6 +74,8 @@ public class VaultPlugin {
         KernelEvent.initLogging();
         ensureDir();
         Log.rawInfo("[VAULT] Starting. Store: " + SECRETS_FILE);
+        if (plainKey(KEY_FILE)) Log.rawInfo("[VAULT] " + KEY_FILE + " is plain text: a copy of the folder opens the vault. "
+                + "Protect it with 'jbang mk8 onboard <app>', or keep the key elsewhere, in KIWI_VAULT_KEY.");
         PluginBase.run("plugin.json", KernelEvent.DEFAULT_SOCKET, VaultPlugin::handle);
     }
 
@@ -349,14 +359,113 @@ public class VaultPlugin {
     static byte[] key(Path keyFile) throws Exception {
         String env = System.getenv("KIWI_VAULT_KEY");
         if (env != null && !env.isBlank()) return Base64.getDecoder().decode(env.trim());
-        if (Files.exists(keyFile)) return Base64.getDecoder().decode(Files.readString(keyFile).trim());
+        if (Files.exists(keyFile)) return openKey(Files.readString(keyFile).trim());
         Files.createDirectories(keyFile.getParent());
         restrict(keyFile.getParent());
         byte[] k = new byte[32];
         RNG.nextBytes(k);
-        Files.writeString(keyFile, Base64.getEncoder().encodeToString(k));
-        restrict(keyFile);
+        String text = Base64.getEncoder().encodeToString(k);
+        if (WINDOWS) try { text = protect(k); } catch (Exception e) { Log.rawError("[VAULT] new key left in plain text: " + e.getMessage()); }
+        writeKey(keyFile, text);
         return k;
+    }
+
+    // ── The key kept by the system ────────────────────────────────────────────
+
+    static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
+    static final boolean MAC     = System.getProperty("os.name").startsWith("Mac");
+    static final String  SCHEME  = WINDOWS ? "dpapi" : MAC ? "keychain" : "secret-service";
+    static final String  SERVICE = "mk8-vault";
+    static final int     STORE_SECONDS = 20;              // a locked store may wait for a person who is not there
+
+    /** An existing key file in plain text (KIWI_VAULT_KEY, when set, is used instead of it). */
+    static boolean plainKey(Path keyFile) throws Exception {
+        String env = System.getenv("KIWI_VAULT_KEY");
+        return (env == null || env.isBlank()) && Files.exists(keyFile) && Files.readString(keyFile).indexOf(':') < 0;
+    }
+
+    /** The key a key file's text means. One the system refuses is an error, never a new key: that would lose the secrets. */
+    static byte[] openKey(String text) throws Exception {
+        int i = text.indexOf(':');
+        if (i < 0) return Base64.getDecoder().decode(text);
+        String scheme = text.substring(0, i), rest = text.substring(i + 1);
+        try {
+            if (!scheme.equals(SCHEME)) throw new IllegalStateException("this system has no " + scheme);
+            byte[] k = WINDOWS ? dpapi("CryptUnprotectData", Base64.getDecoder().decode(rest)) : Base64.getDecoder().decode(fetch(rest));
+            if (k.length != 32) throw new IllegalStateException("not a 32-byte key");
+            return k;
+        } catch (Exception e) {
+            throw new IllegalStateException("vault.key opens only in the computer account that protected it (" + scheme + "): " + e.getMessage()
+                    + ". Use that account, or move vault.key and secrets.enc away and enter the secrets again", e);
+        }
+    }
+
+    /** Protects an existing plain key. The file changes only after the protected key was read back and compared. */
+    static void protectKey(Path keyFile) throws Exception {
+        writeKey(keyFile, protect(openKey(Files.readString(keyFile).trim())));
+    }
+
+    /** The key file's text for a key kept by the system, already proven to open. */
+    static String protect(byte[] k) throws Exception {
+        String rest;
+        if (WINDOWS) rest = Base64.getEncoder().encodeToString(dpapi("CryptProtectData", k));
+        else {
+            rest = UUID.randomUUID().toString();
+            String value = Base64.getEncoder().encodeToString(k);
+            // the value goes by standard input: a command line is visible to other processes
+            if (MAC) tool("add-generic-password -U -s " + SERVICE + " -a " + rest + " -w " + value + "\n", "/usr/bin/security", "-i");
+            else tool(value, "secret-tool", "store", "--label=MK8 vault key", "service", SERVICE, "account", rest);
+        }
+        String text = SCHEME + ":" + rest;
+        if (!Arrays.equals(k, openKey(text))) throw new IllegalStateException("the protected key does not read back the same");
+        return text;
+    }
+
+    static String fetch(String id) throws Exception {
+        return MAC ? tool("", "/usr/bin/security", "find-generic-password", "-s", SERVICE, "-a", id, "-w")
+                   : tool("", "secret-tool", "lookup", "service", SERVICE, "account", id);
+    }
+
+    /** Runs the system's own command; its output is a key, so an error never repeats it. */
+    static String tool(String input, String... cmd) throws Exception {
+        Process p;
+        try { p = new ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start(); }
+        catch (IOException e) { throw new IllegalStateException(cmd[0] + " is not installed"); }
+        try (var w = p.getOutputStream()) { w.write(input.getBytes(StandardCharsets.UTF_8)); } catch (IOException ignored) {}
+        if (!p.waitFor(STORE_SECONDS, TimeUnit.SECONDS)) { p.destroyForcibly(); throw new IllegalStateException(cmd[0] + " did not answer (is the store locked?)"); }
+        if (p.exitValue() != 0) throw new IllegalStateException(cmd[0] + " refused (exit " + p.exitValue() + ")");
+        return new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
+    }
+
+    /** Windows DPAPI, for the current user: CryptProtectData or CryptUnprotectData. */
+    static byte[] dpapi(String function, byte[] in) throws Exception {
+        try (Arena a = Arena.ofConfined()) {
+            Linker linker = Linker.nativeLinker();
+            var ptr = ValueLayout.ADDRESS;
+            MethodHandle crypt = linker.downcallHandle(SymbolLookup.libraryLookup("crypt32", a).findOrThrow(function),
+                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ptr, ptr, ptr, ptr, ptr, ValueLayout.JAVA_INT, ptr));
+            MethodHandle free = linker.downcallHandle(SymbolLookup.libraryLookup("kernel32", a).findOrThrow("LocalFree"), FunctionDescriptor.of(ptr, ptr));
+            MemorySegment none = MemorySegment.NULL, src = a.allocate(16, 8), dst = a.allocate(16, 8);   // DATA_BLOB {int size; byte* data}
+            src.set(ValueLayout.JAVA_INT, 0, in.length);
+            src.set(ptr, 8, a.allocateFrom(ValueLayout.JAVA_BYTE, in));
+            int ok = (int) crypt.invokeExact(src, none, none, none, none, 1, dst);                       // 1: never open a window
+            if (ok == 0) throw new IllegalStateException("Windows refused it");
+            MemorySegment data = dst.get(ptr, 8);
+            byte[] out = data.reinterpret(dst.get(ValueLayout.JAVA_INT, 0)).toArray(ValueLayout.JAVA_BYTE);
+            MemorySegment freed = (MemorySegment) free.invokeExact(data);
+            return out;
+        } catch (Exception e) { throw e; }
+        catch (Throwable t) { throw new IllegalStateException(t); }
+    }
+
+    /** The whole file or the one before it, never half: a lost key is a lost vault. */
+    static void writeKey(Path keyFile, String text) throws Exception {
+        Path tmp = keyFile.resolveSibling(keyFile.getFileName() + ".tmp");
+        Files.writeString(tmp, text);
+        restrict(tmp);
+        try { Files.move(tmp, keyFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE); }
+        catch (AtomicMoveNotSupportedException e) { Files.move(tmp, keyFile, StandardCopyOption.REPLACE_EXISTING); }
+        restrict(keyFile);
     }
 
     // ── Filesystem helpers ────────────────────────────────────────────────────

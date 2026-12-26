@@ -22,6 +22,7 @@ import java.util.*;
  *   --check   which plugins still miss secrets (exit 1 when any does; nothing is asked)
  *   (none)    for each plugin missing secrets: configure now? then each one, masked; Enter skips
  *   --all     every plugin's secrets, without asking per plugin (Enter keeps the stored value)
+ * Without --check it also offers to protect a vault.key in plain text (Enter: no).
  *
  * A secret skipped here is not lost: the vault asks for it in the chat (secret.elicit) the first
  * time a plugin needs it. Values are never printed.
@@ -51,7 +52,20 @@ public class VaultSetup {
             else System.out.println("missing for " + String.join(", ", missing) + " (asked in the chat when first used)");
             System.exit(missing.isEmpty() ? 0 : 1);
         }
-        System.exit(ask(needs, stored, vaultDir, a.contains("--all")));
+        int code = ask(needs, stored, vaultDir, a.contains("--all"));
+        offerProtection(vaultDir.resolve("vault.key"));
+        System.exit(code);
+    }
+
+    /** An existing key in plain text: kept by the system from now on, only if the owner says so. */
+    static void offerProtection(Path keyFile) throws Exception {
+        if (!VaultPlugin.plainKey(keyFile)) return;
+        System.out.println("    ! " + keyFile + " is plain text: a copy of the folder opens the vault.");
+        System.out.println("      Protected (" + VaultPlugin.SCHEME + "), it opens only in this computer account: on another computer, or after");
+        System.out.println("      reinstalling the system, the secrets are entered again. Every application that uses this folder needs vault 1.6.0+.");
+        if (!confirm("      Protect it now?")) { System.out.println("      Kept as it is."); return; }
+        try { VaultPlugin.protectKey(keyFile); System.out.println("    ✓ vault.key is protected"); }
+        catch (Exception e) { System.out.println("    ✗ kept as it is: " + e.getMessage() + ". Another way: keep the key in KIWI_VAULT_KEY"); }
     }
 
     /** Every installed plugin's "secrets" block, in folder order. */
