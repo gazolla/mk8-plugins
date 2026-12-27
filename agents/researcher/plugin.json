@@ -1,7 +1,7 @@
 {
   "id": "researcher",
   "type": "agent",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "requires": {"platform": ">=1.0.0", "plugins": ["tool-search", "tool-browser"]},
   "description": "On-demand research agent. Investigates topics and returns structured findings.",
   "lifecycle": {
@@ -56,7 +56,7 @@
       },
       "exclusive": false,
       "bidWeight": 1.0,
-      "tags": ["agent", "research"]
+      "tags": ["agent", "research", "background"]
     }
   ],
   "subscribes": [

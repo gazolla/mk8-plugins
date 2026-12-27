@@ -1,7 +1,7 @@
 {
   "id": "writer",
   "type": "agent",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "requires": {"platform": ">=1.0.0", "capabilities": ["tool.filesystem.op"]},
   "description": "On-demand writing agent. Composes structured Markdown articles and reports from research findings.",
   "lifecycle": {
@@ -64,7 +64,7 @@
       },
       "exclusive": false,
       "bidWeight": 1.0,
-      "tags": ["agent", "writing", "document"]
+      "tags": ["agent", "writing", "document", "background"]
     }
   ],
   "subscribes": [

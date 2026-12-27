@@ -1,6 +1,6 @@
 {
   "recipe": "kiwi-finance",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "platform": ">=1.0.4",
   "frontDoor": "assistant",
   "description": "Automated invoice, receipt & ledger assistant: watch Gmail attachments, read digital or scanned PDFs (tool-pdf + tool-vision), deduplicate entries in SQLite/PostgreSQL with CSV import/export, compute exact totals, render A4 reports, and apply guarded PKCS#12 PDF signatures.",
@@ -32,9 +32,9 @@
     "tool-vision@1.1.2",
     "assistant@1.2.1",
     "planner@1.2.2",
-    "researcher@1.2.1",
+    "researcher@1.2.2",
     "steward@1.2.1",
     "troubleshooter@1.1.6",
-    "writer@1.2.2"
+    "writer@1.2.3"
   ]
 }

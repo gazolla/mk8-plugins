@@ -17,7 +17,8 @@ import java.util.regex.*;
  * //SOURCES, shared helpers included. What the platform's own code reads or gives (the socket, the
  * logs, the workspace…) belongs to the platform and needs no declaration; that list comes from the
  * MK8 checkout, not from here, and so does the list of basic system variables (PATH…).
- * Also: shared/PqTls.java is the same file as the platform's.
+ * Also: shared/PqTls.java is the same file as the platform's, and the agents whose work takes long
+ * carry the tag "background", so the chat stays free while they work.
  *
  * Usage: jbang tests/EnvDeclarationTests.java [--mk8 <path>]
  */
@@ -29,6 +30,8 @@ public class EnvDeclarationTests {
     static final Pattern BASIC   = Pattern.compile("(?s)BASE_ENV = Set\\.of\\((.*?)\\);");
     static final Pattern GIVEN   = Pattern.compile("put\\(\"(MK8_[A-Z0-9_]+)\"");
     static final Pattern SOURCES = Pattern.compile("(?m)^//SOURCES\\s+(\\S+)");
+
+    static final Set<String> LONG_WORK = Set.of("creator", "researcher", "troubleshooter", "writer");
 
     static Path repo, mk8;
 
@@ -48,6 +51,10 @@ public class EnvDeclarationTests {
         Path core = mk8.resolve("helpers/PqTls.java"), ours = repo.resolve("shared/PqTls.java");
         if (Files.isRegularFile(core) && !Files.readAllLines(core).equals(Files.readAllLines(ours)))
             problems.add("shared/PqTls.java is not the same as MK8's helpers/PqTls.java: change both together");
+        for (String id : new TreeSet<>(LONG_WORK))
+            for (JsonNode c : JSON.readTree(repo.resolve("agents").resolve(id).resolve("plugin.json").toFile()).path("capabilities"))
+                if (!c.path("tags").toString().contains("\"background\""))
+                    problems.add(id + ": " + c.path("name").asText() + " takes long and is not tagged \"background\": the owner's next message waits for it");
         problems.forEach(p -> System.out.println("  FAIL  " + p));
         System.out.println("[ENV] " + plugins + " plugins, " + problems.size() + " problem(s)");
         if (plugins == 0 || !problems.isEmpty()) System.exit(1);
