@@ -16,6 +16,7 @@ Java code. Agents call it as a tool; the owner talks to the assistant, which del
 | `agent.research` | `query`, `depth?` | Research a topic and return structured findings. |
 
 `depth: shallow` (default) gives a quick answer; `deep` gives findings rich enough for a long document.
+Asked from a conversation, it works in the background: the chat stays free and the findings arrive as a new message.
 
 ## What it needs
 

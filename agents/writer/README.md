@@ -15,6 +15,8 @@ Java code. Agents call it as a tool; the owner talks to the assistant, which del
 |---|---|---|
 | `agent.write` | `topic`, `findings`, `filename?`, `language?` | Compose a structured Markdown article or report from provided findings and save to workspace. |
 
+Asked from a conversation, it works in the background: the chat stays free and the file arrives with a new message.
+
 ## What it needs
 
 - A filesystem tool (`tool.filesystem.op`, Kiwi's `tool-filesystem`). With `tool-render` it can also deliver PDF or HTML, and with the `researcher` it can check a missing fact.
