@@ -6,6 +6,7 @@
 //SOURCES ../../../../kernel/interceptors/plugin/PluginConfig.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginBase.java
 //SOURCES ../../helpers/Workspace.java
+//SOURCES ../../helpers/JsonFile.java
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
@@ -256,8 +257,9 @@ public class FileSystemTool {
                 if (r.isEmpty()) throw new IllegalArgumentException("Path is required");
                 synchronized (Workspace.lockOf(own)) {             // the version is of the file it read: its own, else the owner's
                     checkVersion(Files.exists(own) ? own : owners, version, pathStr);
-                    Workspace.writeAtomic(own, content);
-                    return "written " + content.length() + " chars to " + r + " (version " + Workspace.version(own) + ")" + where;
+                    JsonFile.Checked file = JsonFile.check(r, content);
+                    Workspace.writeAtomic(own, file.text());
+                    return "written " + file.text().length() + " chars to " + r + " (version " + Workspace.version(own) + ")" + where + told(file);
                 }
             }
             case "append" -> {
@@ -404,10 +406,13 @@ public class FileSystemTool {
         }
         synchronized (Workspace.lockOf(target)) {
             checkVersion(target, version, pathStr);
-            Workspace.writeAtomic(target, content);
-            return "written " + content.length() + " chars to " + pathStr + " (version " + Workspace.version(target) + ")";
+            JsonFile.Checked file = JsonFile.check(fname, content);
+            Workspace.writeAtomic(target, file.text());
+            return "written " + file.text().length() + " chars to " + pathStr + " (version " + Workspace.version(target) + ")" + told(file);
         }
     }
+
+    private static String told(JsonFile.Checked file) { return file.note().isEmpty() ? "" : ". " + file.note(); }
 
     /** Refuses a write made from an old read; a blank version means "not asked". Call under the file's lock. */
     static void checkVersion(Path file, String version, String pathStr) throws IOException {

@@ -8,7 +8,7 @@ program is a Java compact source).
 
 | Capability | Input | Result |
 |---|---|---|
-| `tool.compute` | `code` (statements, or methods plus `void main()`), or `source` (a saved `.java` in the workspace); `inputs`: workspace files the program reads; `output`: a workspace file that receives everything printed | What the program printed (the first 4,000 characters) |
+| `tool.compute` | `code` (statements, or methods plus `void main()`), or `source` (a saved `.java` in the workspace); `inputs`: workspace files the program reads; `output`: a workspace file that receives everything printed (a `.json`: only the JSON; the answer says what was left out, or where it is broken) | What the program printed (the first 4,000 characters) |
 
 ```java
 var rows = In.csv("vendas.csv");                       // one map per row; ',' or ';'
