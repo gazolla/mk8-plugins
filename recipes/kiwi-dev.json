@@ -6,7 +6,7 @@
   "description": "AI software, SRE & incident copilot: triage Sentry stacktraces, search GitHub code and Context7 docs, inspect PostgreSQL/SQLite schemas read-only, check Railway/Cloudflare infra, stage Linear tickets or GitHub PRs under approval gates.",
   "plugins": [
     "budget@1.1.3",
-    "console@2.1.2",
+    "console@2.1.3",
     "context@1.3.2",
     "dashboard@1.1.2",
     "heartbeat@1.1.2",
