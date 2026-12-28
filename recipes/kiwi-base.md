@@ -7,7 +7,7 @@ calendar, writing, planning, long-term goals, new tools — is a plugin you add 
 in the chat. Anything irreversible (sending, installing, spending) waits for **your** approval.
 
 This recipe pins every plugin at a published version, the same versions as the
-[`kiwi`](https://mk8.tools/recipes/kiwi) recipe: `jbang mk8 new kiwi-base` builds exactly this
+[`kiwi`](https://mk8.tools/recipes/kiwi) recipe: `jbang mk8 new kiwi-base my-kiwi` builds exactly this
 Kiwi, checked, from [mk8.tools](https://mk8.tools).
 
 > Talk to Kiwi in your own words, in your own language: the requests below are examples, not
@@ -44,7 +44,7 @@ Kiwi on its own and runs every plugin's regression cases. If anything fails, not
 behind.
 
 ```bash
-jbang mk8 new kiwi-base@1.0.21 my-kiwi   # this exact version of the recipe
+jbang mk8 new kiwi-base@1.0.22 my-kiwi   # this exact version of the recipe
 jbang mk8 apps                          # your applications and the recipe each came from
 ```
 

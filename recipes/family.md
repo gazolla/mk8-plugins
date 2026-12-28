@@ -9,7 +9,7 @@ messages between people with read receipts.
 The admins (you, to start) run the house: they invite people, approve what is irreversible and
 hold the keys. A child gets a gentler Kiwi with limits you set.
 
-This recipe pins every plugin at a published version: `jbang mk8 new family` builds exactly this
+This recipe pins every plugin at a published version: `jbang mk8 new family home` builds exactly this
 Kiwi, checked, from [mk8.tools](https://mk8.tools).
 
 > Talk to Kiwi in your own words, in your own language: the requests below are examples, not

@@ -6,7 +6,7 @@ planning, plugin creation, long-term goals, problem solving — and the tools th
 the web, files, lists, photos, audio. Anything irreversible (sending, installing,
 spending) waits for **your** approval.
 
-This recipe pins every plugin at a published version: `jbang mk8 new kiwi` builds exactly this
+This recipe pins every plugin at a published version: `jbang mk8 new kiwi my-kiwi` builds exactly this
 Kiwi, checked, from [mk8.tools](https://mk8.tools).
 
 > Talk to Kiwi in your own words, in your own language: the requests below are examples, not
@@ -57,7 +57,7 @@ Kiwi on its own and runs every plugin's regression cases. If anything fails, not
 behind. The first build takes a few minutes.
 
 ```bash
-jbang mk8 new kiwi@1.1.26 my-kiwi    # this exact version of the recipe
+jbang mk8 new kiwi@1.1.27 my-kiwi    # this exact version of the recipe
 jbang mk8 apps                      # your applications and the recipe each came from
 ```
 
