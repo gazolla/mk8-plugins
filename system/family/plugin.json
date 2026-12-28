@@ -1,7 +1,7 @@
 {
   "id": "family",
   "type": "system",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "requires": {
     "platform": ">=1.0.3"
   },
@@ -393,6 +393,8 @@
   ],
   "publishes": [
     "access.policy",
+    "channel.refused",
+    "chat.prompt",
     "owner.notify",
     "capability.register",
     "capability.result",

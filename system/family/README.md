@@ -32,7 +32,9 @@ here; the rest of Kiwi only applies a generic access policy.
 24 hours. The person sends `/entrar <code>` to Kiwi in a private conversation on any channel; the
 channel publishes `channel.join {account, code}`, and the family adds her with that account (the
 publishing channel's: no channel speaks for another), in the invite's spaces, then publishes the
-new policy and welcomes her. A code is spent on use; five wrong tries in an hour from one account
+new policy and asks the assistant (`chat.prompt`) to welcome her in her conversation and to tell
+whoever invited her, in the one the invite was made in. A code that is not valid is answered with
+`channel.refused {channel, account, reason}`, which the channel says with its own text. A code is spent on use; five wrong tries in an hour from one account
 are refused, even with the right code. A removed person's sessions go to `revokedSessions` (the
 kernel refuses them at once, routines included) until she is added again. The policy carries each
 principal's `home` and `areas` (her id and her spaces). A group is tied to a space with `/espaco <space>` sent in it by an admin who is a member (`channel.link`; `-` unties it); the policy lists it in `groups`, and there each person reaches only that space. The answer goes to her in private. A recado (`space.notify`, `voice` to have it spoken) is kept in `data/family/recados.json` until seen: `notice.ack` from her channel marks it and tells whoever sent it; an unseen one is brought up once when she next talks to Kiwi an hour or more later (`chat.prompt`). `recado.list`: hers.

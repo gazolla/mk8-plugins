@@ -85,7 +85,7 @@ public class FamilyPlugin {
                     case "capability.person.remove" -> changed(event, Household.remove(file, input(event)), out);
                     case "capability.space.set"     -> changed(event, Household.spaceSet(file, input(event)), out);
                     case "capability.person.invite" -> reply("capability.result", event,
-                            Map.of("result", Household.invite(file, input(event), clock.get())), out);
+                            Map.of("result", Household.invite(file, input(event), clock.get(), event.sessionId())), out);
                     case "channel.join" -> join(event, out);
                     case "channel.link" -> link(event, out);
                     case "capability.space.notify"  -> {
@@ -132,18 +132,29 @@ public class FamilyPlugin {
         while (!recent.isEmpty() && recent.peekFirst().isBefore(now.minus(java.time.Duration.ofHours(1)))) recent.pollFirst();
         Map<String, Object> joined = recent.size() >= MAX_TRIES ? null : Household.join(file, channel, in, now);
         if (joined == null) {
+            boolean locked = recent.size() >= MAX_TRIES;
             recent.addLast(now);
             Log.rawInfo("[FAMILY] /entrar refused for " + who + " (" + recent.size() + " in the last hour)");
+            PluginBase.publish(KernelEvent.of("channel.refused", KernelEvent.MAPPER.writeValueAsString(Map.of("channel", channel,
+                    "account", in.path("account").asText(""), "reason", locked ? "inviteLocked" : "inviteInvalid")), SOURCE_ID), out);
             return;
         }
         tries.remove(who);
         publishPolicy(out);                                               // she is let in: the channels hear it
-        String text = "Bem-vindo(a), " + joined.get("name") + "! Agora você pode falar com o Kiwi aqui.";
-        PluginBase.publish(KernelEvent.of("owner.notify", KernelEvent.MAPPER.writeValueAsString(
-                Map.of("to", joined.get("joined"), "text", text, "icon", "👋")), SOURCE_ID), out);
-        PluginBase.publish(KernelEvent.of("owner.notify", KernelEvent.MAPPER.writeValueAsString(
-                Map.of("text", joined.get("name") + " entrou com o convite (" + joined.get("account") + ")", "icon", "👋")), SOURCE_ID), out);
+        ask((String) joined.get("session"), joined.get("name") + " has just come into the house with an invite, and this is their first "
+                + "conversation with you. Welcome them by name, in two or three lines, and say what they can ask you here.", out);
+        ask((String) joined.get("by"), joined.get("name") + " has just come into the house with the invite (account " + joined.get("account")
+                + "). Tell this person, who runs the house, in one line.", out);
         Log.rawInfo("[FAMILY] " + joined.get("joined") + " joined with an invite (" + joined.get("account") + ")");
+    }
+
+    /** What happened, for the assistant to say in that conversation, in its own words. */
+    static void ask(String session, String what, OutputStream out) throws Exception {
+        if (session.isBlank()) return;                                    // no conversation to say it in
+        String language = java.util.Locale.getDefault().getDisplayLanguage(java.util.Locale.ENGLISH);
+        PluginBase.publish(KernelEvent.withSession("chat.prompt", KernelEvent.MAPPER.writeValueAsString(Map.of("text",
+                "[A note from the house's registry; nobody typed it] " + what + " Write in the language of this conversation, else in "
+                + language + ". Call no tool.")), SOURCE_ID, session), out);
     }
 
     /** channel.link from a group (the account and the group are the publishing channel's). */
@@ -180,6 +191,7 @@ public class FamilyPlugin {
 
     /** chat.prompt in one of her sessions: an unseen recado of an hour or more is brought up, once. */
     static void remind(KernelEvent event, OutputStream out) throws Exception {
+        if (SOURCE_ID.equals(event.source())) return;                     // its own note, nobody talked
         JsonNode who = Household.personOfSession(Household.read(file), event.sessionId());
         if (who == null) return;
         for (var r : Recados.due(Recados.fileNextTo(file), Household.id(who), clock.get()))

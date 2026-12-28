@@ -129,3 +129,11 @@ run offline against a fake Telegram, a local HTTP server speaking the Bot API. T
 - a refused token.
 
 The `regression.json` cases (setup and send without a token) run on an isolated kernel.
+
+## Someone not let in
+
+Their messages never reach the assistant: each is noted in the log (the account, not what was said) and
+answered with one line, at most every 10 minutes. `/entrar <code>` (or `/join`) is an invite, passed on to
+whoever keeps the access policy (the `family` plugin); with none, it gets that same line. What the channel
+says without the assistant here is in `config.texts` of `plugin.json`, by language: `stranger`,
+`inviteInvalid` and `inviteLocked` (`{id}` is the person's account); an empty one says nothing.

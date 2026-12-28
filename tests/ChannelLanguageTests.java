@@ -45,7 +45,6 @@ public class ChannelLanguageTests {
         Channel ch = new Channel("telegram", "tg", "7", screen, ByteArrayOutputStream::new);
         for (String[] m : new String[][]{{"help", "/help"}, {"reset", "/reset"}, {"nothing to cancel", "/cancel"}, {"seen, no code", "/visto"},
                 {"seen", "/visto r1"}, {"space outside a group", "/espaco casa"}}) { now[0] = m[0]; ch.inbound("7", "7", m[1], null); }
-        now[0] = "invite code"; ch.inbound("8", "8", "/entrar ABCD1234", null);
         now[0] = "stranger"; ch.inbound("8", "8", "oi", null);
         now[0] = "photo, no reader"; ch.photo("7", "7", "", () -> null);
         now[0] = "voice, no reader"; ch.voice("7", "7", "", 3, () -> null);
@@ -71,7 +70,7 @@ public class ChannelLanguageTests {
         String spoken = Channel.speakable("Uma frase comprida. ".repeat(100));
         seen.put("spoken answer cut", spoken.substring(spoken.lastIndexOf('\n') + 1));
         seen.put("telegram: working", TelegramPlugin.toThinkingHtml(""));
-        for (String key : List.of("stranger", "badCode", "locked", "secretSaved", "helpTitle", "welcome")) seen.put("discord: " + key, DiscordText.phrase(key));
+        for (String key : List.of("badCode", "locked", "secretSaved", "helpTitle", "welcome")) seen.put("discord: " + key, DiscordText.phrase(key));
         return seen;
     }
 
