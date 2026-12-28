@@ -21,6 +21,10 @@ times in a row is suspended. Each run is checked with `budget.authorize`.
 
 **Setup**: none.
 
+**Retries**: `onFailure: retryTask` repeats a failed task. The exception is a provider that dropped
+before answering (`"outcome": "unknown"`, MK8 1.3.1): the work may have been done, so the task is
+repeated only if its capability is `idempotent`; otherwise it fails and says why.
+
 ## Install
 
 Ask Kiwi: *"install the workflow plugin from the registry"*. The `mk8-registry` tool fetches it from
