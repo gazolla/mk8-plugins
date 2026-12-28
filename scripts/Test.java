@@ -61,6 +61,8 @@ public class Test {
                 exitCode = Stage.runJbang(stage, "tests/GoogleCalendarTests.java");
             if (exitCode == 0 && (filter.isEmpty() || filter.contains("discord")))
                 exitCode = Stage.runJbang(stage, "tests/DiscordTests.java");
+            if (exitCode == 0 && (filter.isEmpty() || filter.contains("workflow")))
+                exitCode = Stage.runJbang(stage, "tests/PlanReaderTests.java");
             if (exitCode == 0 && runMcp)
                 exitCode = Stage.runJbang(stage, "tests/McpEnvTests.java");
             if (exitCode == 0) System.out.println("\n[TEST] ALL CHECKS PASSED");
