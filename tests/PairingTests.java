@@ -52,7 +52,14 @@ public class PairingTests {
 
     @SuppressWarnings("unchecked")
     static Map<String, Object> setup(String channel, String action) throws Exception {
-        JsonNode in = json("{\"action\":\"" + action + "\"}");
+        return setup(channel, action, "owner");
+    }
+
+    static String code(String channel) { return channel.equals("telegram") ? TelegramPlugin.st.pairing.code : DiscordPlugin.st.pairing.code; }
+
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> setup(String channel, String action, String forWhom) throws Exception {
+        JsonNode in = json("{\"action\":\"" + action + "\",\"forWhom\":\"" + forWhom + "\"}");
         return (Map<String, Object>) (channel.equals("telegram") ? TelegramPlugin.capSetup(in) : DiscordPlugin.capSetup(in));
     }
 
@@ -60,7 +67,7 @@ public class PairingTests {
         (channel.equals("telegram") ? TelegramPlugin.channel : DiscordPlugin.channel).policy(policy);
     }
 
-    static void speak(boolean pt) { TelegramPlugin.pt = pt; DiscordText.language = pt ? "pt" : "en"; }
+    static void speak(boolean pt) { TelegramPlugin.pt = pt; DiscordText.language = pt ? "pt" : "en"; Channel.pt = pt; }
 
     public static void main(String[] args) throws Exception {
         Path dir = Files.createTempDirectory("pairing");
@@ -117,18 +124,28 @@ public class PairingTests {
                 (channel.equals("telegram") ? TelegramPlugin.channel : DiscordPlugin.channel).principals = null;
                 String alone = String.valueOf(setup(channel, "pair").get("nextStep"));
                 check("the code says whose it is" + lang, alone.contains(mine) && alone.contains(all), alone);
-                check("  … and that this Kiwi serves one person" + lang, alone.contains(pt ? "uma pessoa só" : "one person"), alone);
+                check("  … and that this Kiwi serves one person" + lang, alone.contains(pt ? "uma pessoa só" : "serves one person."), alone);
                 check("  … keeping the code and how to use it" + lang, alone.contains("/pair " + setup(channel, "status").getOrDefault("pairingCode",
                         channel.equals("telegram") ? TelegramPlugin.st.pairing.code : DiscordPlugin.st.pairing.code)), alone);
+                String before = code(channel);
+                var refused = setup(channel, "pair", "someone_else");
+                check("for someone else no code is made" + lang, !refused.containsKey("pairingCode") && !refused.containsKey("pairingLink") && !refused.toString().contains("/pair")
+                        && before.equals(code(channel)) && refused.get("nextStep").toString().contains("has no invites"), refused);
                 hear(channel, policy);
                 String house2 = String.valueOf(setup(channel, "pair").get("nextStep"));
-                check("with a family, it points to an invite" + lang, house2.contains(mine) && house2.contains(pt ? "convite" : "invite")
+                check("with a family, it points to an invite" + lang, house2.contains(mine) && house2.contains(pt ? "peça um convite" : "ask for an invite")
                         && !house2.contains(pt ? "uma pessoa só" : "one person"), house2);
             }
-            var status = setup(channel, "status");
+            check("with a family, someone else is invited", setup(channel, "pair", "someone_else").get("nextStep").toString().contains("person.invite"), "no invite");
+            for (String unsaid : List.of("", "my son")) {
+                String why = "";
+                try { setup(channel, "pair", unsaid); } catch (IllegalArgumentException e) { why = e.getMessage(); }
+                check("not said for whom (\"" + unsaid + "\"): asked, and no code", why.contains("forWhom is required"), why);
+            }
+            var status = setup(channel, "status", "");
             check("checking the state gives no code", !status.containsKey("pairingCode") && !String.valueOf(status.get("nextStep")).contains("/pair"), status);
             String desc = capability(channel, cap).path("description").asText();
-            check("the model reads it before choosing", desc.contains("never for another person"), desc);
+            check("the model reads it before choosing", desc.contains("never for another person") && desc.contains("forWhom"), desc);
         }
         System.out.println("\n" + passed + " passed, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);

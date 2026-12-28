@@ -33,7 +33,8 @@ To get a new code, say "novo código do Telegram" ("new Telegram code"); this ca
 `action: pair`. To unlink an account, use `action: unpair` with its user id.
 
 The code is for **your** other devices and accounts: whoever uses it comes in as the owner, with
-access to everything, and Kiwi says so with every code. Never give it to someone else. The `kiwi`
+access to everything, and Kiwi says so with every code. Never give it to someone else: `pair` asks
+`forWhom` it is (`owner` or `someone_else`), and for someone else no code is made. The `kiwi`
 recipe serves one person; for several, use `family`, where each person is invited (`person.invite`)
 and only an admin may call `setup`.
 

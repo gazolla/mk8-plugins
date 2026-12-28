@@ -58,22 +58,22 @@ public class ConsolePlugin {
     record CmdMeta(String name, String usage, String desc) {}
 
     static final List<CmdMeta> COMMANDS = List.of(
-            new CmdMeta("/help",      "/help",                   "Lista todos os comandos e atalhos"),
-            new CmdMeta("/status",    "/status",                 "Resumo ao vivo do kernel, agentes e workflows"),
-            new CmdMeta("/agents",    "/agents",                 "Lista agentes registrados e estado atual"),
-            new CmdMeta("/tools",     "/tools",                  "Lista capabilities registradas por provider"),
-            new CmdMeta("/workflows", "/workflows",              "Mostra workflows DAG ativos"),
-            new CmdMeta("/invoke",    "/invoke <cap> [json]",    "Invoca uma capability direto no barramento"),
-            new CmdMeta("/budget",    "/budget",                 "Consulta orçamento e uso (budget.status)"),
-            new CmdMeta("/dashboard", "/dashboard [open]",       "Exibe ou abre a URL do dashboard web"),
-            new CmdMeta("/multiline", "/multiline",              "Inicia/envia rascunho de prompt em várias linhas"),
-            new CmdMeta("/mode",      "/mode <vi|emacs>",        "Alterna keybindings Vi / Emacs em tempo real"),
-            new CmdMeta("/theme",     "/theme <auto|dark|light>","Ajusta paleta ANSI do terminal"),
-            new CmdMeta("/history",   "/history [termo]",        "Mostra histórico recente ou busca entradas"),
-            new CmdMeta("/clear",     "/clear",                  "Limpa a tela mantendo a StatusLine"),
-            new CmdMeta("/reset",     "/reset",                  "Inicia nova sessão de conversa"),
-            new CmdMeta("/cancel",    "/cancel",                 "Cancela captura de segredo ou rascunho"),
-            new CmdMeta("/quit",      "/quit",                   "Encerra o Kiwi Console")
+            new CmdMeta("/help",      "/help",                   Channel.say("Lists every command and shortcut", "Lista todos os comandos e atalhos")),
+            new CmdMeta("/status",    "/status",                 Channel.say("Live summary of the kernel, agents and workflows", "Resumo ao vivo do kernel, agentes e workflows")),
+            new CmdMeta("/agents",    "/agents",                 Channel.say("Lists the registered agents and their state", "Lista agentes registrados e estado atual")),
+            new CmdMeta("/tools",     "/tools",                  Channel.say("Lists the registered capabilities by provider", "Lista capabilities registradas por provider")),
+            new CmdMeta("/workflows", "/workflows",              Channel.say("Shows the active DAG workflows", "Mostra workflows DAG ativos")),
+            new CmdMeta("/invoke",    "/invoke <cap> [json]",    Channel.say("Invokes a capability directly on the bus", "Invoca uma capability direto no barramento")),
+            new CmdMeta("/budget",    "/budget",                 Channel.say("Shows the budget and its use (budget.status)", "Consulta orçamento e uso (budget.status)")),
+            new CmdMeta("/dashboard", "/dashboard [open]",       Channel.say("Shows or opens the web dashboard's URL", "Exibe ou abre a URL do dashboard web")),
+            new CmdMeta("/multiline", "/multiline",              Channel.say("Starts/sends a prompt of several lines", "Inicia/envia rascunho de prompt em várias linhas")),
+            new CmdMeta("/mode",      "/mode <vi|emacs>",        Channel.say("Switches Vi / Emacs key bindings on the spot", "Alterna keybindings Vi / Emacs em tempo real")),
+            new CmdMeta("/theme",     "/theme <auto|dark|light>",Channel.say("Sets the terminal's ANSI palette", "Ajusta paleta ANSI do terminal")),
+            new CmdMeta("/history",   Channel.say("/history [term]", "/history [termo]"),        Channel.say("Shows the recent history or searches it", "Mostra histórico recente ou busca entradas")),
+            new CmdMeta("/clear",     "/clear",                  Channel.say("Clears the screen, keeping the StatusLine", "Limpa a tela mantendo a StatusLine")),
+            new CmdMeta("/reset",     "/reset",                  Channel.say("Starts a new conversation", "Inicia nova sessão de conversa")),
+            new CmdMeta("/cancel",    "/cancel",                 Channel.say("Cancels a secret capture or a draft", "Cancela captura de segredo ou rascunho")),
+            new CmdMeta("/quit",      "/quit",                   Channel.say("Closes the Kiwi Console", "Encerra o Kiwi Console"))
     );
 
     final ConsoleTheme theme = new ConsoleTheme();
@@ -257,11 +257,11 @@ public class ConsolePlugin {
             case "workflow.dag" -> activeWorkflows.put(wfId, "RUNNING");
             case "workflow.dag.result" -> {
                 activeWorkflows.remove(wfId);
-                emitBlock(theme.ok("✓ Workflow concluído: ") + theme.muted(shortId(wfId)));
+                emitBlock(theme.ok(Channel.say("✓ Workflow finished: ", "✓ Workflow concluído: ")) + theme.muted(shortId(wfId)));
             }
             case "workflow.dag.error" -> {
                 activeWorkflows.remove(wfId);
-                emitBlock(theme.err("✗ Workflow falhou: ") + theme.muted(shortId(wfId)));
+                emitBlock(theme.err(Channel.say("✗ Workflow failed: ", "✗ Workflow falhou: ")) + theme.muted(shortId(wfId)));
             }
             case "workflow.dag.cancelled" -> activeWorkflows.remove(wfId);
         }
@@ -415,8 +415,8 @@ public class ConsolePlugin {
     Prompt buildPrompt() {
         String sess = channel.session(CONVERSATION);
         if (isAwaitingSecret()) {
-            String plain = "🔐 segredo [" + sess + "]> ";
-            String ansi  = theme.warn("🔐 segredo ") + theme.muted("[" + sess + "]") + theme.warn("> ");
+            String plain = Channel.say("🔐 secret [", "🔐 segredo [") + sess + "]> ";
+            String ansi  = theme.warn(Channel.say("🔐 secret ", "🔐 segredo ")) + theme.muted("[" + sess + "]") + theme.warn("> ");
             return Prompt.builder().line(plain).ansi(ansi).mask('*').build();
         }
         if (multilineMode.get()) {
@@ -569,7 +569,7 @@ public class ConsolePlugin {
             if (line.equalsIgnoreCase("/cancel")) {
                 multilineMode.set(false);
                 multilineDraft.setLength(0);
-                emitBlock(theme.warn("Rascunho multilinha cancelado."));
+                emitBlock(theme.warn(Channel.say("Multiline draft cancelled.", "Rascunho multilinha cancelado.")));
                 refreshStatusLine();
                 requestNextLine();
                 return;
@@ -583,7 +583,7 @@ public class ConsolePlugin {
         if (!wasSecret && line.equals("\"\"\"")) {
             multilineMode.set(true);
             multilineDraft.setLength(0);
-            emitBlock(theme.muted("Modo multilinha ativo — finalize com \"\"\" ou /send (/cancel para cancelar)."));
+            emitBlock(theme.muted(Channel.say("Multiline mode on — end with \"\"\" or /send (/cancel to give up).", "Modo multilinha ativo — finalize com \"\"\" ou /send (/cancel para cancelar).")));
             requestNextLine();
             return;
         }
@@ -608,14 +608,14 @@ public class ConsolePlugin {
 
         switch (cmd) {
             case "/quit", "/exit" -> {
-                emitBlock(theme.muted("Encerrando Kiwi Console. Até logo!"));
+                emitBlock(theme.muted(Channel.say("Closing the Kiwi Console. See you!", "Encerrando Kiwi Console. Até logo!")));
                 shutdown(0);
                 return true;
             }
             case "/multiline" -> {
                 multilineMode.set(true);
                 multilineDraft.setLength(0);
-                emitBlock(theme.muted("Modo multilinha ativo — finalize com \"\"\" ou /send (/cancel para cancelar)."));
+                emitBlock(theme.muted(Channel.say("Multiline mode on — end with \"\"\" or /send (/cancel to give up).", "Modo multilinha ativo — finalize com \"\"\" ou /send (/cancel para cancelar).")));
                 return true;
             }
             case "/mode" -> {
@@ -623,10 +623,10 @@ public class ConsolePlugin {
                 else if ("vi".equalsIgnoreCase(arg)) editMode = EditMode.Mode.VI;
                 else if (arg.isEmpty()) editMode = (editMode == EditMode.Mode.VI) ? EditMode.Mode.EMACS : EditMode.Mode.VI;
                 else {
-                    emitBlock(theme.warn("Uso: /mode <vi|emacs>"));
+                    emitBlock(theme.warn(Channel.say("Usage: /mode <vi|emacs>", "Uso: /mode <vi|emacs>")));
                     return true;
                 }
-                emitBlock(theme.ok("Modo de edição alterado para " + editMode.name() + "."));
+                emitBlock(theme.ok(Channel.say("Editing mode changed to ", "Modo de edição alterado para ") + editMode.name() + "."));
                 return true;
             }
             case "/theme" -> {
@@ -634,11 +634,11 @@ public class ConsolePlugin {
                 else if ("light".equalsIgnoreCase(arg)) theme.mode = ConsoleTheme.ThemeMode.LIGHT;
                 else if ("auto".equalsIgnoreCase(arg) || arg.isEmpty()) theme.mode = ConsoleTheme.ThemeMode.AUTO;
                 else {
-                    emitBlock(theme.warn("Uso: /theme <auto|dark|light>"));
+                    emitBlock(theme.warn(Channel.say("Usage: /theme <auto|dark|light>", "Uso: /theme <auto|dark|light>")));
                     return true;
                 }
-                emitBlock(theme.ok("Tema ajustado: " + theme.mode.name()
-                        + " (ativo: " + (theme.isDark() ? "DARK" : "LIGHT") + ")."));
+                emitBlock(theme.ok(Channel.say("Theme set: ", "Tema ajustado: ") + theme.mode.name()
+                        + Channel.say(" (active: ", " (ativo: ") + (theme.isDark() ? "DARK" : "LIGHT") + ")."));
                 return true;
             }
             case "/history" -> {
@@ -657,7 +657,7 @@ public class ConsolePlugin {
             case "/agents" -> { printAgents(); return true; }
             case "/tools" -> { printTools(); return true; }
             case "/workflows" -> { printWorkflows(); return true; }
-            case "/budget" -> { queryAndPrint("budget.status", Map.of(), "Orçamento (budget.status)"); return true; }
+            case "/budget" -> { queryAndPrint("budget.status", Map.of(), Channel.say("Budget (budget.status)", "Orçamento (budget.status)")); return true; }
             case "/invoke" -> { handleInvoke(arg); return true; }
             case "/dashboard" -> { handleDashboard(arg); return true; }
             default -> {
@@ -674,9 +674,9 @@ public class ConsolePlugin {
         List<List<String>> rows = COMMANDS.stream()
                 .map(c -> List.of(theme.accent(c.usage), c.desc))
                 .toList();
-        String tbl = theme.table(List.of("Comando", "Descrição"), rows, termWidth());
-        emitBlock("\n" + theme.bold("Comandos do Kiwi Console") + "\n" + tbl + "\n"
-                + theme.muted("Dica: Use @agente para direcionar pedidos, Tab para autocompletar, Ctrl+R para busca fuzzy e \"\"\" para multilinha.") + "\n");
+        String tbl = theme.table(List.of(Channel.say("Command", "Comando"), Channel.say("Description", "Descrição")), rows, termWidth());
+        emitBlock("\n" + theme.bold(Channel.say("Kiwi Console commands", "Comandos do Kiwi Console")) + "\n" + tbl + "\n"
+                + theme.muted(Channel.say("Tip: use @agent to address a request, Tab to complete, Ctrl+R for fuzzy search and \"\"\" for several lines.", "Dica: Use @agente para direcionar pedidos, Tab para autocompletar, Ctrl+R para busca fuzzy e \"\"\" para multilinha.")) + "\n");
     }
 
     void ensureCatalogLoaded() {
@@ -690,20 +690,20 @@ public class ConsolePlugin {
         long busy = agentStatus.values().stream().filter(s -> !"IDLE".equals(s)).count();
         String dash = dashboardUrl();
         List<String> lines = List.of(
-                theme.muted("Sessão:       ") + theme.bold(channel.session(CONVERSATION)),
-                theme.muted("Edição/Tema:  ") + editMode.name() + " · " + theme.mode.name() + " (" + (theme.isDark() ? "DARK" : "LIGHT") + ")",
-                theme.muted("Agentes:      ") + busy + " ativos / " + agentStatus.size() + " conhecidos",
-                theme.muted("Capabilities: ") + catalogCaps.size() + " registradas",
-                theme.muted("Workflows:    ") + activeWorkflows.size() + " em execução",
+                theme.muted(Channel.say("Session:      ", "Sessão:       ")) + theme.bold(channel.session(CONVERSATION)),
+                theme.muted(Channel.say("Edit/Theme:   ", "Edição/Tema:  ")) + editMode.name() + " · " + theme.mode.name() + " (" + (theme.isDark() ? "DARK" : "LIGHT") + ")",
+                theme.muted(Channel.say("Agents:       ", "Agentes:      ")) + busy + Channel.say(" active / ", " ativos / ") + agentStatus.size() + Channel.say(" known", " conhecidos"),
+                theme.muted("Capabilities: ") + catalogCaps.size() + Channel.say(" registered", " registradas"),
+                theme.muted("Workflows:    ") + activeWorkflows.size() + Channel.say(" running", " em execução"),
                 theme.muted("Dashboard:    ") + theme.link(dash, dash)
         );
-        emitBlock("\n" + theme.box("Status do Sistema", lines, termWidth()) + "\n");
+        emitBlock("\n" + theme.box(Channel.say("System status", "Status do Sistema"), lines, termWidth()) + "\n");
     }
 
     void printAgents() {
         ensureCatalogLoaded();
         if (agentStatus.isEmpty()) {
-            emitBlock(theme.muted("Nenhum agente no catálogo."));
+            emitBlock(theme.muted(Channel.say("No agent in the catalog.", "Nenhum agente no catálogo.")));
             return;
         }
         List<List<String>> rows = agentStatus.entrySet().stream()
@@ -714,34 +714,34 @@ public class ConsolePlugin {
                     long capCount = catalogCaps.values().stream().filter(c -> e.getKey().equals(c.provider)).count();
                     return List.of(theme.agent("@" + e.getKey()), styled, String.valueOf(capCount));
                 }).toList();
-        emitBlock("\n" + theme.table(List.of("Agente", "Estado", "Capabilities"), rows, termWidth()) + "\n");
+        emitBlock("\n" + theme.table(List.of(Channel.say("Agent", "Agente"), Channel.say("State", "Estado"), "Capabilities"), rows, termWidth()) + "\n");
     }
 
     void printTools() {
         ensureCatalogLoaded();
         if (catalogCaps.isEmpty()) {
-            emitBlock(theme.muted("Catálogo vazio no momento."));
+            emitBlock(theme.muted(Channel.say("The catalog is empty right now.", "Catálogo vazio no momento.")));
             return;
         }
         List<List<String>> rows = catalogCaps.values().stream()
                 .sorted(Comparator.comparing(CapInfo::provider).thenComparing(CapInfo::name))
                 .map(c -> List.of(theme.tool(c.name), c.provider, c.type, c.description))
                 .toList();
-        emitBlock("\n" + theme.table(List.of("Capability", "Provider", "Tipo", "Descrição"), rows, termWidth()) + "\n");
+        emitBlock("\n" + theme.table(List.of("Capability", "Provider", Channel.say("Type", "Tipo"), Channel.say("Description", "Descrição")), rows, termWidth()) + "\n");
     }
 
     void printWorkflows() {
         if (!activeWorkflows.isEmpty()) {
             List<List<String>> rows = activeWorkflows.entrySet().stream()
                     .map(e -> List.of(e.getKey(), theme.warn(e.getValue()))).toList();
-            emitBlock("\n" + theme.table(List.of("Workflow ID", "Estado"), rows, termWidth()));
+            emitBlock("\n" + theme.table(List.of("Workflow ID", Channel.say("State", "Estado")), rows, termWidth()));
         }
-        queryAndPrint("system.workflow.status", Map.of(), "Workflows no Kernel");
+        queryAndPrint("system.workflow.status", Map.of(), Channel.say("Workflows in the kernel", "Workflows no Kernel"));
     }
 
     void handleInvoke(String arg) {
         if (arg.isEmpty()) {
-            emitBlock(theme.warn("Uso: /invoke <capability> [json]"));
+            emitBlock(theme.warn(Channel.say("Usage: /invoke <capability> [json]", "Uso: /invoke <capability> [json]")));
             return;
         }
         String[] parts = arg.split("\\s+", 2);
@@ -751,17 +751,17 @@ public class ConsolePlugin {
         try {
             input = KernelEvent.MAPPER.readValue(jsonStr, Object.class);
         } catch (Exception e) {
-            emitBlock(theme.err("JSON inválido: " + e.getMessage()));
+            emitBlock(theme.err(Channel.say("Invalid JSON: ", "JSON inválido: ") + e.getMessage()));
             return;
         }
-        queryAndPrint(cap, input, "Resultado: " + cap);
+        queryAndPrint(cap, input, Channel.say("Result: ", "Resultado: ") + cap);
     }
 
     void queryAndPrint(String cap, Object input, String title) {
-        emitBlock(theme.muted("Consultando " + cap + "..."));
+        emitBlock(theme.muted(Channel.say("Asking ", "Consultando ") + cap + "..."));
         invokeBusAsync(cap, input, 15_000).thenAccept(ev -> {
             if (ev == null) {
-                emitBlock(theme.warn("Timeout aguardando " + cap + "."));
+                emitBlock(theme.warn(Channel.say("Timed out waiting for ", "Timeout aguardando ") + cap + "."));
                 return;
             }
             String formatted = prettyJson(ev.payload());
@@ -782,7 +782,7 @@ public class ConsolePlugin {
                     java.awt.Desktop.getDesktop().browse(java.net.URI.create(url));
                 }
             } catch (Exception e) {
-                emitBlock(theme.warn("Não foi possível abrir o navegador automaticamente: " + e.getMessage()));
+                emitBlock(theme.warn(Channel.say("Could not open the browser: ", "Não foi possível abrir o navegador automaticamente: ") + e.getMessage()));
             }
         }
     }
@@ -819,7 +819,7 @@ public class ConsolePlugin {
                 lines.add(theme.muted(String.format("%4d ", i + 1)) + s);
             }
         }
-        emitBlock(lines.isEmpty() ? theme.muted("Sem entradas no histórico.") : String.join("\n", lines));
+        emitBlock(lines.isEmpty() ? theme.muted(Channel.say("No entries in the history.", "Sem entradas no histórico.")) : String.join("\n", lines));
     }
 
     void handleSignal(Signal sig) {
@@ -831,11 +831,11 @@ public class ConsolePlugin {
             }
             long now = System.currentTimeMillis();
             if (now - lastSigIntMs < 1500) {
-                emitBlock("\n" + theme.muted("Encerrando..."));
+                emitBlock("\n" + theme.muted(Channel.say("Closing...", "Encerrando...")));
                 shutdown(0);
             } else {
                 lastSigIntMs = now;
-                emitBlock("\n" + theme.warn("Pressione Ctrl+C novamente para sair, ou digite /quit"));
+                emitBlock("\n" + theme.warn(Channel.say("Press Ctrl+C again to leave, or type /quit", "Pressione Ctrl+C novamente para sair, ou digite /quit")));
             }
         } else if (sig == Signal.EOF) {
             shutdown(0);
@@ -845,7 +845,7 @@ public class ConsolePlugin {
     // ── Thinking Spinner & Pinned StatusLine ──
 
     void startThinking(String status) {
-        thinkingStatus = (status == null || status.isBlank()) ? "Working..." : status;
+        thinkingStatus = (status == null || status.isBlank()) ? Channel.say("Working...", "Trabalhando...") : status;
         if (thinkingStartMs == 0L) thinkingStartMs = System.currentTimeMillis();
         refreshStatusLine();
         if (spinnerThread == null || !spinnerThread.isAlive()) {
@@ -879,12 +879,12 @@ public class ConsolePlugin {
             int w = Math.max(40, tc.size().getWidth());
             long busyAgents = agentStatus.values().stream().filter(s -> !"IDLE".equals(s)).count();
             StringBuilder msg = new StringBuilder();
-            msg.append(" ● kiwi  sessão ").append(channel.session(CONVERSATION));
+            msg.append(Channel.say(" ● kiwi  session ", " ● kiwi  sessão ")).append(channel.session(CONVERSATION));
             if (spin != null && thinkingStatus != null) {
                 long sec = Math.max(0, (System.currentTimeMillis() - thinkingStartMs) / 1000);
                 msg.append("  |  ").append(spin).append(" ").append(thinkingStatus).append(" (").append(sec).append("s)");
             } else {
-                msg.append("  |  agentes: ").append(busyAgents).append("/").append(agentStatus.size());
+                msg.append(Channel.say("  |  agents: ", "  |  agentes: ")).append(busyAgents).append("/").append(agentStatus.size());
             }
             if (activeToolCall != null) msg.append("  |  tool: ").append(activeToolCall);
             if (!activeWorkflows.isEmpty()) msg.append("  |  workflows: ").append(activeWorkflows.size());
@@ -921,9 +921,9 @@ public class ConsolePlugin {
         int w = Math.max(50, conn.size().getWidth());
         String dashUrl = dashboardUrl();
         List<String> lines = List.of(
-                theme.accent(theme.bold("Kiwi Console · Æsh")) + "  " + theme.muted("modo " + editMode.name() + " · tema " + (theme.isDark() ? "DARK" : "LIGHT")),
-                theme.muted("Comandos: ") + "/help · /status · /agents · /tools · /invoke · /quit",
-                theme.muted("Atalhos:  ") + "Tab completar · Ctrl+R busca fuzzy · Esc modo Vi · \"\"\" multilinha",
+                theme.accent(theme.bold("Kiwi Console · Æsh")) + "  " + theme.muted(Channel.say("mode ", "modo ") + editMode.name() + Channel.say(" · theme ", " · tema ") + (theme.isDark() ? "DARK" : "LIGHT")),
+                theme.muted(Channel.say("Commands: ", "Comandos: ")) + "/help · /status · /agents · /tools · /invoke · /quit",
+                theme.muted(Channel.say("Shortcuts: ", "Atalhos:  ")) + Channel.say("Tab complete · Ctrl+R fuzzy search · Esc Vi mode · \"\"\" several lines", "Tab completar · Ctrl+R busca fuzzy · Esc modo Vi · \"\"\" multilinha"),
                 theme.muted("Web UI:   ") + theme.link(dashUrl, dashUrl)
         );
         conn.write(theme.box("MK8 · Kiwi", lines, w) + "\n\n");
