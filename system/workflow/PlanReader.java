@@ -351,7 +351,8 @@ final class PlanReader {
         if (in.isNull()) t.remove("input");
         else if (!in.isMissingNode() && !in.isObject()) { bad.add(id + ": input must be an object"); return; }
 
-        JsonNode schema = catalog.getOrDefault(t.path("capability").asText(), M.nullNode()).path("inputSchema");
+        JsonNode entry = catalog.getOrDefault(t.path("capability").asText(), M.nullNode()), schema = entry.path("inputSchema");
+        boolean agent = entry.path("type").asText().equals("agent");  // its model reads every field it is given, declared or not
         JsonNode props = schema.path("properties");
         if (props.isEmpty()) return;                                 // says nothing about its fields
         String takes = "; it takes " + String.join(", ", names(props));
@@ -361,7 +362,7 @@ final class PlanReader {
             if (same.size() == 1) {
                 o.set(same.getFirst(), o.remove(f));
                 fixes.add(id + ": input " + f + " read as " + same.getFirst());
-            } else bad.add(id + ": " + t.path("capability").asText() + " has no field \"" + f + "\"" + takes);
+            } else if (!agent) bad.add(id + ": " + t.path("capability").asText() + " has no field \"" + f + "\"" + takes);
         }
         for (JsonNode r : schema.path("required"))
             if (!in.has(r.asText())) bad.add(id + ": " + t.path("capability").asText() + " needs \"" + r.asText() + "\"" + takes);

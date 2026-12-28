@@ -33,7 +33,7 @@ catalog.
 | one character wrong in the JSON, and all corrections that make a valid plan make the same one | corrected and run |
 | `depends` for `dependsOn`, `tool_x` for `tool.x`, an output used but not declared as a dependency | corrected and run |
 | a corrected plan with a capability tagged `external`, or a quote that may be the slip itself | nothing starts; the corrected plan goes back to be confirmed |
-| a cut plan, two slips, a cycle, an unknown capability or field, a missing required field | nothing starts; the reply lists every problem, with its task and field |
+| a cut plan, two slips, a cycle, an unknown capability, a field a tool does not have, a missing required field | nothing starts; the reply lists every problem, with its task and field |
 
 What was corrected is in the reply and in the log. An approved plan (`approvalId`) is never changed.
 `routine.save` follows the same rules; plans already stored are read as they are. A slip that leaves

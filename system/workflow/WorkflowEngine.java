@@ -229,8 +229,9 @@ public class WorkflowEngine {
             // that and a flat {dag}. The LLM may also pass the DAG itself as a JSON string.
             JsonNode input = payload.has("input") ? payload.get("input") : payload;
             String approvalId = input.hasNonNull("approvalId") ? input.get("approvalId").asText() : null;
-            var plan = new PlanReader(planCatalog.get()).read(input.has("dag") ? input.get("dag") : input);
-            String notRun = notRun(plan, approvalId != null);
+            JsonNode given = input.has("dag") ? input.get("dag") : input;
+            var plan = new PlanReader(planCatalog.get()).read(given);
+            String notRun = notRun(plan, approvalId != null, given, "system.workflow.submit");
             if (notRun != null) {
                 log("plan not started from=" + event.source() + ": " + notRun);
                 replyError(event, notRun, out);
@@ -280,17 +281,24 @@ public class WorkflowEngine {
         }
     }
 
-    /** Told to the author of a refused plan: a slip is corrected where it was made, not handed over as a failure. */
-    static final String AGAIN = " yourself, now: call system.workflow.submit again with the whole plan corrected."
-            + " No tool failed and no colleague is needed for this; only if a second try is refused is it a problem to hand over.";
+    /**
+     * What to do with a refused plan: a slip is corrected where it was made, not handed over as a failure.
+     * A plan a model wrote comes as text and is sent again by name ({@code cap}); one that comes as an object was
+     * made by a program — an agent's background delegation — and its model knows only the call it made.
+     */
+    static String again(JsonNode given, String cap) {
+        return (given.isTextual() ? " yourself, now: call " + cap + " again with the whole plan corrected. No tool failed and no colleague is needed for this;"
+                : " yourself, now: make the same call again, with its fields corrected. The work has not begun, so do not tell anyone it is under way;")
+                + " only if a second try is refused is it a problem to hand over.";
+    }
 
     /** Why a plan does not run as read — for the model that wrote it, with all it needs to answer; null = it runs. */
-    static String notRun(PlanReader.Result plan, boolean approved) {
+    static String notRun(PlanReader.Result plan, boolean approved, JsonNode given, String cap) {
         if (plan.status() == PlanReader.Status.REFUSED) {
             StringBuilder s = new StringBuilder("Nothing was started: the plan has " + (plan.problems().size() == 1 ? "a mistake" : "mistakes") + " its author can correct. ");
             int n = 0;
             for (String p : plan.problems()) s.append(++n).append(") ").append(p).append(". ");
-            return s + "Correct " + (n == 1 ? "it" : "all of them") + AGAIN;
+            return s + "Correct " + (n == 1 ? "it" : "all of them") + again(given, cap);
         }
         String repairs = String.join("; ", plan.repairs());
         if (approved && !repairs.isEmpty())
@@ -298,7 +306,7 @@ public class WorkflowEngine {
                     + "Ask for the approval of the corrected plan: " + plan.dag();
         if (plan.status() == PlanReader.Status.SUGGEST)
             return "Nothing was started: the plan needed a correction (" + repairs + ") that its author must confirm. "
-                    + "Compare it with what you meant: if it is right, call system.workflow.submit now with exactly this plan, else with yours corrected"
+                    + "Compare it with what you meant: if it is right, call " + cap + " now with exactly this plan, else with yours corrected"
                     + " (no colleague is needed for this): " + plan.dag();
         return null;
     }
@@ -1102,7 +1110,7 @@ public class WorkflowEngine {
         } catch (Exception e) { bad = "onceAt must be YYYY-MM-DDTHH:MM (local time)"; }
         var plan = new PlanReader(planCatalog.get()).read(in.path("dag"));
         JsonNode dag = plan.dag();
-        if (bad == null) bad = notRun(plan, false);
+        if (bad == null) bad = notRun(plan, false, in.path("dag"), "system.workflow.routine.save");
         if (bad == null) bad = providers.apply(dag);
         var old = bad == null ? store.routine(name) : Optional.<WorkflowStore.Routine>empty();
         if (old.isPresent() && !old.get().owner().equals(event.source()) && !routineManagers.contains(event.source()))

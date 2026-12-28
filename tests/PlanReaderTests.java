@@ -26,6 +26,7 @@ public class PlanReaderTests {
              {"capability":"tool.draw","tags":["render"],"inputSchema":{"properties":{"content":{},"output":{},"pageFormat":{}}}},
              {"capability":"tool.code","tags":["compute"],"inputSchema":{"required":["code"],"properties":{"code":{}}}},
              {"capability":"tool.free","tags":[]},
+             {"capability":"agent.write","type":"agent","tags":["background"],"inputSchema":{"required":["topic"],"properties":{"topic":{},"findings":{}}}},
              {"capability":"tool.mail.send","tags":["external"],"inputSchema":{"required":["to","body"],"properties":{"to":{},"subject":{},"body":{}}}}]""";
     static final String A = "{'id':'T1','capability':'tool.fetch','input':{'url':'btc'}}";
     static final String B = "{'id':'T2','capability':'tool.draw','input':{'content':'x','output':'a.png'}%s}";
@@ -104,6 +105,21 @@ public class PlanReaderTests {
         String many = refused("everything at once", two(",'dependsOn':['T9'],'onFailure':{'action':'x'}").replace("'url'", "'tema'"), "T9");
         check("  … four problems, numbered", many.contains("4) "), many);
 
+        System.out.println("— work handed to a colleague (the agent makes a one-task plan of the call)");
+        String job = "{'tasks':[{'id':'write','capability':'agent.write','input':{'topic':'btc','tone':'leve'}}]}";
+        runs("a field an agent does not declare reaches it, as in a direct call", job, job);
+        String wrote = refused("what an agent needs is still asked for", job.replace("'topic'", "'about'"), "needs 'topic'");
+        check("  … a model that wrote the plan is told to submit it again", wrote.contains("call system.workflow.submit again"), wrote);
+        String called = submitRaw(q(job.replace("'topic'", "'about'")), "");
+        check("  … one that called the colleague, to repeat its own call", called.contains("needs \"topic\"") && called.contains("make the same call again")
+                && !called.contains("system.workflow.submit"), called);
+        JsonNode mine = KernelEvent.MAPPER.readTree(Path.of("system/workflow/plugin.json").toFile()).path("capabilities");
+        for (JsonNode c : mine) {
+            JsonNode dag = c.path("inputSchema").path("properties").path("dag");
+            if (!dag.isMissingNode()) check("  " + c.path("name").asText() + " takes the plan as written, to repair it",
+                    dag.path("type").toString().equals("[\"object\",\"string\"]"), dag.toString());
+        }
+
         System.out.println("— the outside world");
         runs("a good mail goes", MAIL, MAIL);
         confirm("a mail repaired is not sent", MAIL.replace("\\'ok", "'ok"), null);
@@ -123,7 +139,7 @@ public class PlanReaderTests {
         check("a routine is saved corrected, and says so", !error() && reply.contains("repaired")
                 && KernelEvent.MAPPER.readTree(WorkflowEngine.store.routine("grafico").orElseThrow().dagJson()).equals(KernelEvent.MAPPER.readTree(q(OK))), reply);
         reply = call("routine.save", "\"name\":\"torta\",\"at\":\"08:00\",\"dag\":" + q(two(",'dependsOn':['T9']")));
-        check("a routine with a problem is not saved", error() && reply.contains("T9") && WorkflowEngine.store.routine("torta").isEmpty(), reply);
+        check("a routine with a problem is not saved", error() && reply.contains("T9") && !reply.contains("system.workflow.submit") && WorkflowEngine.store.routine("torta").isEmpty(), reply);
         check("a stored plan is read as before (recovery)", WorkflowEngine.parseTasks(KernelEvent.MAPPER.readTree(q(two(",'depends':['T1']")))).size() == 2, "");
         check("{{ T-1.output.result }} is filled in", bound().equals("42"), bound());
 

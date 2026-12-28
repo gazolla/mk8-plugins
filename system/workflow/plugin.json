@@ -26,7 +26,7 @@
         ],
         "properties": {
           "dag": {
-            "type": "object",
+            "type": ["object", "string"],
             "description": "DAG JSON object with a 'tasks' array defining parallel/sequential steps"
           },
           "approvalId": {
@@ -161,7 +161,7 @@
             "description": "Lowercase letters, digits and '-', e.g. '<pasta>-precos'"
           },
           "dag": {
-            "type": "object",
+            "type": ["object", "string"],
             "description": "DAG JSON object with a 'tasks' array, as for system.workflow.submit"
           },
           "at": {
