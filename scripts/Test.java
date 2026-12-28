@@ -65,6 +65,8 @@ public class Test {
                 exitCode = Stage.runJbang(stage, "tests/ChannelLanguageTests.java");
             if (exitCode == 0 && (filter.isEmpty() || filter.containsAll(List.of("telegram", "discord", "family", "budget"))))
                 exitCode = Stage.runJbang(stage, "tests/PairingTests.java");
+            if (exitCode == 0 && (filter.isEmpty() || filter.containsAll(List.of("telegram", "discord", "family"))))
+                exitCode = Stage.runJbang(stage, "tests/InviteTests.java");
             if (exitCode == 0 && (filter.isEmpty() || filter.contains("workflow")))
                 exitCode = Stage.runJbang(stage, "tests/PlanReaderTests.java");
             if (exitCode == 0 && (filter.isEmpty() || filter.containsAll(List.of("tool-compute", "tool-filesystem", "tool-render"))))

@@ -159,8 +159,6 @@ final class DiscordText {
 
     static final Map<String, String[]> PHRASES = Map.ofEntries(
         Map.entry("thinking",      new String[]{"Pensando…", "Thinking…"}),
-        Map.entry("stranger",      new String[]{"👋 Oi! Eu sou o assistente pessoal de outra pessoa e só converso com o meu dono.",
-                                                "👋 Hi! I am someone's personal assistant and only talk to my owner."}),
         Map.entry("paired",        new String[]{"Conta vinculada", "Account linked"}),
         Map.entry("connecting",    new String[]{"Conectando ao Kiwi…", "Connecting to Kiwi…"}),
         Map.entry("ready",         new String[]{"Tudo pronto! Pode falar comigo aqui. 🎉", "All set! Talk to me here. 🎉"}),

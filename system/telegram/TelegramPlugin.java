@@ -202,6 +202,7 @@ public class TelegramPlugin {
         String lang = c.path("language").asText("auto");
         if (lang.equals("pt") || lang.equals("en")) pt = lang.equals("pt");
         Channel.pt = pt;
+        Channel.texts = c.path("texts");
     }
 
     /** The channel with today's allow-list: linked accounts plus TELEGRAM_ALLOWED_USERS, if set. */
@@ -468,7 +469,9 @@ public class TelegramPlugin {
                 if (text == null) return;
             }
             if (!channel.allowed(String.valueOf(userId))) {
-                if (privateChat) stranger(chatId, userId);
+                if (!privateChat) return;
+                if (channel.join(String.valueOf(chatId), String.valueOf(userId), text)) log("→ invite from chatId=" + chatId);
+                else stranger(chatId, userId);
                 return;
             }
             if (!text.startsWith("/")) {
@@ -908,12 +911,12 @@ public class TelegramPlugin {
 
     /** Someone not linked writes to the bot: one polite line, at most every 10 minutes. */
     static void stranger(long chatId, long userId) {
+        log("refused: not let in, chatId=" + chatId);
         long now = System.currentTimeMillis();
         Long last = toldStranger.get(chatId);
         if (last != null && now - last < 10 * 60_000) return;
         toldStranger.put(chatId, now);
-        plain(chatId, pt ? "🔒 Este é um assistente pessoal. Se você é o dono, peça ao seu Kiwi um código de pareamento e mande aqui: /pair 123456 (seu id: " + userId + ")"
-                         : "🔒 This is a personal assistant. If you are its owner, ask your Kiwi for a pairing code and send it here: /pair 123456 (your id: " + userId + ")");
+        plain(chatId, Channel.text("stranger", String.valueOf(userId)));
     }
 
     /** The animated welcome: one message filling up ▰▱▱ → ▰▰▱ → ▰▰▰, then the tips. */
@@ -938,7 +941,11 @@ public class TelegramPlugin {
     }
 
     static void plain(long chatId, String text) {
-        try { bot.execute(new SendMessage(chatId, text)); } catch (Exception e) { log("send: " + e.getMessage()); }
+        if (text.isBlank()) return;
+        try {
+            var sent = bot.execute(new SendMessage(chatId, text));
+            if (!sent.isOk()) log("send to chatId=" + chatId + " refused by Telegram: " + sent.errorCode() + " " + sent.description());
+        } catch (Exception e) { log("send: " + e.getMessage()); }
     }
 
     static void notifyOwner(String icon, String text) {

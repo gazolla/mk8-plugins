@@ -1,7 +1,7 @@
 {
   "id": "telegram",
   "type": "system",
-  "version": "1.3.4",
+  "version": "1.3.5",
   "requires": {
     "platform": ">=1.0.4"
   },
@@ -172,10 +172,23 @@
   ],
   "config": {
     "language": "auto",
-    "pairingMinutes": 30
+    "pairingMinutes": 30,
+    "texts": {
+      "pt": {
+        "stranger": "🔒 Eu só converso com quem já foi liberado aqui (seu id: {id}). Recebeu um convite? Mande /entrar e o código do convite. Este Kiwi é seu e você quer ligar esta conta? Mande /pair e o código que ele deu a você.",
+        "inviteInvalid": "Esse convite não vale: o código está errado, já foi usado ou venceu. Confira o código ou peça outro a quem convidou você.",
+        "inviteLocked": "Muitas tentativas com código errado. Espere uma hora e peça um convite novo a quem convidou você."
+      },
+      "en": {
+        "stranger": "🔒 I only talk to people who were let in here (your id: {id}). Were you invited? Send /join and the invite's code. Is this your own Kiwi and you want to link this account? Send /pair and the code it gave you.",
+        "inviteInvalid": "That invite is not valid: the code is wrong, was already used or has expired. Check the code, or ask whoever invited you for another.",
+        "inviteLocked": "Too many tries with a wrong code. Wait an hour and ask whoever invited you for a new invite."
+      }
+    }
   },
   "subscribes": [
     "access.policy",
+    "channel.refused",
     "plugin.ready",
     "chat.response",
     "chat.typing",

@@ -297,8 +297,8 @@ final class Household {
     static final String CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";   // no 0/O, 1/I/L: read aloud, typed by hand
     static final int CODE_LENGTH = 8, INVITE_HOURS = 24;
 
-    /** person.invite {name, spaces?, role?}: a one-time code, valid for a day, that she sends as /entrar <code>. */
-    static Map<String, Object> invite(Path file, JsonNode in, java.time.Instant now) throws Exception {
+    /** person.invite {name, spaces?, role?} asked in session {@code by}: a one-time code, valid for a day, that she sends as /entrar <code>. */
+    static Map<String, Object> invite(Path file, JsonNode in, java.time.Instant now, String by) throws Exception {
         String name = in.path("name").asText("").strip();
         if (name.isEmpty()) throw new IllegalArgumentException("name is required: who is invited");
         String role = role(in.path("role").asText(MEMBER));
@@ -317,6 +317,7 @@ final class Household {
         ObjectNode inv = invites.addObject();
         String expires = now.plus(java.time.Duration.ofHours(INVITE_HOURS)).toString();
         inv.put("code", code.toString()).put("name", name).put("role", role).put("expires", expires);
+        if (by != null) inv.put("by", by);
         spaces.forEach(inv.putArray("spaces")::add);
         store(file, root);
         return Map.of("code", code.toString(), "name", name, "role", role, "spaces", spaces, "expires", expires,
@@ -353,7 +354,9 @@ final class Household {
             members.forEach(a::add);
         }
         store(file, root);
-        return Map.of("joined", id, "name", name, "account", account, "spaces", strings(inv.path("spaces")));
+        String by = inv.path("by").asText("");                             // an invite without it: whoever runs the house
+        for (JsonNode q : root.path("people")) if (by.isEmpty() && q.path("primary").asBoolean(false) && !sessions(root, q).isEmpty()) by = sessions(root, q).getFirst();
+        return Map.of("joined", id, "name", name, "account", account, "spaces", strings(inv.path("spaces")), "session", sessions(root, p).getFirst(), "by", by);
     }
 
     /**

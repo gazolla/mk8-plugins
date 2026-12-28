@@ -260,6 +260,7 @@ public class DiscordTests {
         DiscordPlugin.botName = "Kiwi";
         DiscordPlugin.appId = "APP";
         DiscordPlugin.rest = new DiscordRest(fake.base(), () -> "T");
+        DiscordPlugin.configure(json(Files.readString(Path.of(System.getProperty("user.dir")).resolve("system/discord/plugin.json"))).path("config"));
         DiscordPlugin.spinnerMs = 1000;
         busOut = new ByteArrayOutputStream();
         DiscordPlugin.bus = busOut;

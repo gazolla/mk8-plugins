@@ -153,6 +153,7 @@ public class DiscordPlugin {
         String lang = c.path("language").asText("auto");
         if (lang.equals("pt") || lang.equals("en")) DiscordText.language = lang;
         Channel.pt = "pt".equals(DiscordText.language);
+        Channel.texts = c.path("texts");
         idleStatus = c.path("idleStatus").asText("pt".equals(DiscordText.language) ? "✨ Pronto para ajudar" : "✨ Ready to help");
         busyStatus = c.path("busyStatus").asText("pt".equals(DiscordText.language) ? "🧠 Pensando…" : "🧠 Thinking…");
         apiBase = c.path("apiBase").asText(API);
@@ -458,7 +459,9 @@ public class DiscordPlugin {
                 return;
             }
             if (!channel.allowed(userId)) {
-                if (dm) stranger(channelId, userId);
+                if (!dm) return;
+                if (channel.join(conv, userId, text)) log("→ invite from " + userId);
+                else stranger(channelId, userId);
                 return;
             }
             if (text.equalsIgnoreCase("/help")) { help(channelId); return; }
@@ -506,11 +509,13 @@ public class DiscordPlugin {
     }
 
     static void stranger(String channelId, String userId) {
+        log("refused: not let in, " + userId);
         long now = System.currentTimeMillis();
         Long last = strangerToldAt.get(userId);
         if (last != null && now - last < 600_000) return;
         strangerToldAt.put(userId, now);
-        post(channelId, Map.of("content", DiscordText.phrase("stranger")));
+        String line = Channel.text("stranger", userId);
+        if (!line.isBlank()) post(channelId, Map.of("content", line));
     }
 
     /** Downloads an attachment (Discord's CDN, size-checked) into {@code dir}. */

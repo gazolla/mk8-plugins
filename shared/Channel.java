@@ -51,7 +51,8 @@
 //              channel.accounts {channel, prefix, accounts}) and applies the last access.policy it
 //              heard — a principal's account gets in (and out) with no restart, a revoked session's
 //              does not; someone not let in may send "/entrar <code>" in her private conversation,
-//              which the channel only passes on as channel.join {account, code}; with a policy heard,
+//              which the channel only passes on as channel.join {account, code} (channel.refused {channel,
+//              account, reason} brings the refusal, said with the channel's own text); with a policy heard,
 //              a group gives each person her own session, "<prefix>-<group>:<user>" (the policy
 //              decides what it reaches), and "/espaco <space>" there is passed on as channel.link
 //              {account, conversation, space}; owner notices and system errors go only to principals with "notices";
@@ -99,6 +100,14 @@ public final class Channel {
 
     /** A line of the channel's own, in the owner's language; what the agents say is theirs. */
     public static String say(String english, String portuguese) { return pt ? portuguese : english; }
+
+    /** The channel's texts, plugin.json "config.texts" {pt: {key: text}, en: {…}}: what must be said without the assistant. */
+    public static volatile JsonNode texts = KernelEvent.MAPPER.createObjectNode();
+
+    /** One of them, "{id}" being the account it is said to; "" when plugin.json has none. */
+    public static String text(String key, String user) {
+        return texts.path(pt ? "pt" : "en").path(key).asText("").replace("{id}", user);
+    }
 
     static final String SECRET_NUDGE_EN = "The requested secret was set successfully. Run again the action that asked for it.";
     public static final String SECRET_NUDGE =
@@ -378,6 +387,20 @@ public final class Channel {
     // ── User → bus ────────────────────────────────────────────────────────────
 
     /**
+     * An invite (person.invite) from someone not let in: "/entrar <code>", in her own private
+     * conversation. The channel only passes it on (channel.join); whoever keeps the access policy
+     * decides, and answers: she is let in when the new policy arrives, or channel.refused says why
+     * not. False when it is no invite, or nobody keeps a policy. Generic: no family here.
+     */
+    public boolean join(String conversation, String user, String text) {
+        String[] w = text == null ? new String[0] : text.strip().split("\\s+");
+        if (principals == null || w.length != 2 || !conversation.equals(user)
+                || !(w[0].equalsIgnoreCase("/entrar") || w[0].equalsIgnoreCase("/join"))) return false;
+        publish(KernelEvent.withSession("channel.join", json(Map.of("account", user, "code", w[1])), id, null));
+        return true;
+    }
+
+    /**
      * What the user typed in a conversation. {@code ref} identifies the message for
      * {@link Surface#redact} (e.g. a Telegram message id); may be null.
      */
@@ -385,16 +408,7 @@ public final class Channel {
         if (text == null) return;
         text = text.strip();
         if (!allowed(user)) {
-            // An invite (person.invite): "/entrar <code>", in her own private conversation. The channel
-            // only passes it on (channel.join); whoever keeps the access policy decides, and she is let
-            // in when the new policy arrives. Generic: no family here.
-            String[] w = text.split("\\s+");
-            if (w.length == 2 && (w[0].equalsIgnoreCase("/entrar") || w[0].equalsIgnoreCase("/join")) && conversation.equals(user)) {
-                publish(KernelEvent.withSession("channel.join", json(Map.of("account", user, "code", w[1])), id, null));
-                surface.text(conversation, say("Code received. If the invite is valid, you are welcomed here in a moment.", "Código recebido. Se o convite valer, você recebe as boas-vindas aqui em instantes."));
-                return;
-            }
-            deny(conversation, user);
+            if (!join(conversation, user, text)) deny(conversation, user);
             return;
         }
         PendingSecret current = null, next = null;
@@ -700,6 +714,12 @@ public final class Channel {
     public boolean handle(KernelEvent ev) {
         JsonNode p = tree(ev.payload());
         if ("access.policy".equals(ev.type())) { policy(p); return true; }
+        if ("channel.refused".equals(ev.type())) {                     // an invite that lets nobody in
+            String who = p.path("account").asText(""), why = text(p.path("reason").asText(""), who);
+            if (!id.equals(p.path("channel").asText()) || who.isEmpty() || why.isEmpty()) return false;
+            surface.text(who, why);
+            return true;
+        }
         if ("owner.notify".equals(ev.type())) {
             String text = p.path("text").asText(""), icon = p.path("icon").asText("🔔");
             if (text.isBlank()) return false;
@@ -751,7 +771,7 @@ public final class Channel {
             if (showNow) promptSecret(c, item);
             return true;
         }
-        String c = conversation(ev.sessionId());
+        String c = ev.sessionId() == null ? null : target(ev.sessionId());   // also one from before a restart
         if (c == null) return false;                                   // not our session
         switch (ev.type()) {
             case "chat.thinking" -> surface.thinking(c, p.path("status").asText(say("⏳ Thinking...", "⏳ Pensando...")));
@@ -777,7 +797,7 @@ public final class Channel {
 
     /**
      * Allowed users' private conversations (their id) plus every private DM conversation seen since
-     * start; with a policy, minus the principals without "notices", plus those with it.
+     * start; with a policy, minus the principals without "notices" and whoever is no longer let in, plus those with it.
      */
     public Set<String> ownerConversations() {
         Set<String> all = new LinkedHashSet<>();
@@ -785,7 +805,7 @@ public final class Channel {
         for (String c : sessionOf.keySet()) if (privateConversationFilter.test(c)) all.add(c);
         List<Principal> ps = principals;
         if (ps == null) return all;
-        all.removeIf(c -> { Principal pr = principalOf(c); return pr != null && !pr.notices(); });
+        all.removeIf(c -> { Principal pr = principalOf(c); return !allowed(c) || pr != null && !pr.notices(); });   // nor who was let out
         for (Principal pr : ps) if (pr.notices()) pr.conversations().stream().filter(privateConversationFilter).forEach(all::add);
         return all;
     }
