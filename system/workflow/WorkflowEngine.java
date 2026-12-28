@@ -44,6 +44,8 @@ import java.util.regex.*;
  * the blackboard), an interrupted AWAITING task is re-dispatched only if its capability is
  * idempotent (system.capability.list) or the DAG declared onFailure retryTask — otherwise it
  * FAILS with "interrupted by workflow engine restart" (never sends the same e-mail twice).
+ * A provider that falls mid-call answers "outcome": "unknown" (the kernel says so): the work may
+ * have been done, so retryTask repeats it only if the capability is idempotent.
  * Answers whose correlationId is not the task's active one (late answers) are ignored.
  *
  * Events consumed via subscription: capability.system.workflow.submit/status/cancel, workflow.cancel
@@ -156,6 +158,8 @@ public class WorkflowEngine {
     static volatile Predicate<String>       isAgent        = WorkflowEngine::catalogListsAgent;
     // "no provider for …" when a DAG names a capability the catalog lacks; null otherwise or when unknown.
     static volatile Function<JsonNode, String> providers   = WorkflowEngine::unprovidedNow;
+    /** Which capabilities may be repeated when nobody knows if they ran; replaced in tests. */
+    static volatile Supplier<Predicate<String>> idempotent = WorkflowEngine::idempotentCapabilities;
 
     // ── Routines ──
     static final String ROUTINE_PREFIX = "routine:";              // correlationId of a routine run
@@ -643,6 +647,10 @@ public class WorkflowEngine {
         WorkflowState wf = workflows.get(workflowId);
         if (wf == null || wf.cancelled) return;
 
+        // Asked before taking the lock: the catalog is a call to the kernel.
+        boolean unknown = isError && outcomeUnknown(event.payload());
+        Predicate<String> repeatable = unknown ? idempotent.get() : cap -> true;
+
         synchronized (wf) {
             String taskId = wf.corrToTask.remove(corrId);
             if (taskId == null) return;
@@ -664,7 +672,10 @@ public class WorkflowEngine {
                 writeTaskOutput(wf, taskId, task.output, out);
                 advance(wf, out);
             } else {
-                if ("retryTask".equals(task.onFailureAction) && task.retryCount < task.maxAttempts - 1) {
+                boolean repeat = repeatable.test(task.capability);
+                if (!repeat) log("task " + taskId + " not repeated: its outcome is unknown and "
+                        + task.capability + " is not idempotent");
+                if (repeat && "retryTask".equals(task.onFailureAction) && task.retryCount < task.maxAttempts - 1) {
                     task.retryCount++;
                     log("task " + taskId + " retry=" + task.retryCount + "/" + (task.maxAttempts - 1)
                             + " workflowId=" + workflowId);
@@ -687,6 +698,12 @@ public class WorkflowEngine {
                 advance(wf, out);
             }
         }
+    }
+
+    /** The kernel's mark for a provider that left before answering. */
+    static boolean outcomeUnknown(String payload) {
+        try { return "unknown".equals(KernelEvent.MAPPER.readTree(payload).path("outcome").asText()); }
+        catch (Exception e) { return false; }
     }
 
     // ── Core advance: settle blocked tasks, dispatch ready, finalize ──────────
