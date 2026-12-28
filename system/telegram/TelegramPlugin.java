@@ -866,10 +866,11 @@ public class TelegramPlugin {
     static String pairingLink(String code) { return "https://t.me/" + botUsername + "?start=" + code; }
 
     static String pairingText(String code) {
-        return pt ? "Telegram conectado como **@" + botUsername + "**. Para vincular a sua conta, abra no celular " + pairingLink(code)
+        return (pt ? "Telegram conectado como **@" + botUsername + "**. Para vincular a sua conta, abra no celular " + pairingLink(code)
                     + " e toque em **Iniciar** — ou mande `/pair " + code + "` para o bot (vale " + pairingMinutes + " min)."
                   : "Telegram connected as **@" + botUsername + "**. To link your account, open " + pairingLink(code)
-                    + " on your phone and tap **Start** — or send `/pair " + code + "` to the bot (valid " + pairingMinutes + " min).";
+                    + " on your phone and tap **Start** — or send `/pair " + code + "` to the bot (valid " + pairingMinutes + " min).")
+                + "\n" + Pairing.whose(pt, channel != null && channel.principals != null);
     }
 
     static void announcePairing(boolean fresh) { notifyOwner("✈️", pairingText(ensureCode(fresh))); }

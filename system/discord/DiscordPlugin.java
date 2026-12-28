@@ -352,7 +352,8 @@ public class DiscordPlugin {
                    + "2. Mande para o bot, na DM ou com o comando /pair: `/pair " + code + "` (vale " + pairingMinutes + " min)"
                    : "Discord connected as **" + botName + "**. To link your account:\n"
                    + "1. Invite the bot to a server of yours (one just for you works): " + inviteUrl() + "\n"
-                   + "2. Send the bot, in a DM or with the /pair command: `/pair " + code + "` (valid " + pairingMinutes + " min)");
+                   + "2. Send the bot, in a DM or with the /pair command: `/pair " + code + "` (valid " + pairingMinutes + " min)")
+                   + "\n" + Pairing.whose(pt, channel != null && channel.principals != null);
     }
 
     static void announcePairing(boolean fresh) {
