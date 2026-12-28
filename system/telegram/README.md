@@ -32,6 +32,12 @@ one polite line (at most every 10 minutes). Group chats from unknown people are 
 To get a new code, say "novo código do Telegram" ("new Telegram code"); this calls `setup` with
 `action: pair`. To unlink an account, use `action: unpair` with its user id.
 
+The code is for **your** other devices and accounts: whoever uses it comes in as the owner, with
+access to everything, and Kiwi says so with every code. Never give it to someone else: `pair` asks
+`forWhom` it is (`owner` or `someone_else`), and for someone else no code is made. The `kiwi`
+recipe serves one person; for several, use `family`, where each person is invited (`person.invite`)
+and only an admin may call `setup`.
+
 **Already have it in `.env`?** A `TELEGRAM_BOT_TOKEN` in Kiwi's `.env` (or the environment) still
 works and takes priority over the vault. `TELEGRAM_ALLOWED_USERS` (user ids separated by commas)
 still allows accounts without pairing. Existing installations keep working unchanged.

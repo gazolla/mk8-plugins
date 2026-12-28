@@ -1,7 +1,7 @@
 {
   "id": "discord",
   "type": "system",
-  "version": "1.0.0-beta.6",
+  "version": "1.0.0-beta.7",
   "requires": {
     "platform": ">=1.0.4"
   },
@@ -132,7 +132,8 @@
     },
     {
       "name": "system.discord.setup",
-      "description": "Connect Kiwi to Discord, step by step — use it when the owner asks to connect, set up or check Discord. Without the bot token it answers with an error saying DISCORD_BOT_TOKEN is not set and how the owner gets it: ask the owner for that secret, then call setup again. With the token it returns the state, the bot's name, its servers, the invite link and, while no account is linked (or with action 'pair'), a one-time pairing code with the exact next step to tell the owner. action 'unpair' with userId unlinks an account.",
+      "guarded": true,
+      "description": "Connect Kiwi to Discord, step by step — use it when the owner asks to connect, set up or check Discord. Without the bot token it answers with an error saying DISCORD_BOT_TOKEN is not set and how the owner gets it: ask the owner for that secret, then call setup again. With the token it returns the state, the bot's name, its servers, the invite link and, while no account is linked (or with action 'pair'), a one-time pairing code with the exact next step to tell the owner. The code is for one more account of the owner's: whoever uses it comes in as the owner, so it is never for another person: action 'pair' asks forWhom it is, and makes none for someone else. action 'unpair' with userId unlinks an account.",
       "version": "1.0.0",
       "triggerEvent": "capability.system.discord.setup",
       "inputSchema": {
@@ -146,6 +147,14 @@
               "unpair"
             ],
             "description": "status (default), pair (a fresh pairing code) or unpair."
+          },
+          "forWhom": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "someone_else"
+            ],
+            "description": "Required with action pair — who will use the code: owner (another device or account of the owner's own) or someone_else (any other person: a child, a partner, a friend), for whom no code is made."
           },
           "userId": {
             "type": "string",

@@ -1,7 +1,7 @@
 {
   "id": "telegram",
   "type": "system",
-  "version": "1.3.3",
+  "version": "1.3.4",
   "requires": {
     "platform": ">=1.0.4"
   },
@@ -100,7 +100,8 @@
     },
     {
       "name": "system.telegram.setup",
-      "description": "Connect Kiwi to Telegram, step by step — use it when the owner asks to connect, set up or check Telegram. Without the bot token it answers with an error saying TELEGRAM_BOT_TOKEN is not set and how the owner gets it from @BotFather: ask the owner for that secret, then call setup again. With the token it returns the state, the bot's @username, the linked accounts and, while nobody is linked (or with action 'pair'), a one-tap pairing link (t.me/<bot>?start=<code>) and the code, with the exact next step to tell the owner. action 'unpair' with userId unlinks an account.",
+      "guarded": true,
+      "description": "Connect Kiwi to Telegram, step by step — use it when the owner asks to connect, set up or check Telegram. Without the bot token it answers with an error saying TELEGRAM_BOT_TOKEN is not set and how the owner gets it from @BotFather: ask the owner for that secret, then call setup again. With the token it returns the state, the bot's @username, the linked accounts and, while nobody is linked (or with action 'pair'), a one-tap pairing link (t.me/<bot>?start=<code>) and the code, with the exact next step to tell the owner. The code is for one more account of the owner's: whoever uses it comes in as the owner, so it is never for another person: action 'pair' asks forWhom it is, and makes none for someone else. action 'unpair' with userId unlinks an account.",
       "version": "1.0.0",
       "triggerEvent": "capability.system.telegram.setup",
       "tags": [
@@ -119,6 +120,14 @@
               "unpair"
             ],
             "description": "status (default), pair (a fresh pairing code) or unpair."
+          },
+          "forWhom": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "someone_else"
+            ],
+            "description": "Required with action pair — who will use the code: owner (another device or account of the owner's own) or someone_else (any other person: a child, a partner, a friend), for whom no code is made."
           },
           "userId": {
             "type": "string",

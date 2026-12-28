@@ -42,6 +42,37 @@ public final class Pairing {
 
     void clear() { code = null; expiresAt = 0; wrong = 0; }
 
+    /**
+     * Whose the code is, told with every code: whoever uses it comes in as the owner, so it is never
+     * for someone else. With an access policy in force ({@code others}) that person is invited.
+     */
+    public static String whose(boolean pt, boolean others) {
+        return pt ? "⚠️ Este código é só para outro aparelho ou conta sua: quem o usar entra como dono, com acesso a tudo. "
+                    + (others ? "Para outra pessoa, não o passe adiante: peça um convite para ela." : "Não o passe a outra pessoa: este Kiwi atende uma pessoa só.")
+                  : "⚠️ This code is only for another device or account of yours: whoever uses it comes in as the owner, with access to everything. "
+                    + (others ? "Do not pass it on: for someone else, ask for an invite." : "Do not give it to anyone else: this Kiwi serves one person.");
+    }
+
+    /**
+     * setup's "forWhom", asked before a code is made: true for the owner's own device or account,
+     * false for someone else — who gets no code, whatever the model would do with it.
+     */
+    public static boolean forOwner(String forWhom) {
+        return switch (forWhom == null ? "" : forWhom.strip()) {
+            case "owner" -> true;
+            case "someone_else" -> false;
+            default -> throw new IllegalArgumentException("forWhom is required with action 'pair': 'owner' (another device or account of the "
+                    + "owner's) or 'someone_else' (any other person: a child, a partner, a friend)");
+        };
+    }
+
+    /** What the model is told when the code was for someone else. */
+    public static String notForOthers(boolean others) {
+        return "No code was made: whoever used it would come in as the owner, with access to everything. "
+                + (others ? "Invite that person instead (person.invite)."
+                          : "Tell the owner that this Kiwi serves one person and has no invites, so nobody else can be let in.");
+    }
+
     /** The code in a "/pair 123456"-style message, or null. */
     public static String codeIn(String text) {
         var m = COMMAND.matcher(text == null ? "" : text.strip());

@@ -152,6 +152,7 @@ public class DiscordPlugin {
         pairingMinutes = Math.max(5, c.path("pairingMinutes").asInt(30));
         String lang = c.path("language").asText("auto");
         if (lang.equals("pt") || lang.equals("en")) DiscordText.language = lang;
+        Channel.pt = "pt".equals(DiscordText.language);
         idleStatus = c.path("idleStatus").asText("pt".equals(DiscordText.language) ? "✨ Pronto para ajudar" : "✨ Ready to help");
         busyStatus = c.path("busyStatus").asText("pt".equals(DiscordText.language) ? "🧠 Pensando…" : "🧠 Thinking…");
         apiBase = c.path("apiBase").asText(API);
@@ -352,7 +353,8 @@ public class DiscordPlugin {
                    + "2. Mande para o bot, na DM ou com o comando /pair: `/pair " + code + "` (vale " + pairingMinutes + " min)"
                    : "Discord connected as **" + botName + "**. To link your account:\n"
                    + "1. Invite the bot to a server of yours (one just for you works): " + inviteUrl() + "\n"
-                   + "2. Send the bot, in a DM or with the /pair command: `/pair " + code + "` (valid " + pairingMinutes + " min)");
+                   + "2. Send the bot, in a DM or with the /pair command: `/pair " + code + "` (valid " + pairingMinutes + " min)")
+                   + "\n" + Pairing.whose(pt, channel != null && channel.principals != null);
     }
 
     static void announcePairing(boolean fresh) {
@@ -373,7 +375,7 @@ public class DiscordPlugin {
                 notifyOwner("🔗", ("pt".equals(DiscordText.language) ? "Discord vinculado à conta **" : "Discord linked to the account **")
                         + userName + "** (" + userId + ").");
             }
-            case LOCKED -> { reply.say(DiscordText.phrase("locked")); notifyOwner("⚠️", "Discord: 5 wrong pairing codes from " + userName + " (" + userId + "): the code was cancelled."); }
+            case LOCKED -> { reply.say(DiscordText.phrase("locked")); notifyOwner("⚠️", Channel.say("Discord: 5 wrong pairing codes from ", "Discord: 5 códigos de pareamento errados de ") + userName + " (" + userId + Channel.say("): the code was cancelled.", "): o código foi cancelado.")); }
             default -> reply.say(DiscordText.phrase("badCode"));
         }
     }
@@ -1073,6 +1075,7 @@ public class DiscordPlugin {
     /** system.discord.setup: status, invite link and a pairing code; "unpair" removes an account. */
     static Object capSetup(JsonNode in) throws Exception {
         String action = in.path("action").asText("status").strip().toLowerCase(Locale.ROOT);
+        boolean mine = !action.equals("pair") || Pairing.forOwner(in.path("forWhom").asText(""));
         requireConnected();
         if (botId == null) for (int i = 0; i < 20 && botId == null; i++) Thread.sleep(500);
         Map<String, Object> r = new LinkedHashMap<>();
@@ -1092,7 +1095,9 @@ public class DiscordPlugin {
         r.put("inviteUrl", appId == null ? null : inviteUrl());
         DiscordGateway g = gateway;
         if (g != null && g.latencyMs >= 0) r.put("pingMs", g.latencyMs);
-        if (action.equals("pair") || st.paired.isEmpty()) {
+        if (!mine) {
+            r.put("nextStep", Pairing.notForOthers(channel != null && channel.principals != null));
+        } else if (action.equals("pair") || st.paired.isEmpty()) {
             String code = ensureCode(action.equals("pair"));
             r.put("pairingCode", code);
             r.put("codeValidMinutes", pairingMinutes);
