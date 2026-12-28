@@ -10,6 +10,7 @@
 //SOURCES ../../helpers/Workspace.java
 //SOURCES ../../helpers/KernelClient.java
 //SOURCES WorkflowStore.java
+//SOURCES PlanReader.java
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -47,6 +48,9 @@ import java.util.regex.*;
  * A provider that falls mid-call answers "outcome": "unknown" (the kernel says so): the work may
  * have been done, so retryTask repeats it only if the capability is idempotent.
  * Answers whose correlationId is not the task's active one (late answers) are ignored.
+ *
+ * A new plan (submit, routine.save) is read by PlanReader: corrected when only one reading is left,
+ * else sent back to its author with everything that is wrong. Stored plans are read as they are.
  *
  * Events consumed via subscription: capability.system.workflow.submit/status/cancel, workflow.cancel
  * Events received via kernel pendingRoutes: capability.result, capability.error (targeted)
@@ -139,7 +143,7 @@ public class WorkflowEngine {
     static final Map<String, WorkflowState> workflows      = new ConcurrentHashMap<>();
     static final Map<String, String>        corrToWf       = new ConcurrentHashMap<>(); // taskCorrId → workflowId
     static volatile WorkflowStore           store;                                      // durable state
-    static final Pattern                    BINDING        = Pattern.compile("\\{\\{(\\w+)\\.output\\.(\\w+)\\}\\}");
+    static final Pattern                    BINDING        = PlanReader.BINDING;
     static final long                       RETENTION_MS   = 7L * 24 * 3600 * 1000;      // finished workflows kept
     static final String                     INTERRUPTED    = "interrupted by workflow engine restart";
     static final long                       LOCK_WAIT_MS   = 10_000;   // a restart may overlap the old process' exit
@@ -158,6 +162,9 @@ public class WorkflowEngine {
     static volatile Predicate<String>       isAgent        = WorkflowEngine::catalogListsAgent;
     // "no provider for …" when a DAG names a capability the catalog lacks; null otherwise or when unknown.
     static volatile Function<JsonNode, String> providers   = WorkflowEngine::unprovidedNow;
+    // The catalog a new plan is checked against (PlanReader); null = unknown: names and inputs are not
+    // checked and broken JSON is not repaired. main() connects it to the kernel.
+    static volatile Supplier<JsonNode> planCatalog = () -> null;
     /** Which capabilities may be repeated when nobody knows if they ran; replaced in tests. */
     static volatile Supplier<Predicate<String>> idempotent = WorkflowEngine::idempotentCapabilities;
 
@@ -183,6 +190,7 @@ public class WorkflowEngine {
         Set<String> managers = new HashSet<>();
         cfg.path("managers").forEach(m -> managers.add(m.asText()));
         routineManagers = Set.copyOf(managers);
+        planCatalog = WorkflowEngine::catalogNow;
         PluginBase.run("plugin.json", KernelEvent.DEFAULT_SOCKET, WorkflowEngine::handle,
                 out -> { recover(out, idempotentCapabilities()); startScheduler(out); });
     }
@@ -220,28 +228,16 @@ public class WorkflowEngine {
             // The agent's CapabilityRouter wraps args as {name, input:{dag}}; tolerate both
             // that and a flat {dag}. The LLM may also pass the DAG itself as a JSON string.
             JsonNode input = payload.has("input") ? payload.get("input") : payload;
-            JsonNode dag   = input.has("dag")     ? input.get("dag")     : input;
-            if (dag.isTextual()) dag = KernelEvent.MAPPER.readTree(dag.asText());
-
-            if (!dag.has("tasks") || !dag.get("tasks").isArray() || dag.get("tasks").isEmpty()) {
-                replyError(event, "DAG must contain a non-empty 'tasks' array", out);
-                return;
-            }
-            SequencedMap<String, TaskState> parsed = parseTasks(dag);
-            for (TaskState ts : parsed.values()) {
-                for (String dep : ts.dependsOn) {
-                    if (!parsed.containsKey(dep)) {
-                        replyError(event, "task '" + ts.id + "' depends on unknown task '" + dep + "'", out);
-                        return;
-                    }
-                }
-            }
-            var preCycle = detectCycle(parsed);
-            if (preCycle.isPresent()) {
-                replyError(event, "cycle detected among tasks " + preCycle.get(), out);
-                return;
-            }
             String approvalId = input.hasNonNull("approvalId") ? input.get("approvalId").asText() : null;
+            var plan = new PlanReader(planCatalog.get()).read(input.has("dag") ? input.get("dag") : input);
+            String notRun = notRun(plan, approvalId != null);
+            if (notRun != null) {
+                log("plan not started from=" + event.source() + ": " + notRun);
+                replyError(event, notRun, out);
+                return;
+            }
+            JsonNode dag = plan.dag();
+            if (!plan.repairs().isEmpty()) log("plan repaired from=" + event.source() + ": " + String.join("; ", plan.repairs()));
             GATE_SESSION.set(event.sessionId());
             String denied;
             try { denied = authorize.check(event.source(), dag, approvalId); } finally { GATE_SESSION.remove(); }
@@ -271,6 +267,7 @@ public class WorkflowEngine {
                       + " task(s). I'll report the result here when it finishes."
                     : "Background workflow queued (id: " + wfId + ") with " + taskCount + " task(s): " + busy
                       + "; it starts when that one finishes, and I'll report the result here.";
+            if (!plan.repairs().isEmpty()) confirmation += " The plan was repaired first: " + String.join("; ", plan.repairs()) + ".";
             PluginBase.publish(KernelEvent.withCorrelation("capability.result",
                     KernelEvent.MAPPER.writeValueAsString(Map.of("result", confirmation)),
                     SOURCE_ID, event.correlationId(), sessionId), out);
@@ -281,6 +278,29 @@ public class WorkflowEngine {
         } catch (Exception e) {
             replyError(event, "workflow submit failed: " + e.getMessage(), out);
         }
+    }
+
+    /** Told to the author of a refused plan: a slip is corrected where it was made, not handed over as a failure. */
+    static final String AGAIN = " yourself, now: call system.workflow.submit again with the whole plan corrected."
+            + " No tool failed and no colleague is needed for this; only if a second try is refused is it a problem to hand over.";
+
+    /** Why a plan does not run as read — for the model that wrote it, with all it needs to answer; null = it runs. */
+    static String notRun(PlanReader.Result plan, boolean approved) {
+        if (plan.status() == PlanReader.Status.REFUSED) {
+            StringBuilder s = new StringBuilder("Nothing was started: the plan has " + (plan.problems().size() == 1 ? "a mistake" : "mistakes") + " its author can correct. ");
+            int n = 0;
+            for (String p : plan.problems()) s.append(++n).append(") ").append(p).append(". ");
+            return s + "Correct " + (n == 1 ? "it" : "all of them") + AGAIN;
+        }
+        String repairs = String.join("; ", plan.repairs());
+        if (approved && !repairs.isEmpty())
+            return "Nothing was started: the approved plan needs a correction (" + repairs + "), and an approved plan is not changed. "
+                    + "Ask for the approval of the corrected plan: " + plan.dag();
+        if (plan.status() == PlanReader.Status.SUGGEST)
+            return "Nothing was started: the plan needed a correction (" + repairs + ") that its author must confirm. "
+                    + "Compare it with what you meant: if it is right, call system.workflow.submit now with exactly this plan, else with yours corrected"
+                    + " (no colleague is needed for this): " + plan.dag();
+        return null;
     }
 
     static void startWorkflow(JsonNode dag, String workflowId, String correlationId,
@@ -524,6 +544,16 @@ public class WorkflowEngine {
         var reply = KernelClient.invoke("system.capability.list", Map.of(), 10_000);
         if (reply == null || !reply.ok()) throw new IllegalStateException("no catalog answer");
         return KernelEvent.MAPPER.readTree(KernelEvent.MAPPER.readTree(reply.payload()).path("result").asText("[]"));
+    }
+
+    /** {@link #catalog}, or null when the kernel does not answer. */
+    static JsonNode catalogNow() {
+        try {
+            return catalog();
+        } catch (Exception e) {
+            log("catalog unavailable (" + e.getMessage() + ") — the plan's names and inputs are not checked");
+            return null;
+        }
     }
 
     /** Writes a task's current state to the store. */
@@ -1060,10 +1090,7 @@ public class WorkflowEngine {
         String onceAt = in.path("onceAt").asText("").strip();
         int every = in.path("everyHours").asInt(0);
         int schedules = (at.isEmpty() ? 0 : 1) + (every == 0 ? 0 : 1) + (onceAt.isEmpty() ? 0 : 1);
-        JsonNode dag = in.path("dag");
-        if (dag.isTextual()) dag = KernelEvent.MAPPER.readTree(dag.asText());
         String bad = !ROUTINE_NAME.matcher(name).matches() ? "name must be lowercase letters, digits and '-' (2-61 chars)"
-                : !dag.path("tasks").isArray() || dag.path("tasks").isEmpty() ? "dag must contain a 'tasks' array"
                 : schedules != 1 ? "give exactly one schedule: at (HH:MM, daily), everyHours (1-168) or onceAt (YYYY-MM-DDTHH:MM, once)"
                 : every != 0 && (every < 1 || every > 168) ? "everyHours must be 1-168"
                 : !at.isEmpty() && !at.matches("\\d{2}:\\d{2}") ? "at must be HH:MM" : null;
@@ -1073,7 +1100,9 @@ public class WorkflowEngine {
             if (when.isBefore(clock.get().minusMinutes(1))) bad = "onceAt " + onceAt + " is in the past";
             else onceAt = when.withSecond(0).withNano(0).toString();
         } catch (Exception e) { bad = "onceAt must be YYYY-MM-DDTHH:MM (local time)"; }
-        if (bad == null) bad = detectCycle(parseTasks(dag)).map(c -> "cycle detected among tasks " + c).orElse(null);
+        var plan = new PlanReader(planCatalog.get()).read(in.path("dag"));
+        JsonNode dag = plan.dag();
+        if (bad == null) bad = notRun(plan, false);
         if (bad == null) bad = providers.apply(dag);
         var old = bad == null ? store.routine(name) : Optional.<WorkflowStore.Routine>empty();
         if (old.isPresent() && !old.get().owner().equals(event.source()) && !routineManagers.contains(event.source()))
@@ -1093,7 +1122,9 @@ public class WorkflowEngine {
         var saved = store.routine(name).orElseThrow();
         log("routine " + name + " saved by " + event.source() + (owner.equals(event.source()) ? "" : " for " + owner)
                 + " (" + schedule(saved) + ")");
-        replyResult(event, Map.of("saved", name, "schedule", schedule(saved), "nextRun", String.valueOf(nextRun(saved))), out);
+        Map<String, Object> told = new LinkedHashMap<>(Map.of("saved", name, "schedule", schedule(saved), "nextRun", String.valueOf(nextRun(saved))));
+        if (!plan.repairs().isEmpty()) told.put("repaired", plan.repairs());
+        replyResult(event, told, out);
     }
 
     static void handleRoutineList(KernelEvent event, OutputStream out) throws Exception {

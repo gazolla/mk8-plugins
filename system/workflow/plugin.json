@@ -1,7 +1,7 @@
 {
   "id": "workflow",
   "type": "system",
-  "version": "1.1.3",
+  "version": "1.2.0",
   "requires": {
     "platform": ">=1.0.3"
   },
@@ -13,7 +13,7 @@
   "capabilities": [
     {
       "name": "system.workflow.submit",
-      "description": "Submit a parallel DAG workflow for background execution. The DAG must contain a 'tasks' array; each task has id, capability, optional input (with {{taskId.output.field}} bindings, and {{now}} for the dispatch time, e.g. to date a line a routine appends), dependsOn, onFailure and onDependencyFailure; optional 'resources' lists files it writes (a DAG writing a file another running DAG writes waits for it). The submitter's budget is checked first; a DAG approved by the owner is submitted unchanged with its approvalId. Returns confirmation with the workflowId; the final result is delivered when the DAG completes.",
+      "description": "Submit a parallel DAG workflow for background execution. The DAG must contain a 'tasks' array; each task has id, capability, optional input (with {{taskId.output.result}} bindings — always 'result', the text the task answered, or a field of it when that answer is JSON — and {{now}} for the dispatch time, e.g. to date a line a routine appends), dependsOn, onFailure and onDependencyFailure; optional 'resources' lists files it writes (a DAG writing a file another running DAG writes waits for it). The submitter's budget is checked first; a DAG approved by the owner is submitted unchanged with its approvalId. A plan with a mistake starts nothing: the reply lists every problem with its task and field, or gives the corrected plan to confirm; correct it and submit it again. Returns confirmation with the workflowId; the final result is delivered when the DAG completes.",
       "version": "1.0.0",
       "triggerEvent": "capability.system.workflow.submit",
       "replyEvent": "capability.result",
