@@ -10,6 +10,7 @@
 //SOURCES ../../../../kernel/interceptors/plugin/PluginConfig.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginBase.java
 //SOURCES ../../helpers/Workspace.java
+//SOURCES ../../helpers/JsonFile.java
 //SOURCES ../../helpers/Chromium.java
 //SOURCES ../../helpers/ToolKit.java
 
@@ -142,6 +143,9 @@ public class RenderTool {
         }
         if (kind.isEmpty()) throw new IllegalArgumentException("'kind' is required with 'content': one of " + KINDS);
         if (!KINDS.contains(kind)) throw new IllegalArgumentException("unknown kind '" + kind + "': one of " + KINDS);
+        String problem = kind.equals("vega-lite") ? JsonFile.problem(content) : "";
+        if (!problem.isEmpty()) throw new IllegalArgumentException((source.isEmpty() ? "content" : source) + " is not valid JSON: " + problem
+                + ". Nothing was rendered: correct it and call again.");
         if (!source.isEmpty() && !output.isEmpty()) {
             Workspace.Where o = Workspace.locate(REQUEST.get(), output);
             if (!o.root().toAbsolutePath().normalize().equals(root)) throw new IllegalArgumentException("the output goes in the source's area");

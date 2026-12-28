@@ -8,6 +8,7 @@
 //SOURCES ../../../../kernel/interceptors/plugin/PluginConfig.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginBase.java
 //SOURCES ../../helpers/Workspace.java
+//SOURCES ../../helpers/JsonFile.java
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.*;
@@ -148,9 +149,10 @@ public class ComputeTool {
             At o = at(agent, output);
             output = o.path();
             Path target = within(agent == null ? o.root() : o.scratch(), rel(output));
-            Workspace.writeAtomic(target, printed);
+            JsonFile.Checked file = JsonFile.check(output, printed);
+            Workspace.writeAtomic(target, file.text());
             saved = "saved what it printed to " + rel(output) + " (" + Math.max(1, run.stdout().length / 1024) + " KB)"
-                    + (agent != null ? " in your scratch (scratch/" + agent + ")" : "") + "\n";
+                    + (agent != null ? " in your scratch (scratch/" + agent + ")" : "") + (file.note().isEmpty() ? "" : ". " + file.note()) + "\n";
         }
         if (printed.isBlank()) return saved + "(the program printed nothing: print the result with IO.println)";
         return saved + cap(printed) + (run.truncated() ? "\n[output stopped at 1 MB]" : "");

@@ -9,7 +9,7 @@ mk8-plugins/
 ├── agents/                  # LLM agent personas + shared team.md (8 agents)
 ├── system/                  # Persistent system services and channels (17 plugins)
 ├── tools/                   # On-demand tools (28 plugins, including native GitHub/Firecrawl/Postgres/Obsidian/Cloudflare/Railway/Context7/SQLite/Linear/Todoist/Sentry/Notion/PDF)
-├── shared/                  # DRY helpers embedded automatically at pack time (ApiClient, SqlKit, ToolKit, Channel, Pairing, ChatRender, Gmail, Chromium, ChromiumSetup, Reach)
+├── shared/                  # DRY helpers embedded automatically at pack time (ApiClient, SqlKit, ToolKit, Channel, Pairing, ChatRender, Gmail, Chromium, ChromiumSetup, Reach, JsonFile)
 ├── recipes/                 # Application recipes (kiwi, kiwi-base, family, kiwi-dev, kiwi-exec, kiwi-intel, kiwi-finance) + manuals
 ├── tests/                   # Plugin contract, packaging and unit test suites
 ├── scripts/                 # Portable staging, verification and mk8.tools publishing tools
