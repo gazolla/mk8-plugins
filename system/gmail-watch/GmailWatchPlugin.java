@@ -516,7 +516,7 @@ public class GmailWatchPlugin {
             bus = out;
             if (!started.compareAndSet(false, true)) { flushHeld(); return; }
             Thread.ofVirtual().name("gmail-watch").start(GmailWatchPlugin::watchForever);
-            TIMER.scheduleAtFixedRate(GmailWatchPlugin::flushHeld, 1, 1, TimeUnit.MINUTES);
+            TIMER.scheduleWithFixedDelay(GmailWatchPlugin::flushHeld, 1, 1, TimeUnit.MINUTES);
         });
     }
 }

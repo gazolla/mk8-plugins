@@ -1066,7 +1066,7 @@ public class CalendarPlugin {
             bus = out;
             if (!started.compareAndSet(false, true)) return;
             TIMER.schedule(CalendarPlugin::announceInstalled, 20, TimeUnit.SECONDS);
-            TIMER.scheduleAtFixedRate(CalendarPlugin::tick, 30, 60, TimeUnit.SECONDS);
+            TIMER.scheduleWithFixedDelay(CalendarPlugin::tick, 30, 60, TimeUnit.SECONDS);
         });
     }
 }

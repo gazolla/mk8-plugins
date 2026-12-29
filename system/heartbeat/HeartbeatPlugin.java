@@ -63,7 +63,7 @@ public class HeartbeatPlugin {
                 + " (first tick in " + initial + "s)");
         PluginBase.run("plugin.json", KernelEvent.DEFAULT_SOCKET, (json, out) -> { },
                 out -> Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().factory())
-                        .scheduleAtFixedRate(HeartbeatPlugin::tickSafe, initial, interval, TimeUnit.SECONDS));
+                        .scheduleWithFixedDelay(HeartbeatPlugin::tickSafe, initial, interval, TimeUnit.SECONDS));
     }
 
     static long intervalSeconds(JsonNode cfg) {

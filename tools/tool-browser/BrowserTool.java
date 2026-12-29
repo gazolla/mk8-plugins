@@ -89,7 +89,7 @@ public class BrowserTool {
                 catch (Exception e) { log("note not sent: " + e.getMessage(), null); }
             };
             Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "sessions and watches"); t.setDaemon(true); return t; })
-                    .scheduleAtFixedRate(BrowserTool::everyMinute, 1, 1, TimeUnit.MINUTES);
+                    .scheduleWithFixedDelay(BrowserTool::everyMinute, 1, 1, TimeUnit.MINUTES);
         });
     }
 

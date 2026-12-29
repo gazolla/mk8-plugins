@@ -140,8 +140,8 @@ public class TriagePlugin {
             bus = out;
             catchUp(started.minusMinutes(10), clock.get());       // the kernel repeats an error after 10 min
             var timer = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().factory());
-            timer.scheduleAtFixedRate(() -> publish(ALIVE, Map.of("seconds", aliveSeconds)), 0, aliveSeconds, TimeUnit.SECONDS);
-            timer.scheduleAtFixedRate(TriagePlugin::sweepSafe, firstSweepSeconds, sweepMinutes * 60L, TimeUnit.SECONDS);
+            timer.scheduleWithFixedDelay(() -> publish(ALIVE, Map.of("seconds", aliveSeconds)), 0, aliveSeconds, TimeUnit.SECONDS);
+            timer.scheduleWithFixedDelay(TriagePlugin::sweepSafe, firstSweepSeconds, sweepMinutes * 60L, TimeUnit.SECONDS);
         });
     }
 

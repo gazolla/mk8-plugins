@@ -528,7 +528,7 @@ public class CarePlugin {
         dateHour = cfg.path("dateHour").asText("09:00");
         PluginBase.run("plugin.json", KernelEvent.DEFAULT_SOCKET, CarePlugin::handle, out -> {
             bus = out;
-            if (started.compareAndSet(false, true)) TIMER.scheduleAtFixedRate(CarePlugin::tick, 20, 60, TimeUnit.SECONDS);
+            if (started.compareAndSet(false, true)) TIMER.scheduleWithFixedDelay(CarePlugin::tick, 20, 60, TimeUnit.SECONDS);
         });
     }
 }
