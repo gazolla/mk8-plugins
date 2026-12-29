@@ -374,7 +374,7 @@ public class DecidePlugin {
         KernelEvent.initLogging();
         PluginBase.run("plugin.json", KernelEvent.DEFAULT_SOCKET, DecidePlugin::handle, out -> {
             bus = out;
-            if (started.compareAndSet(false, true)) TIMER.scheduleAtFixedRate(DecidePlugin::tick, 30, 60, TimeUnit.SECONDS);
+            if (started.compareAndSet(false, true)) TIMER.scheduleWithFixedDelay(DecidePlugin::tick, 30, 60, TimeUnit.SECONDS);
         });
     }
 }

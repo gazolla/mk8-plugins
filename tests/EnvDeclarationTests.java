@@ -73,12 +73,19 @@ public class EnvDeclarationTests {
                         read.add(id.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "_") + "_ALLOWED_USERS");
                 }
 
+        List<String> out = new ArrayList<>();
+        try (var s = Files.walk(dir)) {
+            for (Path f : s.filter(p -> p.toString().endsWith(".java")).sorted().toList()) {
+                if (Files.readString(f).contains("scheduleAtFixedRate("))
+                    out.add(id + " (" + dir.relativize(f) + ") uses scheduleAtFixedRate — use scheduleWithFixedDelay to avoid post-sleep bursts");
+            }
+        }
+
         Set<String> envFrom = new TreeSet<>(), declared = new TreeSet<>();
         m.path("envFrom").forEach(v -> envFrom.add(v.asText()));
         declared.addAll(envFrom);
         m.path("secrets").forEach(s -> declared.add(s.path("key").asText()));
 
-        List<String> out = new ArrayList<>();
         for (String n : read)
             if (!platform.contains(n) && !declared.contains(n)) out.add(id + " reads " + n + " and does not declare it");
         for (String n : envFrom) {

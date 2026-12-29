@@ -94,7 +94,7 @@ public class EvolverPlugin {
         PluginBase.run("plugin.json", KernelEvent.DEFAULT_SOCKET, EvolverPlugin::handle, out -> {
             bus = out;
             Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().factory())
-                    .scheduleAtFixedRate(EvolverPlugin::roundSafe, firstCheckSeconds, checkEverySeconds, TimeUnit.SECONDS);
+                    .scheduleWithFixedDelay(EvolverPlugin::roundSafe, firstCheckSeconds, checkEverySeconds, TimeUnit.SECONDS);
         });
     }
 
