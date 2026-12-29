@@ -63,7 +63,7 @@ public class Test {
                 exitCode = Stage.runJbang(stage, "tests/DiscordTests.java");
             if (exitCode == 0 && (filter.isEmpty() || filter.containsAll(List.of("console", "telegram", "discord"))))
                 exitCode = Stage.runJbang(stage, "tests/ChannelLanguageTests.java");
-            if (exitCode == 0 && (filter.isEmpty() || filter.contains("platform") || filter.contains("console") || filter.contains("telegram") || filter.contains("discord")))
+            if (exitCode == 0 && (filter.isEmpty() || filter.containsAll(List.of("platform", "console", "telegram", "discord"))))
                 exitCode = Stage.runJbang(stage, "tests/PlatformCommandsTests.java");
             if (exitCode == 0 && (filter.isEmpty() || filter.containsAll(List.of("telegram", "discord", "family", "budget"))))
                 exitCode = Stage.runJbang(stage, "tests/PairingTests.java");

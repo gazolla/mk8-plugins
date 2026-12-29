@@ -683,9 +683,6 @@ public class ConsolePlugin {
     }
 
     void printHelp() {
-        List<List<String>> rows = COMMANDS.stream()
-                .map(c -> List.of(theme.accent(c.usage), c.desc))
-                .toList();
         Set<String> shown = new LinkedHashSet<>();
         List<List<String>> rows = new ArrayList<>();
         for (CmdMeta c : COMMANDS) {
