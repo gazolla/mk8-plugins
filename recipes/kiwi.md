@@ -23,7 +23,7 @@ Kiwi, checked, from [mk8.tools](https://mk8.tools).
 | **Channels** | `console` (the terminal), `telegram` |
 | **Mail** | `gmail` (read, search, reply, send), `gmail-watch` (tells you when important mail arrives), `email-sender-tool` |
 | **Tools** | `tool-search` (web search), `tool-browser` (read a page, act on the sites you allow, repeat a kept routine, watch a page for a change), `rss-news-tool`, `tool-weather`, `tool-datetime`, `crypto-quote-tool`, `tool-compute` (calculations), `tool-filesystem` (your workspace), `tool-lists` (shopping, pantry, "where is…"), `tool-vision` (photos), `tool-audio` (voice messages), `tool-render` (charts, diagrams, PDFs) |
-| **Keeping it safe and running** | `vault` (encrypted secrets), `budget` (daily limits), `workflow` (background work), `heartbeat` (routines, reminders), `triage` (numbered incidents), `evolver` (follows each change you accept to Kiwi's own plugins and undoes it if it made things worse), `context` (your profile and memory), `plugin-installer` + `mk8-registry` (install plugins from mk8.tools, tested first), `mcp` (external tools), `dashboard` (a web view of everything) |
+| **Keeping it safe and running** | `vault` (encrypted secrets), `budget` (daily limits), `workflow` (background work), `heartbeat` (routines, reminders), `triage` (numbered incidents), `platform` (slash commands for MK8Builder, restart, health, report and version), `evolver` (follows each change you accept to Kiwi's own plugins and undoes it if it made things worse), `context` (your profile and memory), `plugin-installer` + `mk8-registry` (install plugins from mk8.tools, tested first), `mcp` (external tools), `dashboard` (a web view of everything) |
 
 ## 2. Install
 

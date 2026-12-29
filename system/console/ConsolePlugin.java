@@ -7,6 +7,7 @@
 //SOURCES ../../../../kernel/interceptors/plugin/PluginConfig.java
 //SOURCES ../../../../kernel/interceptors/plugin/PluginBase.java
 //SOURCES ../../helpers/Channel.java
+//SOURCES ../../helpers/SlashCommands.java
 //SOURCES ../../helpers/Workspace.java
 //SOURCES ConsoleTheme.java
 //SOURCES MarkdownAnsi.java
@@ -136,6 +137,7 @@ public class ConsolePlugin {
     };
 
     final Channel channel = new Channel(SOURCE_ID, OWNER, surface, () -> bus).restrictFilesTo(Workspace.ROOT, Workspace.AREAS_ROOT);
+    volatile SlashCommands slashCommands;
 
     boolean isAwaitingSecret() {
         return channel.hasPendingSecret(CONVERSATION);
@@ -147,6 +149,9 @@ public class ConsolePlugin {
     }
 
     void start() throws Exception {
+        var cfg = PluginConfig.load("plugin.json");
+        slashCommands = new SlashCommands(SOURCE_ID, () -> bus, surface::text, ConsolePlugin::dashboardUrl, cfg.raw().path("config").path("commands"));
+        channel.withCommands(slashCommands);
         PluginBase.run("plugin.json", KernelEvent.DEFAULT_SOCKET, this::handle);
     }
 
@@ -513,6 +518,13 @@ public class ConsolePlugin {
             op.setOffset(0);
             String p = buf.toLowerCase(Locale.ROOT);
             COMMANDS.stream().map(CmdMeta::name).filter(n -> n.startsWith(p)).forEach(op::addCompletionCandidate);
+            Set<String> seen = new LinkedHashSet<>();
+            COMMANDS.stream().map(CmdMeta::name).forEach(seen::add);
+            if (slashCommands != null) for (SlashCommands.Spec s : slashCommands.specs()) {
+                seen.add(s.name());
+                seen.addAll(s.aliases());
+            }
+            seen.stream().filter(n -> n.startsWith(p)).forEach(op::addCompletionCandidate);
             return;
         }
         int at = buf.lastIndexOf('@');
@@ -674,6 +686,17 @@ public class ConsolePlugin {
         List<List<String>> rows = COMMANDS.stream()
                 .map(c -> List.of(theme.accent(c.usage), c.desc))
                 .toList();
+        Set<String> shown = new LinkedHashSet<>();
+        List<List<String>> rows = new ArrayList<>();
+        for (CmdMeta c : COMMANDS) {
+            shown.add(c.name);
+            rows.add(List.of(theme.accent(c.usage), c.desc));
+        }
+        if (slashCommands != null) {
+            for (SlashCommands.Spec s : slashCommands.specs()) {
+                if (shown.add(s.name())) rows.add(List.of(theme.accent(s.usage(Channel.pt)), s.desc(Channel.pt)));
+            }
+        }
         String tbl = theme.table(List.of(Channel.say("Command", "Comando"), Channel.say("Description", "Descrição")), rows, termWidth());
         emitBlock("\n" + theme.bold(Channel.say("Kiwi Console commands", "Comandos do Kiwi Console")) + "\n" + tbl + "\n"
                 + theme.muted(Channel.say("Tip: use @agent to address a request, Tab to complete, Ctrl+R for fuzzy search and \"\"\" for several lines.", "Dica: Use @agente para direcionar pedidos, Tab para autocompletar, Ctrl+R para busca fuzzy e \"\"\" para multilinha.")) + "\n");

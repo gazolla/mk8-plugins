@@ -1,0 +1,181 @@
+{
+  "id": "platform",
+  "type": "system",
+  "version": "1.0.0",
+  "requires": { "platform": ">=1.3.2" },
+  "core": true,
+  "description": "MK8 platform control from any channel (no LLM): launches MK8Builder detached, requests clean Boot restart or stop with per-boot token authentication, runs launcher health/team report, and reports platform/recipe version. Administrative capabilities are guarded (owner/admin only, never in groups).",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "config": {
+    "commandTimeoutSeconds": 45,
+    "language": "auto"
+  },
+  "capabilities": [
+    {
+      "name": "system.platform.builder",
+      "guarded": true,
+      "description": "Opens MK8Builder for this application in a detached window (survives /restart). Requires a graphical display on the host machine.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.system.platform.builder",
+      "replyEvent": "capability.result",
+      "inputSchema": { "optional": [], "properties": {} },
+      "outputSchema": { "properties": { "result": { "type": "object" } } },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["platform", "admin"]
+    },
+    {
+      "name": "system.platform.restart",
+      "guarded": true,
+      "description": "Requests a clean restart of this MK8 application via Boot (reloads .env and Overrides). Pass {force: true} to restart even if workflows are running.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.system.platform.restart",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "optional": ["force"],
+        "properties": {
+          "force": { "type": "boolean", "description": "Restart even if active workflows are running" }
+        }
+      },
+      "outputSchema": { "properties": { "result": { "type": "object" } } },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["platform", "admin"]
+    },
+    {
+      "name": "system.platform.stop",
+      "guarded": true,
+      "description": "Requests a clean shutdown of this MK8 application via Boot. Pass {force: true} to stop even if workflows are running.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.system.platform.stop",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "optional": ["force"],
+        "properties": {
+          "force": { "type": "boolean", "description": "Stop even if active workflows are running" }
+        }
+      },
+      "outputSchema": { "properties": { "result": { "type": "object" } } },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["platform", "admin"]
+    },
+    {
+      "name": "system.platform.health",
+      "guarded": true,
+      "description": "Runs MK8 health diagnostics (launcher/Health.java) for this application and returns a plain-text summary.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.system.platform.health",
+      "replyEvent": "capability.result",
+      "inputSchema": { "optional": [], "properties": {} },
+      "outputSchema": { "properties": { "result": { "type": "object" } } },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["platform", "troubleshooting"]
+    },
+    {
+      "name": "system.platform.report",
+      "guarded": true,
+      "description": "Runs the team indicators report (launcher/TeamReport.java) from this application's logs. Optional {since: \"YYYY-MM-DD\"}.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.system.platform.report",
+      "replyEvent": "capability.result",
+      "inputSchema": {
+        "optional": ["since"],
+        "properties": {
+          "since": { "type": "string", "description": "Start date in YYYY-MM-DD format" }
+        }
+      },
+      "outputSchema": { "properties": { "result": { "type": "object" } } },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["platform", "troubleshooting"]
+    },
+    {
+      "name": "system.platform.version",
+      "description": "Returns the MK8 platform version, application name, and recipe version.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.system.platform.version",
+      "replyEvent": "capability.result",
+      "inputSchema": { "optional": [], "properties": {} },
+      "outputSchema": { "properties": { "result": { "type": "object" } } },
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "tags": ["platform"]
+    }
+  ],
+  "subscribes": [
+    "capability.system.platform.builder",
+    "capability.system.platform.restart",
+    "capability.system.platform.stop",
+    "capability.system.platform.health",
+    "capability.system.platform.report",
+    "capability.system.platform.version"
+  ],
+  "publishes": [
+    "capability.result",
+    "capability.error",
+    "capability.invoke"
+  ],
+  "envFrom": [
+    "MK8_ROOT",
+    "MK8_APP_DIR",
+    "MK8_SOCKET",
+    "MK8_CONTROL_TOKEN",
+    "MK8_CONTROL_FILE",
+    "DISPLAY",
+    "WAYLAND_DISPLAY"
+  ],
+  "envMeta": {
+    "MK8_ROOT": {
+      "prompt": "MK8 platform root folder (set automatically by Boot)",
+      "secret": false,
+      "optional": true,
+      "autoGenerated": true
+    },
+    "MK8_APP_DIR": {
+      "prompt": "Current MK8 application folder (set automatically by Boot)",
+      "secret": false,
+      "optional": true,
+      "autoGenerated": true
+    },
+    "MK8_SOCKET": {
+      "prompt": "Kernel UDS socket path (set automatically by Boot)",
+      "secret": false,
+      "optional": true,
+      "autoGenerated": true
+    },
+    "MK8_CONTROL_TOKEN": {
+      "prompt": "Per-boot control token (set automatically by Boot)",
+      "secret": true,
+      "optional": true,
+      "autoGenerated": true
+    },
+    "MK8_CONTROL_FILE": {
+      "prompt": "Boot control signal file path (set automatically by Boot)",
+      "secret": false,
+      "optional": true,
+      "autoGenerated": true
+    },
+    "DISPLAY": {
+      "prompt": "X11 display for MK8Builder on Linux",
+      "secret": false,
+      "optional": true,
+      "autoGenerated": true
+    },
+    "WAYLAND_DISPLAY": {
+      "prompt": "Wayland display for MK8Builder on Linux",
+      "secret": false,
+      "optional": true,
+      "autoGenerated": true
+    }
+  },
+  "launch": {
+    "name": "Platform",
+    "command": ["jbang", "PlatformPlugin.java"],
+    "order": 35
+  }
+}

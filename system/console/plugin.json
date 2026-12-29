@@ -1,7 +1,7 @@
 {
   "id": "console",
   "type": "system",
-  "version": "2.1.4",
+  "version": "2.1.5",
   "requires": {
     "platform": ">=1.0.3"
   },
@@ -9,6 +9,25 @@
   "description": "Æsh-powered interactive terminal channel (helpers/Channel.java contract) — Vi/Emacs editing, completion, ghost text, status bar, and Markdown ANSI output.",
   "lifecycle": {
     "mode": "persistent"
+  },
+  "config": {
+    "commands": [
+      { "name": "/builder", "capability": "system.platform.builder", "usage": { "en": "/builder", "pt": "/builder" }, "desc": { "en": "Open MK8Builder in a detached window", "pt": "Abre o MK8Builder em janela independente" } },
+      { "name": "/restart", "aliases": ["/reiniciar"], "capability": "system.platform.restart", "argField": "force", "argType": "flag:force", "usage": { "en": "/restart [force]", "pt": "/reiniciar [force]" }, "desc": { "en": "Clean restart of Kiwi via Boot", "pt": "Reinicia o Kiwi de forma limpa via Boot" } },
+      { "name": "/stop", "aliases": ["/parar"], "capability": "system.platform.stop", "argField": "force", "argType": "flag:force", "usage": { "en": "/stop [force]", "pt": "/parar [force]" }, "desc": { "en": "Stop this Kiwi instance cleanly", "pt": "Encerra esta instância do Kiwi com segurança" } },
+      { "name": "/health", "aliases": ["/saude"], "capability": "system.platform.health", "usage": { "en": "/health", "pt": "/saude" }, "desc": { "en": "Run MK8 health diagnostics", "pt": "Executa diagnóstico de saúde do MK8" } },
+      { "name": "/report", "aliases": ["/relatorio"], "capability": "system.platform.report", "argField": "since", "argType": "string", "usage": { "en": "/report [YYYY-MM-DD]", "pt": "/relatorio [AAAA-MM-DD]" }, "desc": { "en": "Show team indicators from logs", "pt": "Mostra indicadores da equipe pelos logs" } },
+      { "name": "/version", "aliases": ["/versao"], "capability": "system.platform.version", "usage": { "en": "/version", "pt": "/versao" }, "desc": { "en": "Show MK8 platform and recipe version", "pt": "Mostra a versão do MK8 e da receita" } },
+      { "name": "/status", "capabilities": ["system.plugin.list", "system.workflow.status"], "usage": { "en": "/status", "pt": "/status" }, "desc": { "en": "Live summary of plugins, workflows and dashboard", "pt": "Resumo ao vivo de plugins, workflows e dashboard" } },
+      { "name": "/budget", "aliases": ["/orcamento"], "capability": "budget.status", "usage": { "en": "/budget", "pt": "/orcamento" }, "desc": { "en": "Show budget and current spend", "pt": "Consulta orçamento e consumo atual" } },
+      { "name": "/approvals", "aliases": ["/aprovacoes"], "capability": "budget.approval.list", "usage": { "en": "/approvals", "pt": "/aprovacoes" }, "desc": { "en": "List pending approvals", "pt": "Lista aprovações pendentes" } },
+      { "name": "/incidents", "aliases": ["/incidentes"], "capability": "system.triage.incidents", "argType": "incident", "usage": { "en": "/incidents [open|#N]", "pt": "/incidentes [abertos|#N]" }, "desc": { "en": "Show Triage incidents", "pt": "Lista incidentes do Triage" } },
+      { "name": "/logs", "capability": "system.logs.tail", "argType": "words:source,lines", "usage": { "en": "/logs <plugin> [lines]", "pt": "/logs <plugin> [linhas]" }, "desc": { "en": "Tail masked logs of a plugin", "pt": "Mostra últimas linhas mascaradas do log de um plugin" } },
+      { "name": "/dashboard", "argType": "dashboard", "usage": { "en": "/dashboard [open]", "pt": "/dashboard [open]" }, "desc": { "en": "Show or open the web dashboard URL", "pt": "Exibe ou abre a URL do dashboard web" } },
+      { "name": "/updates", "aliases": ["/plugins", "/atualizacoes"], "capability": "tool.plugin.check", "usage": { "en": "/updates", "pt": "/atualizacoes" }, "desc": { "en": "Check plugin updates on mk8.tools", "pt": "Verifica atualizações de plugins no mk8.tools" } },
+      { "name": "/routines", "aliases": ["/rotinas"], "capability": "system.workflow.routine.list", "usage": { "en": "/routines", "pt": "/rotinas" }, "desc": { "en": "List scheduled routines", "pt": "Lista rotinas agendadas" } },
+      { "name": "/workflows", "capability": "system.workflow.status", "usage": { "en": "/workflows", "pt": "/workflows" }, "desc": { "en": "Show active DAG workflows", "pt": "Mostra workflows DAG ativos" } }
+    ]
   },
   "subscribes": [
     "access.policy",

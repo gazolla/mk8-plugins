@@ -9,6 +9,7 @@
 //SOURCES ../../../../kernel/interceptors/plugin/PluginBase.java
 //SOURCES ../../helpers/PqTls.java
 //SOURCES ../../helpers/Channel.java
+//SOURCES ../../helpers/SlashCommands.java
 //SOURCES ../../helpers/Workspace.java
 //SOURCES ../../helpers/KernelClient.java
 //SOURCES ../../helpers/ChatRender.java
@@ -101,6 +102,7 @@ public class TelegramPlugin {
     static volatile String       state = "starting";
     static volatile int          pairingMinutes = 30;
     static volatile boolean      pt = Locale.getDefault().getLanguage().equals("pt");
+    static volatile JsonNode     commandsConfig = KernelEvent.MAPPER.createArrayNode();
     static final Object          wake = new Object();
 
     record TypingLoop(Thread thread, AtomicBoolean cancelled) {
@@ -203,6 +205,13 @@ public class TelegramPlugin {
         if (lang.equals("pt") || lang.equals("en")) pt = lang.equals("pt");
         Channel.pt = pt;
         Channel.texts = c.path("texts");
+        commandsConfig = c.path("commands");
+    }
+
+    static String dashboardUrl() {
+        String host = Optional.ofNullable(System.getenv("MK8_DASHBOARD_HOST")).filter(s -> !s.isBlank()).orElse("127.0.0.1");
+        String port = Optional.ofNullable(System.getenv("MK8_DASHBOARD_PORT")).filter(s -> !s.isBlank()).orElse("8080");
+        return "http://" + host + ":" + port;
     }
 
     /** The channel with today's allow-list: linked accounts plus TELEGRAM_ALLOWED_USERS, if set. */
@@ -212,6 +221,7 @@ public class TelegramPlugin {
                 : String.join(",", st.paired) + (env == null || env.isBlank() ? "" : "," + env);
         return new Channel(pluginId, "tg", list, SURFACE, () -> globalOut)
                 .keepAccessOf(channel)
+                .withCommands(new SlashCommands(pluginId, () -> globalOut, SURFACE::text, TelegramPlugin::dashboardUrl, commandsConfig))
                 .restrictFilesTo(Workspace.ROOT, Workspace.AREAS_ROOT)     // a person's area: areas/<area>/
                 .renderWith(ChatRender.viaTool(Workspace.ROOT))    // a chart, diagram or report arrives as PNG/PDF
                 .transcribeWith(ChatRender.transcribeViaTool(Workspace.ROOT))    // a voice message arrives as text
@@ -789,12 +799,23 @@ public class TelegramPlugin {
         if (bot == null) return;
         Thread.ofVirtual().start(() -> {
             try {
-                bot.execute(new SetMyCommands(
+                List<BotCommand> list = new ArrayList<>(List.of(
                         new BotCommand("help", Channel.say("Show help and the available commands", "Mostrar ajuda e comandos disponíveis")),
                         new BotCommand("reset", Channel.say("Start a new, clean session", "Iniciar uma nova sessão limpa")),
                         new BotCommand("cancel", Channel.say("Cancel the current action or capture", "Cancelar ação ou captura atual")),
                         new BotCommand("pair", Channel.say("Link your account with Kiwi's code", "Vincular sua conta com o código do Kiwi"))
                 ));
+                Set<String> seen = new HashSet<>(Set.of("help", "reset", "cancel", "pair"));
+                for (SlashCommands.Spec s : SlashCommands.parse(commandsConfig)) {
+                    String name = s.name().startsWith("/") ? s.name().substring(1) : s.name();
+                    if (name.matches("[a-z0-9_]{1,32}") && seen.add(name)) {
+                        String desc = s.desc(Channel.pt);
+                        if (desc.isBlank()) desc = name;
+                        if (desc.length() > 256) desc = desc.substring(0, 256);
+                        list.add(new BotCommand(name, desc));
+                    }
+                }
+                bot.execute(new SetMyCommands(list.toArray(new BotCommand[0])));
             } catch (Exception ignored) {}
         });
     }

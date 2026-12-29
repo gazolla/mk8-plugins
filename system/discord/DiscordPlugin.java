@@ -8,6 +8,7 @@
 //SOURCES ../../../../kernel/interceptors/plugin/PluginBase.java
 //SOURCES ../../helpers/PqTls.java
 //SOURCES ../../helpers/Channel.java
+//SOURCES ../../helpers/SlashCommands.java
 //SOURCES ../../helpers/ChatRender.java
 //SOURCES ../../helpers/Pairing.java
 //SOURCES ../../helpers/Workspace.java
@@ -73,6 +74,7 @@ public class DiscordPlugin {
     static volatile long maxUploadBytes = 10L * 1024 * 1024, maxDownloadBytes = 25L * 1024 * 1024;
     static volatile int pairingMinutes = 30;
     static volatile String apiBase = API;
+    static volatile JsonNode commandsConfig = KernelEvent.MAPPER.createArrayNode();
 
     // ── Runtime ───────────────────────────────────────────────────────────────
 
@@ -154,9 +156,16 @@ public class DiscordPlugin {
         if (lang.equals("pt") || lang.equals("en")) DiscordText.language = lang;
         Channel.pt = "pt".equals(DiscordText.language);
         Channel.texts = c.path("texts");
+        commandsConfig = c.path("commands");
         idleStatus = c.path("idleStatus").asText("pt".equals(DiscordText.language) ? "✨ Pronto para ajudar" : "✨ Ready to help");
         busyStatus = c.path("busyStatus").asText("pt".equals(DiscordText.language) ? "🧠 Pensando…" : "🧠 Thinking…");
         apiBase = c.path("apiBase").asText(API);
+    }
+
+    static String dashboardUrl() {
+        String host = Optional.ofNullable(System.getenv("MK8_DASHBOARD_HOST")).filter(s -> !s.isBlank()).orElse("127.0.0.1");
+        String port = Optional.ofNullable(System.getenv("MK8_DASHBOARD_PORT")).filter(s -> !s.isBlank()).orElse("8080");
+        return "http://" + host + ":" + port;
     }
 
     /** The channel with today's allow-list: paired accounts plus DISCORD_ALLOWED_USERS, if set. */
@@ -166,6 +175,7 @@ public class DiscordPlugin {
         String list = env != null && env.strip().equals("*") ? "*" : String.join(",", allowed) + (env == null || env.isBlank() ? "" : "," + env);
         return new Channel(pluginId, PREFIX, list, SURFACE, () -> bus)
                 .keepAccessOf(channel)
+                .withCommands(new SlashCommands(pluginId, () -> bus, SURFACE::text, DiscordPlugin::dashboardUrl, commandsConfig))
                 .privateConversations(c -> c != null && !c.isBlank() && !c.startsWith("c"))
                 .restrictFilesTo(Workspace.ROOT, Workspace.AREAS_ROOT)     // a person's area: areas/<area>/
                 .renderWith(ChatRender.viaTool(Workspace.ROOT))
@@ -285,14 +295,26 @@ public class DiscordPlugin {
     // ══ Slash commands ═══════════════════════════════════════════════════════
 
     static List<Map<String, Object>> commands() {
-        return List.of(
+        List<Map<String, Object>> out = new ArrayList<>(List.of(
             command("ask", "Ask Kiwi anything", "Pergunte qualquer coisa ao Kiwi",
                     List.of(option("text", "texto", "What you want", "O que você quer", true, 4000))),
             command("pair", "Link your Discord account to this Kiwi", "Vincular sua conta do Discord a este Kiwi",
                     List.of(option("code", "codigo", "The 6-digit pairing code", "O código de 6 dígitos", true, 6))),
             command("reset", "Start a new conversation", "Começar uma conversa nova", List.of()),
             command("status", "Kiwi on Discord: connection and account", "Kiwi no Discord: conexão e conta", List.of()),
-            command("help", "What I can do here", "O que eu faço aqui", List.of()));
+            command("help", "What I can do here", "O que eu faço aqui", List.of())));
+        Set<String> seen = new HashSet<>(Set.of("ask", "pair", "reset", "status", "help"));
+        for (SlashCommands.Spec s : SlashCommands.parse(commandsConfig)) {
+            String n = s.name().startsWith("/") ? s.name().substring(1) : s.name();
+            if (!n.matches("[a-z0-9_-]{1,32}") || !seen.add(n)) continue;
+            String dEn = s.desc(false).isBlank() ? n : DiscordText.truncate(s.desc(false), 100);
+            String dPt = s.desc(true).isBlank() ? dEn : DiscordText.truncate(s.desc(true), 100);
+            List<Map<String, Object>> opts = s.argType() != null && !s.argType().isBlank() && !"dashboard".equals(s.argType())
+                    ? List.of(option("arg", "arg", "Optional argument", "Argumento opcional", false, 200))
+                    : List.of();
+            out.add(command(n, dEn, dPt, opts));
+        }
+        return out;
     }
 
     static Map<String, Object> command(String name, String desc, String descPt, List<Map<String, Object>> options) {
@@ -609,7 +631,16 @@ public class DiscordPlugin {
                         respond(i, 4, ephemeral(DiscordText.phrase("secretSaved")));
                         if (!value.isBlank()) inOrder(conv, () -> { pendingSecret.remove(conv); channel.inbound(conv, user, value, null); });
                     }
-                    default -> respond(i, 4, ephemeral("?"));
+                    default -> {
+                        if (type == 2) {
+                            String arg = option(i, "arg");
+                            String line = "/" + name + (arg.isBlank() ? "" : " " + arg.strip());
+                            respond(i, 4, ephemeral("⏳ " + line));
+                            inOrder(conv, () -> channel.inbound(conv, user, line, null));
+                        } else {
+                            respond(i, 4, ephemeral("?"));
+                        }
+                    }
                 }
             } catch (Exception e) {
                 log("interaction " + name + ": " + e.getMessage());
