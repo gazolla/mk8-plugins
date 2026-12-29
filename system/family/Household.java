@@ -34,7 +34,7 @@ import java.util.*;
 
 final class Household {
 
-    static final String ADMIN = "admin", MEMBER = "membro", CHILD = "crianca", FAMILY = "familia";
+    static final String ADMIN = "admin", MEMBER = "member", CHILD = "child", FAMILY = "familia";
 
     // What a child gets by default (plugin.json "config": childQuiet, childDeny, childGuidance).
     static volatile String childQuiet = "21:00-07:00";
@@ -43,10 +43,17 @@ final class Household {
             + "adequada à idade; nada de conteúdo adulto, violento ou assustador. Não peça nem guarde dados pessoais "
             + "(endereço, escola, telefone, fotos). Em assunto sério — saúde, medo, alguém que a incomoda — acolha e "
             + "sugira falar com {responsaveis}. Nunca proponha segredos.";
+    /** Optional alias map loaded from plugin.json "config.relationAliases" (e.g. pai -> dad, filho -> son). */
+    static volatile Map<String, String> relationAliases = Map.of();
     static final java.util.regex.Pattern QUIET = java.util.regex.Pattern.compile("([01]\\d|2[0-3]):[0-5]\\d-([01]\\d|2[0-3]):[0-5]\\d");
     static final java.util.regex.Pattern TAG = java.util.regex.Pattern.compile("[a-z0-9][a-z0-9-]{0,31}");
+    static final java.util.regex.Pattern CONTROL = java.util.regex.Pattern.compile("[\\p{Cntrl}]");
 
-    static boolean child(JsonNode p) { return p != null && CHILD.equals(p.path("role").asText()); }
+    static boolean child(JsonNode p) {
+        if (p == null) return false;
+        String r = p.path("role").asText();
+        return CHILD.equals(r) || "crianca".equals(r);
+    }
     static final java.util.regex.Pattern ACCOUNT = java.util.regex.Pattern.compile("[a-z][a-z0-9-]*:[A-Za-z0-9_.@-]+");
 
     private Household() {}
@@ -137,6 +144,8 @@ final class Household {
             List<String> areas = new ArrayList<>(List.of(id(p)));
             areas.addAll(spacesOf(root, id(p)));
             m.put("areas", areas);
+            String rel = p.path("relation").asText("");
+            if (!rel.isBlank()) m.put("relation", rel);
             if (child(p)) limits(root, p, m);
             principals.add(m);
         }
@@ -247,6 +256,8 @@ final class Household {
             m.put("id", id(p));
             m.put("name", p.path("name").asText());
             m.put("role", p.path("role").asText());
+            String rel = p.path("relation").asText("");
+            if (!rel.isBlank()) m.put("relation", rel);
             if (all || self) {
                 m.put("accounts", strings(p.path("accounts")));
                 m.put("spaces", spacesOf(root, id(p)));
@@ -257,7 +268,15 @@ final class Household {
         for (var e : iterable(root.path("spaces").fields()))
             if (all || contains(e.getValue(), id(you))) spaces.put(e.getKey(), strings(e.getValue()));
         Map<String, Object> r = new LinkedHashMap<>();
-        if (you != null) r.put("you", Map.of("id", id(you), "name", you.path("name").asText(), "role", you.path("role").asText()));
+        if (you != null) {
+            Map<String, Object> y = new LinkedHashMap<>();
+            y.put("id", id(you));
+            y.put("name", you.path("name").asText());
+            y.put("role", you.path("role").asText());
+            String yRel = you.path("relation").asText("");
+            if (!yRel.isBlank()) y.put("relation", yRel);
+            r.put("you", y);
+        }
         r.put("people", people);
         r.put("spaces", spaces);
         return r;
@@ -267,6 +286,7 @@ final class Household {
         String name = in.path("name").asText("").strip();
         String account = in.path("channel").asText("").strip();
         String role = role(in.path("role").asText(MEMBER));
+        String rel = in.hasNonNull("relation") ? relation(in.path("relation").asText("")) : "";
         if (name.isEmpty()) throw new IllegalArgumentException("name is required");
         if (!ACCOUNT.matcher(account).matches())
             throw new IllegalArgumentException("channel must be <channel>:<account id>, e.g. telegram:123456789 (the id the bot shows to whoever is not allowed yet)");
@@ -279,6 +299,7 @@ final class Household {
         p.put("id", id);
         p.put("name", name);
         p.put("role", role);
+        if (!rel.isEmpty()) p.put("relation", rel);
         p.putArray("accounts").add(account);
         unrevoke(root, account);
         ObjectNode spaces = (ObjectNode) root.get("spaces");
@@ -288,7 +309,11 @@ final class Household {
         ArrayNode family = spaces.putArray(FAMILY);
         members.forEach(family::add);
         store(file, root);
-        return Map.of("added", id, "name", name, "role", role, "channel", account, "spaces", List.of(FAMILY));
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("added", id); res.put("name", name); res.put("role", role);
+        if (!rel.isEmpty()) res.put("relation", rel);
+        res.put("channel", account); res.put("spaces", List.of(FAMILY));
+        return res;
     }
 
     // ── Invites (F2): whoever takes care of the house invites; the person joins by herself ──
@@ -297,11 +322,12 @@ final class Household {
     static final String CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";   // no 0/O, 1/I/L: read aloud, typed by hand
     static final int CODE_LENGTH = 8, INVITE_HOURS = 24;
 
-    /** person.invite {name, spaces?, role?} asked in session {@code by}: a one-time code, valid for a day, that she sends as /entrar <code>. */
+    /** person.invite {name, spaces?, role?, relation?} asked in session {@code by}: a one-time code, valid for a day, that she sends as /entrar <code>. */
     static Map<String, Object> invite(Path file, JsonNode in, java.time.Instant now, String by) throws Exception {
         String name = in.path("name").asText("").strip();
         if (name.isEmpty()) throw new IllegalArgumentException("name is required: who is invited");
         String role = role(in.path("role").asText(MEMBER));
+        String rel = in.hasNonNull("relation") ? relation(in.path("relation").asText("")) : "";
         ObjectNode root = read(file);
         List<String> spaces = new ArrayList<>();
         for (JsonNode s : in.path("spaces")) {
@@ -317,11 +343,16 @@ final class Household {
         ObjectNode inv = invites.addObject();
         String expires = now.plus(java.time.Duration.ofHours(INVITE_HOURS)).toString();
         inv.put("code", code.toString()).put("name", name).put("role", role).put("expires", expires);
+        if (!rel.isEmpty()) inv.put("relation", rel);
         if (by != null) inv.put("by", by);
         spaces.forEach(inv.putArray("spaces")::add);
         store(file, root);
-        return Map.of("code", code.toString(), "name", name, "role", role, "spaces", spaces, "expires", expires,
-                "howTo", "she sends /entrar " + code + " to Kiwi, in a private conversation, within " + INVITE_HOURS + " hours; once");
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("code", code.toString()); res.put("name", name); res.put("role", role);
+        if (!rel.isEmpty()) res.put("relation", rel);
+        res.put("spaces", spaces); res.put("expires", expires);
+        res.put("howTo", "she sends /entrar " + code + " to Kiwi, in a private conversation, within " + INVITE_HOURS + " hours; once");
+        return res;
     }
 
     /**
@@ -344,13 +375,19 @@ final class Household {
         for (int n = 2; find(root, id) != null; n++) id = base + "-" + n;
         ObjectNode p = ((ArrayNode) root.get("people")).addObject();
         p.put("id", id).put("name", name).put("role", role(inv.path("role").asText(MEMBER)));
+        String rel = inv.path("relation").asText("").strip();
+        if (!rel.isEmpty()) p.put("relation", relation(rel));
         p.putArray("accounts").add(account);
         unrevoke(root, account);
         ObjectNode spaces = (ObjectNode) root.get("spaces");
         for (JsonNode s : inv.path("spaces")) {
-            Set<String> members = new LinkedHashSet<>(strings(spaces.path(s.asText())));
+            String spaceName = s.asText();
+            Set<String> members = new LinkedHashSet<>(strings(spaces.path(spaceName)));
+            if (FAMILY.equals(spaceName) || members.isEmpty()) {
+                for (JsonNode q : root.path("people")) if (admin(q)) members.add(id(q));
+            }
             members.add(id);
-            ArrayNode a = spaces.putArray(s.asText());
+            ArrayNode a = spaces.putArray(spaceName);
             members.forEach(a::add);
         }
         store(file, root);
@@ -399,6 +436,10 @@ final class Household {
                 throw new IllegalStateException("the house needs an admin: make someone else admin first");
             p.put("role", role);
         }
+        if (in.has("relation")) {
+            String rel = relation(in.path("relation").asText(""));
+            if (rel.isEmpty()) p.remove("relation"); else p.put("relation", rel);
+        }
         childFields(root, p, in);
         ArrayNode acc = (ArrayNode) p.path("accounts");
         String add = in.path("addChannel").asText("").strip(), remove = in.path("removeChannel").asText("").strip();
@@ -411,6 +452,7 @@ final class Household {
         if (!remove.isEmpty()) for (int i = acc.size() - 1; i >= 0; i--) if (acc.get(i).asText().equals(remove)) acc.remove(i);
         store(file, root);
         Map<String, Object> r = new LinkedHashMap<>(Map.of("updated", id(p), "name", p.path("name").asText(), "role", p.path("role").asText(), "accounts", strings(acc)));
+        if (!p.path("relation").asText("").isBlank()) r.put("relation", p.path("relation").asText());
         if (child(p)) {
             Map<String, Object> lim = new LinkedHashMap<>();
             limits(root, p, lim);
@@ -456,13 +498,14 @@ final class Household {
         ObjectNode root = read(file);
         String text = in.path("text").asText("").strip();
         if (text.isEmpty()) throw new IllegalArgumentException("text is required");
-        JsonNode to = named(root, in.path("to").asText(""));
         ObjectNode from = callerId == null ? null : find(root, callerId);
         if (callerId != null && from == null) throw new IllegalStateException("this conversation belongs to nobody in the house");
+        JsonNode to = named(root, in.path("to").asText(""), from);
         if (from != null && !canNotify(root, from, to))
             throw new IllegalStateException(from.path("name").asText() + " and " + to.path("name").asText()
                     + " share no space: a recado goes only to someone of a space you are in");
-        String who = from != null ? from.path("name").asText() : "Kiwi";
+        String rel = from != null ? from.path("relation").asText("") : "";
+        String who = from != null ? from.path("name").asText() + (rel.isBlank() ? "" : " (" + rel + ")") : "Kiwi";
         return Map.of("to", id(to), "name", to.path("name").asText(), "text", "Recado de " + who + ": " + text,
                 "from", from == null ? "" : id(from), "fromName", who);
     }
@@ -510,9 +553,11 @@ final class Household {
         return first;
     }
 
-    static JsonNode named(ObjectNode root, String ref) {
+    static JsonNode named(ObjectNode root, String ref) { return named(root, ref, null); }
+
+    static JsonNode named(ObjectNode root, String ref, JsonNode from) {
         String r = ref.strip();
-        if (r.isEmpty()) throw new IllegalArgumentException("to is required (a person's id or name; person.list shows them)");
+        if (r.isEmpty()) throw new IllegalArgumentException("to is required (a person's id, name or relation; person.list shows them)");
         ObjectNode byId = find(root, r);
         if (byId != null) return byId;
         List<JsonNode> found = new ArrayList<>();
@@ -520,10 +565,33 @@ final class Household {
             String n = fold(p.path("name").asText());
             if (n.equals(fold(r)) || n.startsWith(fold(r) + " ")) found.add(p);
         }
+        if (found.isEmpty()) {
+            String wantRel = relation(r);
+            for (JsonNode p : root.path("people")) {
+                if (from != null && !canNotify(root, from, p)) continue;
+                String rel = p.path("relation").asText("");
+                if (!rel.isBlank() && relation(rel).equals(wantRel)) found.add(p);
+            }
+        }
         if (found.size() == 1) return found.get(0);
         if (found.isEmpty()) throw new IllegalArgumentException("nobody called " + r + " in the house (person.list shows who is)");
         throw new IllegalArgumentException("several people match " + r + ": "
                 + found.stream().map(p -> p.path("name").asText()).toList() + " — say which");
+    }
+
+    /** Normalizes a family relation to canonical English using config.relationAliases (empty = cleared). */
+    static String relation(String raw) {
+        if (raw == null) return "";
+        String s = raw.strip();
+        if (s.isEmpty()) return "";
+        if (s.length() > 40 || CONTROL.matcher(s).find())
+            throw new IllegalArgumentException("relation must be 1-40 printable characters");
+        String low = s.toLowerCase(Locale.ROOT);
+        Map<String, String> aliases = relationAliases;
+        if (aliases.containsKey(low)) return aliases.get(low);
+        String folded = fold(low);
+        if (aliases.containsKey(folded)) return aliases.get(folded);
+        return low;
     }
 
     static JsonNode holder(ObjectNode root, String account) {
@@ -533,10 +601,10 @@ final class Household {
 
     static String role(String r) {
         String v = r == null ? "" : r.strip().toLowerCase(Locale.ROOT);
-        if (v.equals("member") || v.equals(MEMBER)) return MEMBER;
+        if (v.equals(MEMBER) || v.equals("membro")) return MEMBER;
         if (v.equals(ADMIN)) return ADMIN;
-        if (v.equals(CHILD) || v.equals("criança") || v.equals("child")) return CHILD;
-        throw new IllegalArgumentException("role is admin, membro or crianca");
+        if (v.equals(CHILD) || v.equals("crianca") || v.equals("criança")) return CHILD;
+        throw new IllegalArgumentException("role is admin, member or child");
     }
 
     static int admins(ObjectNode root) {
