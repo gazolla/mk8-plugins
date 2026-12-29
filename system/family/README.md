@@ -1,8 +1,10 @@
 # Family — Kiwi for a household
 
-Several people talk to the same Kiwi, each in her own conversations: who is in the house (admin,
-membro or crianca), spaces of people, and recados between them. Everything that knows what a person is lives
-here; the rest of Kiwi only applies a generic access policy.
+Several people talk to the same Kiwi, each in her own conversations: who is in the house (`admin`,
+`member` or `child`, plus optional family `relation` in English such as `dad`, `mom`, `son`,
+`daughter`, `grandpa`, `grandma`, `uncle`, `aunt`, `cousin`), spaces of people, and recados between
+them. Everything that knows what a person is lives here; the rest of Kiwi only applies a generic
+access policy.
 
 | Capability | What it does |
 |---|---|
@@ -28,10 +30,11 @@ here; the rest of Kiwi only applies a generic access policy.
 
 ## Access
 
-`person.invite {name, spaces?, role?}` (guarded) returns a one-time code — 8 characters, valid
+`person.invite {name, spaces?, role?, relation?}` (guarded) returns a one-time code — 8 characters, valid
 24 hours. The person sends `/entrar <code>` to Kiwi in a private conversation on any channel; the
 channel publishes `channel.join {account, code}`, and the family adds her with that account (the
-publishing channel's: no channel speaks for another), in the invite's spaces, then publishes the
+publishing channel's: no channel speaks for another), in the invite's spaces (including the house's
+admins in `familia` so recados work both ways at once), then publishes the
 new policy and asks the assistant (`chat.prompt`) to welcome her in her conversation and to tell
 whoever invited her, in the one the invite was made in. A code that is not valid is answered with
 `channel.refused {channel, account, reason}`, which the channel says with its own text. A code is spent on use; five wrong tries in an hour from one account
@@ -41,7 +44,7 @@ principal's `home` and `areas` (her id and her spaces). A group is tied to a spa
 
 ## A child
 
-A person with role `crianca` is never an admin. Her principal in the policy carries generic fields
+A person with role `child` (legacy `crianca` also accepted) is never an admin. Her principal in the policy carries generic fields
 the rest of Kiwi applies without knowing what a child is:
 
 - `deny` (default `config.childDeny`, `["external"]`): the kernel refuses her, from any of her

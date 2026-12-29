@@ -1,19 +1,19 @@
 {
   "id": "family",
   "type": "system",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "requires": {
     "platform": ">=1.0.3"
   },
   "accessPolicy": true,
-  "description": "Kiwi for a household: several people, each in her own conversations — who is in the house (admin, membro or crianca), spaces, and recados between them. The only plugin that knows what a person is: it publishes the house's access policy (a generic contract) that the kernel's AccessInterceptor, the channels and the context apply. Without it, Kiwi has one owner, as always.",
+  "description": "Kiwi for a household: several people, each in her own conversations — who is in the house (admin, member or child, plus optional family relation such as dad, mom, son, daughter), spaces, and recados between them. The only plugin that knows what a person is: it publishes the house's access policy (a generic contract) that the kernel's AccessInterceptor, the channels and the context apply. Without it, Kiwi has one owner, as always.",
   "lifecycle": {
     "mode": "persistent"
   },
   "capabilities": [
     {
       "name": "person.list",
-      "description": "Who is in the house: each person's id, name and role (admin or membro), and you (who is talking). An admin also sees everyone's accounts and every space; a member sees only the people she shares a space with, and her own spaces. Use it to tell people apart (two with the same first name: ask which) before a recado.",
+      "description": "Who is in the house: each person's id, name, role (admin, member or child) and optional family relation (dad, mom, son, daughter, etc.), and you (who is talking). An admin also sees everyone's accounts and every space; a member sees only the people she shares a space with, and her own spaces. Use it to tell people apart (two with the same first name or relation: ask which) before a recado.",
       "version": "1.0.0",
       "triggerEvent": "capability.person.list",
       "replyEvent": "capability.result",
@@ -62,11 +62,15 @@
           "role": {
             "type": "string",
             "enum": [
-              "membro",
+              "member",
               "admin",
-              "crianca"
+              "child"
             ],
-            "description": "crianca: a child — never admin; refused what her 'deny' tags name, quiet at night, guided as a child"
+            "description": "Permission role: member (default), admin, or child (never admin; refused what her 'deny' tags name, quiet at night, guided as a child)"
+          },
+          "relation": {
+            "type": "string",
+            "description": "Optional family relation in English (e.g. dad, mom, son, daughter, grandpa, grandma, uncle, aunt, cousin, husband, wife)"
           }
         }
       },
@@ -91,7 +95,8 @@
           "channel"
         ],
         "optional": [
-          "role"
+          "role",
+          "relation"
         ],
         "properties": {
           "name": {
@@ -105,11 +110,15 @@
           "role": {
             "type": "string",
             "enum": [
-              "membro",
+              "member",
               "admin",
-              "crianca"
+              "child"
             ],
-            "description": "crianca: a child — never admin; refused what her 'deny' tags name, quiet at night, guided as a child"
+            "description": "Permission role: member (default), admin, or child (never admin; refused what her 'deny' tags name, quiet at night, guided as a child)"
+          },
+          "relation": {
+            "type": "string",
+            "description": "Optional family relation in English (e.g. dad, mom, son, daughter, grandpa, grandma, uncle, aunt, cousin, husband, wife)"
           }
         }
       },
@@ -141,6 +150,7 @@
         "optional": [
           "name",
           "role",
+          "relation",
           "addChannel",
           "removeChannel",
           "quiet",
@@ -159,11 +169,15 @@
           "role": {
             "type": "string",
             "enum": [
-              "membro",
+              "member",
               "admin",
-              "crianca"
+              "child"
             ],
-            "description": "crianca: a child — never admin; refused what her 'deny' tags name, quiet at night, guided as a child"
+            "description": "Permission role: member (default), admin, or child (never admin; refused what her 'deny' tags name, quiet at night, guided as a child)"
+          },
+          "relation": {
+            "type": "string",
+            "description": "Optional family relation in English (e.g. dad, mom, son, daughter, grandpa, grandma, uncle, aunt, cousin, husband, wife)"
           },
           "addChannel": {
             "type": "string"
@@ -284,7 +298,7 @@
     },
     {
       "name": "space.notify",
-      "description": "A recado: delivers a short message to another person of the house, in her own conversations (never to anyone else), signed with the sender's name. to: her id or name. Refused when they share no space (an admin may leave a recado for anyone). Use it when someone says 'avisa a Ana que…' / 'diz pro Pedro…'. She gets a \"Visto\" to answer; the sender is told when she sees it, and an unseen one is brought up again when she next talks to Kiwi.",
+      "description": "A recado: delivers a short message to another person of the house, in her own conversations (never to anyone else), signed with the sender's name (and relation when set). to: her id, name or family relation (e.g. dad, son). Refused when they share no space (an admin may leave a recado for anyone). Use it when someone says 'avisa a Ana que…' / 'diz pro meu filho…'. She gets a \"Visto\" to answer; the sender is told when she sees it, and an unseen one is brought up again when she next talks to Kiwi.",
       "version": "1.0.0",
       "triggerEvent": "capability.space.notify",
       "replyEvent": "capability.result",
@@ -299,7 +313,7 @@
         "properties": {
           "to": {
             "type": "string",
-            "description": "The person's id or name"
+            "description": "The person's id, name or family relation (e.g. dad, mom, son, daughter)"
           },
           "text": {
             "type": "string",
@@ -414,6 +428,37 @@
     "childQuiet": "21:00-07:00",
     "childDeny": [
       "external"
-    ]
+    ],
+    "relationAliases": {
+      "pai": "dad",
+      "papai": "dad",
+      "father": "dad",
+      "mãe": "mom",
+      "mae": "mom",
+      "mamãe": "mom",
+      "mamae": "mom",
+      "mother": "mom",
+      "filho": "son",
+      "filha": "daughter",
+      "avô": "grandpa",
+      "vô": "grandpa",
+      "vovô": "grandpa",
+      "grandfather": "grandpa",
+      "avó": "grandma",
+      "vó": "grandma",
+      "vovó": "grandma",
+      "grandmother": "grandma",
+      "tio": "uncle",
+      "tia": "aunt",
+      "primo": "cousin",
+      "prima": "cousin",
+      "irmão": "brother",
+      "irmao": "brother",
+      "irmã": "sister",
+      "irma": "sister",
+      "marido": "husband",
+      "esposo": "husband",
+      "esposa": "wife"
+    }
   }
 }

@@ -63,6 +63,14 @@ public class FamilyPlugin {
             Household.childDeny = List.copyOf(d);
         }
         if (!cfg.path("childGuidance").asText("").isBlank()) Household.childGuidance = cfg.path("childGuidance").asText();
+        if (cfg.path("relationAliases").isObject()) {
+            Map<String, String> aliases = new LinkedHashMap<>();
+            cfg.path("relationAliases").fields().forEachRemaining(e -> {
+                String k = e.getKey().strip().toLowerCase(Locale.ROOT), v = e.getValue().asText("").strip().toLowerCase(Locale.ROOT);
+                if (!k.isEmpty() && !v.isEmpty()) aliases.put(k, v);
+            });
+            Household.relationAliases = Map.copyOf(aliases);
+        }
     }
 
     static void handle(String json, OutputStream out) throws Exception {

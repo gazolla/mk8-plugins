@@ -251,7 +251,74 @@ public class InviteTests {
                 check("the text '" + key + "' is in plugin.json, in both languages", !config(c).path("texts").path("pt").path(key).asText("").isBlank()
                         && !config(c).path("texts").path("en").path(key).asText("").isBlank(), config(c));
         }
+
+        // Regression + feature tests: join includes admins in familia, English canonical roles & relations
+        testJoinSpacesAndRelations();
+
         System.out.println("\n" + passed + " passed, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
+    }
+
+    static void testJoinSpacesAndRelations() throws Exception {
+        Path tmp = Files.createTempDirectory("mk8-family-rel-");
+        try {
+            Path f = tmp.resolve("users.json");
+            JsonNode famCfg = KernelEvent.MAPPER.readTree(Path.of("system/family/plugin.json").toFile()).path("config");
+            FamilyPlugin.configure(famCfg);
+            Household.read(f); // creates primary admin "dono"
+            Household.update(f, KernelEvent.MAPPER.readTree("{\"id\":\"dono\",\"name\":\"Junior\",\"relation\":\"pai\"}"));
+
+            // Invite with PT aliases (crianca -> child, filho -> son)
+            Map<String, Object> inv = Household.invite(f,
+                    KernelEvent.MAPPER.readTree("{\"name\":\"Enzo\",\"role\":\"crianca\",\"relation\":\"filho\"}"),
+                    now, "tg-42");
+            check("invite normalizes role crianca -> child", "child".equals(inv.get("role")), inv);
+            check("invite normalizes relation filho -> son", "son".equals(inv.get("relation")), inv);
+
+            // Join: must include admin "dono" in space "familia" so Enzo can see & reply to Junior immediately
+            Map<String, Object> joined = Household.join(f, "telegram",
+                    KernelEvent.MAPPER.readTree("{\"account\":\"99\",\"code\":\"" + inv.get("code") + "\"}"), now);
+            check("join succeeded", joined != null && "enzo".equals(joined.get("joined")), joined);
+
+            // Enzo sees Junior in person.list and both have canonical English roles & relations
+            Map<String, Object> enzoList = Household.list(f, "enzo");
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> people = (List<Map<String, Object>>) enzoList.get("people");
+            check("invited member sees admin immediately (familia includes admins)",
+                    people.stream().anyMatch(m -> "dono".equals(m.get("id")) && "dad".equals(m.get("relation"))), people);
+
+            // Policy carries relation in principal stamp
+            Map<String, Object> pol = Household.policy(Household.read(f));
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> principals = (List<Map<String, Object>>) pol.get("principals");
+            check("access.policy carries relation on principals",
+                    principals.stream().anyMatch(m -> "dono".equals(m.get("id")) && "dad".equals(m.get("relation")))
+                    && principals.stream().anyMatch(m -> "enzo".equals(m.get("id")) && "son".equals(m.get("relation"))), principals);
+
+            // Enzo replies to "pai" (or "dad") via space.notify; signed with (son)
+            Map<String, Object> n1 = Household.notice(f, "enzo", KernelEvent.MAPPER.readTree("{\"to\":\"pai\",\"text\":\"foi bom\"}"));
+            check("member notifies admin by PT relation alias 'pai'", "dono".equals(n1.get("to")) && n1.get("text").toString().contains("Enzo (son)"), n1);
+
+            // Second son added: notifying "son" must ask to disambiguate
+            Household.add(f, KernelEvent.MAPPER.readTree("{\"name\":\"Lucas\",\"channel\":\"telegram:100\",\"role\":\"membro\",\"relation\":\"filho\"}"));
+            boolean disambig = false;
+            try { Household.notice(f, "dono", KernelEvent.MAPPER.readTree("{\"to\":\"son\",\"text\":\"oi\"}")); }
+            catch (IllegalArgumentException e) { disambig = e.getMessage().contains("Enzo") && e.getMessage().contains("Lucas"); }
+            check("two sons disambiguate by listing names", disambig, disambig);
+
+            // Invalid relation (control char / too long) is refused
+            boolean refusedRel = false;
+            try { Household.relation("bad\nrel"); } catch (IllegalArgumentException e) { refusedRel = true; }
+            check("invalid relation with control char is refused", refusedRel, refusedRel);
+            boolean refusedLong = false;
+            try { Household.relation("a".repeat(41)); } catch (IllegalArgumentException e) { refusedLong = true; }
+            check("relation longer than 40 chars is refused", refusedLong, refusedLong);
+
+            // Clearing relation via update("") removes it
+            Map<String, Object> upd = Household.update(f, KernelEvent.MAPPER.readTree("{\"id\":\"lucas\",\"relation\":\"\"}"));
+            check("clearing relation removes it", !upd.containsKey("relation"), upd);
+        } finally {
+            try (var s = Files.walk(tmp)) { for (Path p : s.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p); }
+        }
     }
 }
