@@ -95,6 +95,21 @@ public final class Channel {
         default void idle(String conversation) {}
     }
 
+    /** Optional declarative slash-command handler (implemented by SlashCommands, zero coupling here). */
+    public interface CommandHandler {
+        boolean dispatch(String cmd, String arg, String conversation, String sessionId, boolean pt);
+        boolean handleEvent(KernelEvent ev, boolean pt);
+        default String helpLines(boolean pt) { return ""; }
+    }
+
+    volatile CommandHandler commandHandler = null;
+
+    /** Attaches a declarative slash-command handler to this channel. */
+    public Channel withCommands(CommandHandler h) {
+        this.commandHandler = h;
+        return this;
+    }
+
     /** The language of the channel's own lines: Portuguese, else English (the system's, or the plugin's "language"). */
     public static volatile boolean pt = Locale.getDefault().getLanguage().equals("pt");
 
@@ -437,14 +452,21 @@ public final class Channel {
         }
         if (text.isEmpty()) return;
         voiceMode.remove(conversation);
-        String cmd = text.split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
+        String[] split = text.split("\\s+", 2);
+        String cmd = split[0].toLowerCase(Locale.ROOT);
+        String arg = split.length > 1 ? split[1].strip() : "";
         switch (cmd) {
-            case "/help", "/start" -> surface.text(conversation, say("Kiwi — send any message to talk to the assistant.\n"
-                    + "Files produced for you are sent here with the answer.\n\n"
-                    + "/reset — start a new conversation\n/cancel — cancel a pending secret capture\n/help — this message",
-                    "Kiwi — mande qualquer mensagem para falar com o assistente.\n"
-                    + "Os arquivos feitos para você chegam aqui com a resposta.\n\n"
-                    + "/reset — começa uma conversa nova\n/cancel — cancela a captura de um segredo\n/help — esta mensagem"));
+            case "/help", "/start" -> {
+                String base = say("Kiwi — send any message to talk to the assistant.\n"
+                        + "Files produced for you are sent here with the answer.\n\n"
+                        + "/reset — start a new conversation\n/cancel — cancel a pending secret capture\n/help — this message",
+                        "Kiwi — mande qualquer mensagem para falar com o assistente.\n"
+                        + "Os arquivos feitos para você chegam aqui com a resposta.\n\n"
+                        + "/reset — começa uma conversa nova\n/cancel — cancela a captura de um segredo\n/help — esta mensagem");
+                CommandHandler ch = commandHandler;
+                String extra = ch != null ? ch.helpLines(pt) : "";
+                surface.text(conversation, extra.isEmpty() ? base : base + "\n\n" + extra);
+            }
             case "/reset" -> {
                 String seat = seat(conversation, user);                       // in a group: only hers
                 String old = sessionOf.remove(seat);
@@ -458,18 +480,20 @@ public final class Channel {
             }
             case "/cancel" -> surface.text(conversation, say("Nothing to cancel.", "Nada para cancelar."));
             case "/visto", "/seen" -> {
-                String[] w = text.split("\\s+", 2);
-                if (w.length < 2 || w[1].isBlank()) { surface.text(conversation, say("Use /seen <message code>.", "Use /visto <código do recado>.")); return; }
-                ack(conversation, user, w[1].strip());
+                if (arg.isEmpty()) { surface.text(conversation, say("Use /seen <message code>.", "Use /visto <código do recado>.")); return; }
+                ack(conversation, user, arg);
             }
             case "/espaco", "/space" -> {
                 if (!group(conversation, user)) { surface.text(conversation, say("/space <space> is used inside a group.", "/espaco <espaço> é usado dentro de um grupo.")); return; }
-                String[] w = text.split("\\s+", 2);
                 publish(KernelEvent.withSession("channel.link", json(Map.of("account", user, "conversation", conversation,
-                        "space", w.length > 1 ? w[1].strip() : "")), id, null));
+                        "space", arg)), id, null));
                 surface.text(conversation, say("Request sent: the answer comes to your private chat.", "Pedido enviado: a resposta chega no seu privado."));
             }
-            default -> prompt(conversation, user, text);
+            default -> {
+                CommandHandler ch = commandHandler;
+                if (text.startsWith("/") && ch != null && ch.dispatch(cmd, arg, conversation, session(conversation, user), pt)) return;
+                prompt(conversation, user, text);
+            }
         }
     }
 
@@ -712,6 +736,8 @@ public final class Channel {
 
     /** Routes one bus event to the surface; true when it belonged to this channel. */
     public boolean handle(KernelEvent ev) {
+        CommandHandler ch = commandHandler;
+        if (ch != null && ch.handleEvent(ev, pt)) return true;
         JsonNode p = tree(ev.payload());
         if ("access.policy".equals(ev.type())) { policy(p); return true; }
         if ("channel.refused".equals(ev.type())) {                     // an invite that lets nobody in

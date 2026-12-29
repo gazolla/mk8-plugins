@@ -23,7 +23,7 @@ Kiwi, checked, from [mk8.tools](https://mk8.tools).
 | **The team** | `researcher` (finds facts on the web, with sources; downloads files) |
 | **Channels** | `console` (the terminal), `telegram` |
 | **Tools** | `tool-search` (web search), `tool-browser` (read a page, watch one for a change), `tool-datetime`, `tool-filesystem` (your workspace) |
-| **Keeping it safe and running** | `vault` (encrypted secrets), `budget` (daily limits and approvals), `workflow` (background work), `heartbeat` (routines, reminders), `triage` (numbered incidents), `context` (your profile and memory), `plugin-installer` + `mk8-registry` (install plugins from mk8.tools, tested first), `dashboard` (a web view of everything) |
+| **Keeping it safe and running** | `vault` (encrypted secrets), `budget` (daily limits and approvals), `workflow` (background work), `heartbeat` (routines, reminders), `triage` (numbered incidents), `platform` (slash commands for MK8Builder, restart, health, report and version), `context` (your profile and memory), `plugin-installer` + `mk8-registry` (install plugins from mk8.tools, tested first), `dashboard` (a web view of everything) |
 
 **What is not here**, and comes with the [`kiwi`](https://mk8.tools/recipes/kiwi) recipe or one
 plugin at a time: the writer, planner, creator, coder, steward and troubleshooter; Gmail and

@@ -10,7 +10,7 @@ A lean operational assistant designed for founders, executives, and freelancers 
 | **Channels & triggers** | `console`, `telegram`, `dashboard`, `gmail-watch` (IMAP IDLE alerts) |
 | **Mail, tasks & notes** | `gmail`, `email-sender-tool`, `tool-todoist`, `tool-notion`, `tool-obsidian` |
 | **Documents, media & web** | `tool-pdf`, `tool-vision`, `tool-audio`, `tool-render`, `tool-firecrawl`, `tool-browser`, `tool-search`, `rss-news-tool`, `tool-compute`, `tool-filesystem`, `tool-datetime`, `tool-weather` |
-| **Platform & safety** | `vault`, `budget`, `context`, `heartbeat`, `workflow`, `triage`, `plugin-installer`, `mk8-registry`, `mcp` |
+| **Platform & safety** | `vault`, `budget`, `context`, `heartbeat`, `workflow`, `triage`, `platform`, `plugin-installer`, `mk8-registry`, `mcp` |
 
 ## 2. Install & Configure
 

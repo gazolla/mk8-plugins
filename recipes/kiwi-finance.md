@@ -10,7 +10,7 @@ Built around the real-world **document synergy** (`gmail` -> `tool-pdf` -> `tool
 | **Ingestion & channels** | `gmail`, `gmail-watch`, `email-sender-tool`, `telegram`, `console`, `dashboard` |
 | **Document & OCR bridge** | `tool-pdf` (text, `render_pages` PNGs, merge/split/form-fill, PAdES sign/verify), `tool-vision` (multi-page JSON extraction), `tool-render` (A4/Letter PDF reports & charts) |
 | **Ledger & reconciliation** | `tool-sqlite` (local ledger + CSV import/export), `tool-postgres` (external accounting DB), `tool-compute` (`BigDecimal`), `tool-filesystem`, `tool-notion`, `tool-datetime`, `tool-search` |
-| **Platform & safety** | `vault`, `budget`, `context`, `heartbeat`, `workflow`, `triage`, `plugin-installer`, `mk8-registry`, `mcp` |
+| **Platform & safety** | `vault`, `budget`, `context`, `heartbeat`, `workflow`, `triage`, `platform`, `plugin-installer`, `mk8-registry`, `mcp` |
 
 ## 2. Install & Onboarding Notes
 
