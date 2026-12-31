@@ -31,12 +31,31 @@ public class CalendarToolTests {
         else { failed++; System.out.println("  FAIL  " + name + ": " + got); }
     }
 
-    static KernelEvent readSingleFrame(ByteArrayOutputStream out) throws Exception {
+    static List<KernelEvent> readAllFrames(ByteArrayOutputStream out) throws Exception {
+        List<KernelEvent> list = new ArrayList<>();
         try (var in = new java.io.DataInputStream(new java.io.ByteArrayInputStream(out.toByteArray()))) {
-            int len = in.readInt();
-            byte[] frame = in.readNBytes(len);
-            return KernelEvent.MAPPER.readValue(new String(frame, StandardCharsets.UTF_8), KernelEvent.class);
+            while (in.available() >= 4) {
+                int len = in.readInt();
+                byte[] frame = in.readNBytes(len);
+                list.add(KernelEvent.MAPPER.readValue(new String(frame, StandardCharsets.UTF_8), KernelEvent.class));
+            }
         }
+        return list;
+    }
+
+    static KernelEvent readSingleFrame(ByteArrayOutputStream out) throws Exception {
+        List<KernelEvent> all = readAllFrames(out);
+        return all.getLast();
+    }
+
+    static List<KernelEvent> callCalAllFrames(String cap, String inputJson, JsonNode principal) throws Exception {
+        ObjectNode payload = KernelEvent.MAPPER.createObjectNode();
+        payload.set("input", KernelEvent.MAPPER.readTree(inputJson));
+        if (principal != null) payload.set("principal", principal);
+        KernelEvent ev = KernelEvent.withCorrelation("capability." + cap, payload.toString(), "test", "c1", "s1");
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        CalendarTool.handle(KernelEvent.MAPPER.writeValueAsString(ev), out);
+        return readAllFrames(out);
     }
 
     static JsonNode callCal(String cap, String inputJson, JsonNode principal) throws Exception {
@@ -301,6 +320,111 @@ public class CalendarToolTests {
                 JsonNode apr21 = freeApr.path("body").path("result").path("days").get(1);
                 check("free() flags 2027-04-21 as holiday with no slots",
                         apr21.path("holiday").asBoolean() && apr21.path("slots").isEmpty(), apr21);
+
+                // 8. Five 1.0.1 adjustments + 4 expansions
+                // 8a. plugin.json schema has events.items object + defensive string-JSON item parse
+                JsonNode manifest = KernelEvent.MAPPER.readTree(Files.readString(Path.of("tools/tool-calendar/plugin.json")));
+                JsonNode addEvItems = manifest.path("capabilities").get(0).path("inputSchema").path("properties").path("events").path("items");
+                check("plugin.json events.items is object with title/date",
+                        "object".equals(addEvItems.path("type").asText())
+                                && addEvItems.path("properties").has("title")
+                                && addEvItems.path("properties").has("date"), addEvItems);
+
+                JsonNode strBatch = callCal("local.calendar.add",
+                        "{\"events\":[\"{\\\"title\\\":\\\"Item JSON String\\\",\\\"date\\\":\\\"2027-07-01\\\"}\"]}", dad);
+                check("defensive parse of JSON-string item in events[]",
+                        "capability.result".equals(strBatch.path("type").asText())
+                                && strBatch.path("body").path("result").path("addedCount").asInt() == 1, strBatch);
+
+                // 8b. area not allowed lists allowed areas
+                JsonNode badArea = callCal("local.calendar.add", "{\"title\":\"x\",\"date\":\"2027-07-02\",\"area\":\"pessoal\"}", son);
+                String badAreaReason = badArea.path("body").path("reason").asText("");
+                check("area not allowed lists allowed areas",
+                        badAreaReason.contains("son") && badAreaReason.contains("familia"), badAreaReason);
+
+                // 8c. multi-category CSV filter in list()
+                JsonNode bothCats = callCal("local.calendar.list",
+                        "{\"from\":\"2027-01-01\",\"to\":\"2027-12-31\",\"area\":\"familia\",\"category\":\"holiday,optional_holiday\"}", dad);
+                check("multi-category holiday,optional_holiday returns all 25",
+                        bothCats.path("body").path("result").path("count").asInt() == 25, bothCats);
+
+                // 8d. update() moving event between allowed areas (and refusing forbidden area)
+                JsonNode privAdd = callCal("local.calendar.add", "{\"title\":\"Viagem\",\"date\":\"2027-07-10\"}", dad);
+                String privId = privAdd.path("body").path("result").path("added").get(0).path("id").asText();
+                JsonNode moveOk = callCal("local.calendar.update", "{\"id\":\"" + privId + "\",\"area\":\"familia\"}", dad);
+                check("update moves event from dad to familia",
+                        moveOk.path("body").path("result").path("updated").asBoolean()
+                                && "familia".equals(moveOk.path("body").path("result").path("area").asText()), moveOk);
+                JsonNode moveDenied = callCal("local.calendar.update", "{\"id\":\"" + privId + "\",\"area\":\"son\"}", dad);
+                check("update refuses moving event to unauthorized area",
+                        "capability.error".equals(moveDenied.path("type").asText()), moveDenied);
+
+                // 8e. digest(): silent on empty day, notifies with owner.notify on holiday
+                List<KernelEvent> emptyDigest = callCalAllFrames("local.calendar.digest",
+                        "{\"date\":\"2027-04-22\",\"area\":\"familia\",\"category\":\"holiday\"}", dad);
+                check("digest is silent on empty day (no owner.notify)",
+                        emptyDigest.size() == 1 && "capability.result".equals(emptyDigest.get(0).type())
+                                && !KernelEvent.MAPPER.readTree(emptyDigest.get(0).payload()).path("result").path("notified").asBoolean(),
+                        emptyDigest.size());
+
+                List<KernelEvent> holDigest = callCalAllFrames("local.calendar.digest",
+                        "{\"date\":\"2027-04-21\",\"area\":\"familia\",\"category\":\"holiday\"}", dad);
+                boolean hasNotify = holDigest.stream().anyMatch(e -> "owner.notify".equals(e.type()));
+                String notifyPayload = holDigest.stream().filter(e -> "owner.notify".equals(e.type()))
+                        .map(KernelEvent::payload).findFirst().orElse("");
+                check("digest publishes owner.notify on holiday with area target",
+                        hasNotify && notifyPayload.contains("Tiradentes") && notifyPayload.contains("\"to\":\"familia\""),
+                        notifyPayload);
+
+                // 8f. flexible recurrence: interval=2 + daysOfWeek=[MON,WED,FRI]
+                callCal("local.calendar.add",
+                        "{\"title\":\"Academia\",\"date\":\"2027-09-01\",\"startTime\":\"07:00\",\"endTime\":\"08:00\",\"recurrence\":\"weekly\",\"interval\":2,\"daysOfWeek\":[\"MON\",\"WED\",\"FRI\"],\"recurrenceUntil\":\"2027-09-20\"}", dad);
+                JsonNode gym = callCal("local.calendar.list", "{\"from\":\"2027-09-01\",\"to\":\"2027-09-30\",\"query\":\"academia\"}", dad);
+                // Week 1 (from Wed Sep 1): Sep 1 (Wed), Sep 3 (Fri). Skip week 2. Week 3: Sep 13 (Mon), Sep 15 (Wed), Sep 17 (Fri) = 5 dates
+                check("biweekly MON/WED/FRI expands exact 5 occurrences",
+                        gym.path("body").path("result").path("count").asInt() == 5, gym);
+                check("invalid dayOfWeek rejected",
+                        "capability.error".equals(callCal("local.calendar.add",
+                                "{\"title\":\"Bad\",\"date\":\"2027-09-01\",\"daysOfWeek\":[\"XXX\"]}", dad).path("type").asText()), "bad day");
+
+                // 8g. next() countdown
+                JsonNode nxt = callCal("local.calendar.next",
+                        "{\"from\":\"2027-04-15\",\"area\":\"familia\",\"category\":\"holiday\",\"limit\":2}", dad);
+                JsonNode nxtEvents = nxt.path("body").path("result").path("events");
+                check("next() returns 2027-04-21 with daysUntil=6",
+                        nxtEvents.size() == 2
+                                && "2027-04-21".equals(nxtEvents.get(0).path("date").asText())
+                                && nxtEvents.get(0).path("daysUntil").asInt() == 6
+                                && "WEDNESDAY".equals(nxtEvents.get(0).path("dayOfWeek").asText()), nxtEvents);
+
+                // 8h. workdays(): count April 2027 & add 2 business days from Apr 20 (skipping Apr 21 holiday)
+                JsonNode wdCount = callCal("local.calendar.workdays",
+                        "{\"op\":\"count\",\"from\":\"2027-04-01\",\"to\":\"2027-04-30\",\"area\":\"familia\"}", dad);
+                check("workdays count April 2027 = 21 (30 - 8 weekend - 1 holiday)",
+                        wdCount.path("body").path("result").path("workdays").asInt() == 21
+                                && wdCount.path("body").path("result").path("holidayWeekdays").asInt() == 1, wdCount);
+
+                JsonNode wdAdd = callCal("local.calendar.workdays",
+                        "{\"op\":\"add\",\"from\":\"2027-04-20\",\"days\":2,\"area\":\"familia\"}", dad);
+                check("workdays add +2 from 2027-04-20 skips 2027-04-21 -> 2027-04-23",
+                        "2027-04-23".equals(wdAdd.path("body").path("result").path("targetDate").asText())
+                                && wdAdd.path("body").path("result").path("skippedHolidays").size() == 1, wdAdd);
+
+                // 8i. export_ics() writes valid .ics, announces workspace.file.updated, round-trips via parseIcs
+                String exportName = "test-export-feriados-" + System.nanoTime() + ".ics";
+                Path exportedFile = Workspace.ROOT.resolve(exportName);
+                try {
+                    List<KernelEvent> expFrames = callCalAllFrames("local.calendar.export_ics",
+                            "{\"from\":\"2027-01-01\",\"to\":\"2027-12-31\",\"area\":\"familia\",\"category\":\"holiday,optional_holiday\",\"output\":\"" + exportName + "\"}", dad);
+                    boolean announced = expFrames.stream().anyMatch(e -> Workspace.EVT_FILE_UPDATED.equals(e.type()));
+                    String icsText = Files.exists(exportedFile) ? Files.readString(exportedFile, StandardCharsets.UTF_8) : "";
+                    int roundTrip = CalendarTool.parseIcs(icsText, "familia", "holiday", exportName).size();
+                    check("export_ics writes 25 VEVENTs and announces file",
+                            announced && Files.exists(exportedFile) && roundTrip == 25,
+                            "announced=" + announced + " roundTrip=" + roundTrip);
+                } finally {
+                    Files.deleteIfExists(exportedFile);
+                }
             } finally {
                 Files.deleteIfExists(wsPdf);
             }

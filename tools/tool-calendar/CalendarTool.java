@@ -42,18 +42,39 @@ public class CalendarTool {
 
     static final String DEFAULT_AREA = "owner";
     static final Set<String> RECURRENCES = Set.of("none", "daily", "weekly", "monthly", "yearly");
+    static final Map<String, DayOfWeek> DAY_CODES = Map.ofEntries(
+            Map.entry("MON", DayOfWeek.MONDAY), Map.entry("MO", DayOfWeek.MONDAY), Map.entry("SEG", DayOfWeek.MONDAY),
+            Map.entry("TUE", DayOfWeek.TUESDAY), Map.entry("TU", DayOfWeek.TUESDAY), Map.entry("TER", DayOfWeek.TUESDAY),
+            Map.entry("WED", DayOfWeek.WEDNESDAY), Map.entry("WE", DayOfWeek.WEDNESDAY), Map.entry("QUA", DayOfWeek.WEDNESDAY),
+            Map.entry("THU", DayOfWeek.THURSDAY), Map.entry("TH", DayOfWeek.THURSDAY), Map.entry("QUI", DayOfWeek.THURSDAY),
+            Map.entry("FRI", DayOfWeek.FRIDAY), Map.entry("FR", DayOfWeek.FRIDAY), Map.entry("SEX", DayOfWeek.FRIDAY),
+            Map.entry("SAT", DayOfWeek.SATURDAY), Map.entry("SA", DayOfWeek.SATURDAY), Map.entry("SAB", DayOfWeek.SATURDAY),
+            Map.entry("SUN", DayOfWeek.SUNDAY), Map.entry("SU", DayOfWeek.SUNDAY), Map.entry("DOM", DayOfWeek.SUNDAY)
+    );
+    static final Map<DayOfWeek, String> DAY_TO_CODE = Map.of(
+            DayOfWeek.MONDAY, "MON", DayOfWeek.TUESDAY, "TUE", DayOfWeek.WEDNESDAY, "WED",
+            DayOfWeek.THURSDAY, "THU", DayOfWeek.FRIDAY, "FRI", DayOfWeek.SATURDAY, "SAT", DayOfWeek.SUNDAY, "SUN"
+    );
+    static final Map<DayOfWeek, String> DAY_TO_ICS = Map.of(
+            DayOfWeek.MONDAY, "MO", DayOfWeek.TUESDAY, "TU", DayOfWeek.WEDNESDAY, "WE",
+            DayOfWeek.THURSDAY, "TH", DayOfWeek.FRIDAY, "FR", DayOfWeek.SATURDAY, "SA", DayOfWeek.SUNDAY, "SU"
+    );
     static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
 
     static volatile PluginConfig cfg;
     static volatile Path dbPathOverride; // for unit tests
 
-    static final Map<String, ToolKit.CapHandler> ROUTES = Map.of(
-            "capability.local.calendar.add", CalendarTool::add,
-            "capability.local.calendar.list", CalendarTool::list,
-            "capability.local.calendar.update", CalendarTool::update,
-            "capability.local.calendar.delete", CalendarTool::delete,
-            "capability.local.calendar.free", CalendarTool::free,
-            "capability.local.calendar.import_ics", CalendarTool::importIcs
+    static final Map<String, ToolKit.CapHandler> ROUTES = Map.ofEntries(
+            Map.entry("capability.local.calendar.add", CalendarTool::add),
+            Map.entry("capability.local.calendar.list", CalendarTool::list),
+            Map.entry("capability.local.calendar.update", CalendarTool::update),
+            Map.entry("capability.local.calendar.delete", CalendarTool::delete),
+            Map.entry("capability.local.calendar.free", CalendarTool::free),
+            Map.entry("capability.local.calendar.import_ics", CalendarTool::importIcs),
+            Map.entry("capability.local.calendar.export_ics", CalendarTool::exportIcs),
+            Map.entry("capability.local.calendar.digest", CalendarTool::digest),
+            Map.entry("capability.local.calendar.next", CalendarTool::next),
+            Map.entry("capability.local.calendar.workdays", CalendarTool::workdays)
     );
 
     public static void main(String[] args) throws Exception {
@@ -123,6 +144,8 @@ public class CalendarTool {
                         all_day INTEGER NOT NULL DEFAULT 1,
                         category TEXT NOT NULL DEFAULT 'event',
                         recurrence TEXT NOT NULL DEFAULT 'none',
+                        recurrence_interval INTEGER NOT NULL DEFAULT 1,
+                        recurrence_days TEXT NOT NULL DEFAULT '',
                         recurrence_until TEXT,
                         location TEXT NOT NULL DEFAULT '',
                         notes TEXT NOT NULL DEFAULT '',
@@ -131,6 +154,8 @@ public class CalendarTool {
                         created_at TEXT NOT NULL,
                         updated_at TEXT NOT NULL
                     )""");
+            ensureColumn(conn, "events", "recurrence_interval", "INTEGER NOT NULL DEFAULT 1");
+            ensureColumn(conn, "events", "recurrence_days", "TEXT NOT NULL DEFAULT ''");
             st.execute("""
                     CREATE UNIQUE INDEX IF NOT EXISTS idx_events_dedup
                     ON events(area, event_date, COALESCE(start_time, ''), lower(title))""");
@@ -140,13 +165,29 @@ public class CalendarTool {
         }
     }
 
+    /** Additive schema migration for existing calendar.db files (backwards-compatible). */
+    static void ensureColumn(Connection conn, String table, String col, String ddl) throws SQLException {
+        Set<String> cols = new HashSet<>();
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("PRAGMA table_info(" + table + ")")) {
+            while (rs.next()) cols.add(rs.getString("name").toLowerCase(Locale.ROOT));
+        }
+        if (!cols.contains(col.toLowerCase(Locale.ROOT))) {
+            try (Statement st = conn.createStatement()) {
+                st.execute("ALTER TABLE " + table + " ADD COLUMN " + col + " " + ddl);
+            }
+        }
+    }
+
     // ── Area / Principal scoping ──────────────────────────────────────────────
 
     record AreaScope(String defaultArea, Set<String> allowedAreas, String actor) {
         String resolveWriteArea(String requested) {
             String target = (requested == null || requested.isBlank()) ? defaultArea : requested.strip().toLowerCase(Locale.ROOT);
             if (allowedAreas != null && !allowedAreas.contains(target)) {
-                throw new SecurityException("area not allowed: " + target);
+                throw new SecurityException("area not allowed: " + target
+                        + " (allowed: " + String.join(", ", allowedAreas)
+                        + " — or omit area to use your home '" + defaultArea + "')");
             }
             return target;
         }
@@ -216,8 +257,35 @@ public class CalendarTool {
         return r;
     }
 
+    static String normalizeDaysOfWeek(JsonNode node) {
+        if (node == null || node.isMissingNode() || node.isNull()) return "";
+        List<String> tokens = new ArrayList<>();
+        if (node.isArray()) node.forEach(n -> tokens.add(n.asText("")));
+        else for (String s : node.asText("").split(",")) tokens.add(s);
+        Set<DayOfWeek> days = EnumSet.noneOf(DayOfWeek.class);
+        for (String tok : tokens) {
+            String k = tok.strip().toUpperCase(Locale.ROOT);
+            if (k.isEmpty()) continue;
+            DayOfWeek d = DAY_CODES.get(k);
+            if (d == null) throw new IllegalArgumentException("invalid day of week: " + tok + " (use MON..SUN)");
+            days.add(d);
+        }
+        return days.stream().map(DAY_TO_CODE::get).reduce((a, b) -> a + "," + b).orElse("");
+    }
+
+    static Set<DayOfWeek> parseDaysOfWeek(String stored) {
+        Set<DayOfWeek> days = EnumSet.noneOf(DayOfWeek.class);
+        if (stored == null || stored.isBlank()) return days;
+        for (String tok : stored.split(",")) {
+            DayOfWeek d = DAY_CODES.get(tok.strip().toUpperCase(Locale.ROOT));
+            if (d != null) days.add(d);
+        }
+        return days;
+    }
+
     record EventInput(String area, String title, LocalDate date, LocalTime start, LocalTime end,
-                      boolean allDay, String category, String recurrence, LocalDate recurrenceUntil,
+                      boolean allDay, String category, String recurrence, int recurrenceInterval,
+                      String recurrenceDays, LocalDate recurrenceUntil,
                       String location, String notes, String source) {}
 
     static EventInput parseEvent(JsonNode in, AreaScope sc, String defaultSource, String defaultAreaOverride) {
@@ -237,6 +305,9 @@ public class CalendarTool {
         }
         String category = ToolKit.optStr(in, "category", "event").toLowerCase(Locale.ROOT);
         String recurrence = normalizeRecurrence(ToolKit.optStr(in, "recurrence", "none"));
+        int interval = ToolKit.optInt(in, "interval", 1, 1, 365);
+        String daysOfWeek = normalizeDaysOfWeek(in.path("daysOfWeek"));
+        if (!daysOfWeek.isEmpty() && "none".equals(recurrence)) recurrence = "weekly";
         LocalDate until = optDate(in, "recurrenceUntil");
         if (until != null && until.isBefore(date)) {
             throw new IllegalArgumentException("recurrenceUntil cannot be before date");
@@ -246,7 +317,7 @@ public class CalendarTool {
         String location = ToolKit.optStr(in, "location", "");
         String notes = ToolKit.optStr(in, "notes", "");
         String source = ToolKit.optStr(in, "source", defaultSource == null ? "" : defaultSource);
-        return new EventInput(area, title, date, start, end, allDay, category, recurrence, until, location, notes, source);
+        return new EventInput(area, title, date, start, end, allDay, category, recurrence, interval, daysOfWeek, until, location, notes, source);
     }
 
     // ── Capability: local.calendar.add ────────────────────────────────────────
@@ -261,7 +332,16 @@ public class CalendarTool {
             int limit = maxBatchSize();
             if (arr.isEmpty()) throw new IllegalArgumentException("events array must not be empty");
             if (arr.size() > limit) throw new IllegalArgumentException("events batch exceeds limit of " + limit);
-            for (JsonNode item : arr) batch.add(parseEvent(item, sc, defaultSource, defaultArea));
+            for (JsonNode item : arr) {
+                JsonNode obj = item;
+                if (item.isTextual()) {
+                    try { obj = KernelEvent.MAPPER.readTree(item.asText()); } catch (Exception ignored) {}
+                }
+                if (!obj.isObject()) {
+                    throw new IllegalArgumentException("each item in events must be an object with {title, date, ...}");
+                }
+                batch.add(parseEvent(obj, sc, defaultSource, defaultArea));
+            }
         } else {
             batch.add(parseEvent(in, sc, defaultSource, defaultArea));
         }
@@ -277,8 +357,8 @@ public class CalendarTool {
             try (PreparedStatement ps = conn.prepareStatement("""
                     INSERT OR IGNORE INTO events
                     (id, area, title, event_date, start_time, end_time, all_day, category, recurrence,
-                     recurrence_until, location, notes, source, created_by, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""")) {
+                     recurrence_interval, recurrence_days, recurrence_until, location, notes, source, created_by, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""")) {
                 for (EventInput e : batch) {
                     String id = UUID.randomUUID().toString().substring(0, 8);
                     ps.setString(1, id);
@@ -290,13 +370,15 @@ public class CalendarTool {
                     ps.setInt(7, e.allDay() ? 1 : 0);
                     ps.setString(8, e.category());
                     ps.setString(9, e.recurrence());
-                    if (e.recurrenceUntil() != null) ps.setString(10, e.recurrenceUntil().toString()); else ps.setNull(10, Types.VARCHAR);
-                    ps.setString(11, e.location());
-                    ps.setString(12, e.notes());
-                    ps.setString(13, e.source());
-                    ps.setString(14, actor);
-                    ps.setString(15, now);
-                    ps.setString(16, now);
+                    ps.setInt(10, e.recurrenceInterval());
+                    ps.setString(11, e.recurrenceDays());
+                    if (e.recurrenceUntil() != null) ps.setString(12, e.recurrenceUntil().toString()); else ps.setNull(12, Types.VARCHAR);
+                    ps.setString(13, e.location());
+                    ps.setString(14, e.notes());
+                    ps.setString(15, e.source());
+                    ps.setString(16, actor);
+                    ps.setString(17, now);
+                    ps.setString(18, now);
                     int n = ps.executeUpdate();
                     ObjectNode summary = KernelEvent.MAPPER.createObjectNode();
                     summary.put("id", id);
@@ -324,11 +406,13 @@ public class CalendarTool {
     // ── Capability: local.calendar.list ───────────────────────────────────────
 
     record StoredEvent(String id, String area, String title, LocalDate date, LocalTime start, LocalTime end,
-                       boolean allDay, String category, String recurrence, LocalDate recurrenceUntil,
+                       boolean allDay, String category, String recurrence, int recurrenceInterval,
+                       String recurrenceDays, LocalDate recurrenceUntil,
                        String location, String notes, String source) {}
 
     record Occurrence(String id, String area, String title, LocalDate date, LocalTime start, LocalTime end,
-                      boolean allDay, String category, String recurrence, String location, String notes, String source) {}
+                      boolean allDay, String category, String recurrence, int recurrenceInterval,
+                      String recurrenceDays, String location, String notes, String source) {}
 
     static Object list(JsonNode in, KernelEvent ev, OutputStream out) throws Exception {
         AreaScope sc = scope(ev);
@@ -338,10 +422,10 @@ public class CalendarTool {
         long span = ChronoUnit.DAYS.between(from, to);
         if (span > maxRangeDays()) throw new IllegalArgumentException("date range exceeds limit of " + maxRangeDays() + " days");
         List<String> areas = sc.resolveReadAreas(ToolKit.optStr(in, "area", ""));
-        String category = ToolKit.optStr(in, "category", "").toLowerCase(Locale.ROOT);
+        List<String> categories = parseCategories(ToolKit.optStr(in, "category", ""));
         String query = ToolKit.optStr(in, "query", "").toLowerCase(Locale.ROOT);
 
-        List<Occurrence> occurrences = queryOccurrences(areas, from, to, category, query);
+        List<Occurrence> occurrences = queryOccurrences(areas, from, to, categories, query);
         ArrayNode items = KernelEvent.MAPPER.createArrayNode();
         for (Occurrence o : occurrences) items.add(toJson(o));
 
@@ -355,16 +439,28 @@ public class CalendarTool {
         return res;
     }
 
+    static List<String> parseCategories(String raw) {
+        if (raw == null || raw.isBlank()) return List.of();
+        List<String> out = new ArrayList<>();
+        for (String part : raw.split(",")) {
+            String c = part.strip().toLowerCase(Locale.ROOT);
+            if (!c.isEmpty()) out.add(c);
+        }
+        return out;
+    }
+
     static List<Occurrence> queryOccurrences(List<String> areas, LocalDate from, LocalDate to,
-                                             String category, String query) throws Exception {
+                                             List<String> categories, String query) throws Exception {
         List<StoredEvent> raw = new ArrayList<>();
         String placeholders = String.join(",", Collections.nCopies(areas.size(), "?"));
         String sql = "SELECT id, area, title, event_date, start_time, end_time, all_day, category, "
-                + "recurrence, recurrence_until, location, notes, source FROM events "
+                + "recurrence, recurrence_interval, recurrence_days, recurrence_until, location, notes, source FROM events "
                 + "WHERE area IN (" + placeholders + ") "
                 + "AND ((recurrence = 'none' AND event_date >= ? AND event_date <= ?) "
                 + "  OR (recurrence <> 'none' AND event_date <= ? AND (recurrence_until IS NULL OR recurrence_until >= ?)))";
-        if (!category.isEmpty()) sql += " AND lower(category) = ?";
+        if (!categories.isEmpty()) {
+            sql += " AND lower(category) IN (" + String.join(",", Collections.nCopies(categories.size(), "?")) + ")";
+        }
 
         try (Connection conn = openDb();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -374,7 +470,7 @@ public class CalendarTool {
             ps.setString(idx++, to.toString());
             ps.setString(idx++, to.toString());
             ps.setString(idx++, from.toString());
-            if (!category.isEmpty()) ps.setString(idx++, category);
+            for (String c : categories) ps.setString(idx++, c);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     raw.add(fromRow(rs));
@@ -392,7 +488,8 @@ public class CalendarTool {
             }
             for (LocalDate d : expandDates(e, from, to)) {
                 out.add(new Occurrence(e.id(), e.area(), e.title(), d, e.start(), e.end(),
-                        e.allDay(), e.category(), e.recurrence(), e.location(), e.notes(), e.source()));
+                        e.allDay(), e.category(), e.recurrence(), e.recurrenceInterval(), e.recurrenceDays(),
+                        e.location(), e.notes(), e.source()));
             }
         }
         out.sort(Comparator.comparing(Occurrence::date)
@@ -408,17 +505,38 @@ public class CalendarTool {
         }
         LocalDate end = e.recurrenceUntil() != null && e.recurrenceUntil().isBefore(to) ? e.recurrenceUntil() : to;
         if (end.isBefore(from) || e.date().isAfter(end)) return List.of();
+        int iv = Math.max(1, e.recurrenceInterval());
         List<LocalDate> dates = new ArrayList<>();
+        if ("weekly".equals(e.recurrence()) && !e.recurrenceDays().isBlank()) {
+            Set<DayOfWeek> targetDays = parseDaysOfWeek(e.recurrenceDays());
+            if (!targetDays.isEmpty()) {
+                LocalDate weekStart = e.date().with(DayOfWeek.MONDAY);
+                int w = 0;
+                while (!weekStart.isAfter(end) && w < 2000) {
+                    for (DayOfWeek dow : targetDays) {
+                        LocalDate cand = weekStart.with(dow);
+                        if (!cand.isBefore(e.date()) && !cand.isBefore(from) && !cand.isAfter(end)) {
+                            dates.add(cand);
+                        }
+                    }
+                    w++;
+                    weekStart = e.date().with(DayOfWeek.MONDAY).plusWeeks((long) w * iv);
+                }
+                Collections.sort(dates);
+                return dates;
+            }
+        }
         LocalDate cur = e.date();
         int step = 0;
         while (!cur.isAfter(end) && step < 4000) {
             if (!cur.isBefore(from)) dates.add(cur);
             step++;
+            long delta = (long) step * iv;
             cur = switch (e.recurrence()) {
-                case "daily"   -> e.date().plusDays(step);
-                case "weekly"  -> e.date().plusWeeks(step);
-                case "monthly" -> e.date().plusMonths(step);
-                case "yearly"  -> e.date().plusYears(step);
+                case "daily"   -> e.date().plusDays(delta);
+                case "weekly"  -> e.date().plusWeeks(delta);
+                case "monthly" -> e.date().plusMonths(delta);
+                case "yearly"  -> e.date().plusYears(delta);
                 default -> end.plusDays(1);
             };
         }
@@ -466,6 +584,7 @@ public class CalendarTool {
             if (existing == null) throw new IllegalArgumentException("event not found: " + id);
             sc.requireCanAccess(existing.area());
 
+            String area = in.hasNonNull("area") ? sc.resolveWriteArea(in.get("area").asText("")) : existing.area();
             String title = in.hasNonNull("title") ? ToolKit.reqStr(in, "title") : existing.title();
             LocalDate date = in.hasNonNull("date") ? reqDate(in, "date") : existing.date();
             LocalTime start = in.has("startTime") ? optTime(in, "startTime") : existing.start();
@@ -481,6 +600,9 @@ public class CalendarTool {
             }
             String category = in.hasNonNull("category") ? ToolKit.optStr(in, "category", existing.category()).toLowerCase(Locale.ROOT) : existing.category();
             String recurrence = in.hasNonNull("recurrence") ? normalizeRecurrence(in.get("recurrence").asText("")) : existing.recurrence();
+            int interval = in.hasNonNull("interval") ? ToolKit.optInt(in, "interval", existing.recurrenceInterval(), 1, 365) : existing.recurrenceInterval();
+            String daysOfWeek = in.has("daysOfWeek") ? normalizeDaysOfWeek(in.get("daysOfWeek")) : existing.recurrenceDays();
+            if (!daysOfWeek.isEmpty() && "none".equals(recurrence)) recurrence = "weekly";
             LocalDate until = in.has("recurrenceUntil") ? optDate(in, "recurrenceUntil") : existing.recurrenceUntil();
             if (until != null && until.isBefore(date)) throw new IllegalArgumentException("recurrenceUntil cannot be before date");
             String location = in.has("location") ? ToolKit.optStr(in, "location", "") : existing.location();
@@ -488,28 +610,32 @@ public class CalendarTool {
             String source = in.has("source") ? ToolKit.optStr(in, "source", "") : existing.source();
 
             try (PreparedStatement ps = conn.prepareStatement("""
-                    UPDATE events SET title=?, event_date=?, start_time=?, end_time=?, all_day=?,
-                    category=?, recurrence=?, recurrence_until=?, location=?, notes=?, source=?, updated_at=?
+                    UPDATE events SET area=?, title=?, event_date=?, start_time=?, end_time=?, all_day=?,
+                    category=?, recurrence=?, recurrence_interval=?, recurrence_days=?, recurrence_until=?,
+                    location=?, notes=?, source=?, updated_at=?
                     WHERE id=?""")) {
-                ps.setString(1, title);
-                ps.setString(2, date.toString());
-                if (start != null) ps.setString(3, start.format(TIME_FMT)); else ps.setNull(3, Types.VARCHAR);
-                if (end != null) ps.setString(4, end.format(TIME_FMT)); else ps.setNull(4, Types.VARCHAR);
-                ps.setInt(5, allDay ? 1 : 0);
-                ps.setString(6, category);
-                ps.setString(7, recurrence);
-                if (until != null) ps.setString(8, until.toString()); else ps.setNull(8, Types.VARCHAR);
-                ps.setString(9, location);
-                ps.setString(10, notes);
-                ps.setString(11, source);
-                ps.setString(12, Instant.now().toString());
-                ps.setString(13, id);
+                ps.setString(1, area);
+                ps.setString(2, title);
+                ps.setString(3, date.toString());
+                if (start != null) ps.setString(4, start.format(TIME_FMT)); else ps.setNull(4, Types.VARCHAR);
+                if (end != null) ps.setString(5, end.format(TIME_FMT)); else ps.setNull(5, Types.VARCHAR);
+                ps.setInt(6, allDay ? 1 : 0);
+                ps.setString(7, category);
+                ps.setString(8, recurrence);
+                ps.setInt(9, interval);
+                ps.setString(10, daysOfWeek);
+                if (until != null) ps.setString(11, until.toString()); else ps.setNull(11, Types.VARCHAR);
+                ps.setString(12, location);
+                ps.setString(13, notes);
+                ps.setString(14, source);
+                ps.setString(15, Instant.now().toString());
+                ps.setString(16, id);
                 ps.executeUpdate();
             }
             ObjectNode res = KernelEvent.MAPPER.createObjectNode();
             res.put("updated", true);
             res.put("id", id);
-            res.put("area", existing.area());
+            res.put("area", area);
             res.put("date", date.toString());
             res.put("title", title);
             return res;
@@ -570,7 +696,7 @@ public class CalendarTool {
         boolean skipHolidays = ToolKit.optBool(in, "skipHolidays", true);
         List<String> areas = sc.resolveReadAreas(ToolKit.optStr(in, "area", ""));
 
-        List<Occurrence> all = queryOccurrences(areas, from, to, "", "");
+        List<Occurrence> all = queryOccurrences(areas, from, to, List.of(), "");
         Map<LocalDate, List<Occurrence>> byDay = new HashMap<>();
         for (Occurrence o : all) byDay.computeIfAbsent(o.date(), k -> new ArrayList<>()).add(o);
 
@@ -625,6 +751,253 @@ public class CalendarTool {
         n.put("end", end.format(TIME_FMT));
         n.put("minutes", ChronoUnit.MINUTES.between(start, end));
         return n;
+    }
+
+    // ── Capability: local.calendar.digest ─────────────────────────────────────
+
+    static Object digest(JsonNode in, KernelEvent ev, OutputStream out) throws Exception {
+        AreaScope sc = scope(ev);
+        LocalDate from = in.hasNonNull("date") && !in.path("date").asText("").isBlank()
+                ? reqDate(in, "date") : LocalDate.now();
+        int daysAhead = ToolKit.optInt(in, "daysAhead", 0, 0, 30);
+        LocalDate to = from.plusDays(daysAhead);
+        String requestedArea = ToolKit.optStr(in, "area", "");
+        List<String> areas = sc.resolveReadAreas(requestedArea);
+        List<String> categories = parseCategories(ToolKit.optStr(in, "category", ""));
+        boolean notify = ToolKit.optBool(in, "notify", true);
+        String icon = ToolKit.optStr(in, "icon", "📅");
+
+        List<Occurrence> occurrences = queryOccurrences(areas, from, to, categories, "");
+        ArrayNode items = KernelEvent.MAPPER.createArrayNode();
+        for (Occurrence o : occurrences) items.add(toJson(o));
+
+        boolean notified = false;
+        String message = "";
+        if (!occurrences.isEmpty()) {
+            StringBuilder sb = new StringBuilder();
+            if (daysAhead == 0) sb.append("Agenda de ").append(from).append(":");
+            else sb.append("Agenda de ").append(from).append(" a ").append(to).append(":");
+            for (Occurrence o : occurrences) {
+                sb.append("\n• ");
+                if (daysAhead > 0) sb.append(o.date()).append(" — ");
+                if (!o.allDay() && o.start() != null) {
+                    sb.append(o.start().format(TIME_FMT));
+                    if (o.end() != null) sb.append("–").append(o.end().format(TIME_FMT));
+                    sb.append(" ");
+                }
+                sb.append(o.title());
+                if (!o.location().isEmpty()) sb.append(" (").append(o.location()).append(")");
+            }
+            message = sb.toString();
+            if (notify && out != null) {
+                Map<String, Object> notice = new LinkedHashMap<>();
+                notice.put("icon", icon);
+                notice.put("text", message);
+                if (!requestedArea.isBlank() && !DEFAULT_AREA.equalsIgnoreCase(requestedArea)) {
+                    notice.put("to", requestedArea.strip().toLowerCase(Locale.ROOT));
+                }
+                String src = cfg != null && !cfg.id().isBlank() ? cfg.id() : "tool-calendar";
+                PluginBase.publishSafe(KernelEvent.of("owner.notify",
+                        KernelEvent.MAPPER.writeValueAsString(notice), src), out);
+                notified = true;
+            }
+        }
+        ObjectNode res = KernelEvent.MAPPER.createObjectNode();
+        res.put("from", from.toString());
+        res.put("to", to.toString());
+        res.put("count", occurrences.size());
+        res.put("notified", notified);
+        if (!message.isEmpty()) res.put("message", message);
+        res.set("events", items);
+        return res;
+    }
+
+    // ── Capability: local.calendar.next ───────────────────────────────────────
+
+    static Object next(JsonNode in, KernelEvent ev, OutputStream out) throws Exception {
+        AreaScope sc = scope(ev);
+        LocalDate from = in.hasNonNull("from") && !in.path("from").asText("").isBlank()
+                ? reqDate(in, "from") : LocalDate.now();
+        int limit = ToolKit.optInt(in, "limit", 10, 1, 100);
+        int horizon = ToolKit.optInt(in, "horizonDays", 365, 1, maxRangeDays());
+        LocalDate to = from.plusDays(horizon);
+        List<String> areas = sc.resolveReadAreas(ToolKit.optStr(in, "area", ""));
+        List<String> categories = parseCategories(ToolKit.optStr(in, "category", ""));
+        String query = ToolKit.optStr(in, "query", "").toLowerCase(Locale.ROOT);
+
+        List<Occurrence> all = queryOccurrences(areas, from, to, categories, query);
+        ArrayNode items = KernelEvent.MAPPER.createArrayNode();
+        int n = Math.min(limit, all.size());
+        for (int i = 0; i < n; i++) {
+            Occurrence o = all.get(i);
+            ObjectNode node = toJson(o);
+            node.put("daysUntil", ChronoUnit.DAYS.between(from, o.date()));
+            node.put("dayOfWeek", o.date().getDayOfWeek().name());
+            items.add(node);
+        }
+        ObjectNode res = KernelEvent.MAPPER.createObjectNode();
+        res.put("from", from.toString());
+        res.put("to", to.toString());
+        res.put("count", n);
+        res.put("totalInHorizon", all.size());
+        res.set("events", items);
+        return res;
+    }
+
+    // ── Capability: local.calendar.workdays ───────────────────────────────────
+
+    static Object workdays(JsonNode in, KernelEvent ev, OutputStream out) throws Exception {
+        AreaScope sc = scope(ev);
+        String op = ToolKit.optStr(in, "op", "count").toLowerCase(Locale.ROOT);
+        if (!Set.of("count", "add").contains(op)) throw new IllegalArgumentException("op must be 'count' or 'add'");
+        List<String> areas = sc.resolveReadAreas(ToolKit.optStr(in, "area", ""));
+        boolean includeOptional = ToolKit.optBool(in, "includeOptionalHolidays", false);
+        List<String> holCats = includeOptional ? List.of("holiday", "optional_holiday") : List.of("holiday");
+
+        if ("count".equals(op)) {
+            LocalDate from = reqDate(in, "from");
+            LocalDate to = reqDate(in, "to");
+            if (to.isBefore(from)) throw new IllegalArgumentException("to cannot be before from");
+            if (ChronoUnit.DAYS.between(from, to) > maxRangeDays()) {
+                throw new IllegalArgumentException("date range exceeds limit of " + maxRangeDays() + " days");
+            }
+            Map<LocalDate, String> holidays = new LinkedHashMap<>();
+            for (Occurrence o : queryOccurrences(areas, from, to, holCats, "")) {
+                holidays.merge(o.date(), o.title(), (a, b) -> a + "; " + b);
+            }
+            int total = 0, weekends = 0, weekdayHolidays = 0, work = 0;
+            ArrayNode holList = KernelEvent.MAPPER.createArrayNode();
+            for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
+                total++;
+                DayOfWeek dow = d.getDayOfWeek();
+                if (dow == DayOfWeek.SATURDAY || dow == DayOfWeek.SUNDAY) {
+                    weekends++;
+                } else if (holidays.containsKey(d)) {
+                    weekdayHolidays++;
+                    ObjectNode h = KernelEvent.MAPPER.createObjectNode();
+                    h.put("date", d.toString());
+                    h.put("title", holidays.get(d));
+                    holList.add(h);
+                } else {
+                    work++;
+                }
+            }
+            ObjectNode res = KernelEvent.MAPPER.createObjectNode();
+            res.put("op", "count");
+            res.put("from", from.toString());
+            res.put("to", to.toString());
+            res.put("totalDays", total);
+            res.put("weekendDays", weekends);
+            res.put("holidayWeekdays", weekdayHolidays);
+            res.put("workdays", work);
+            res.set("holidays", holList);
+            return res;
+        }
+
+        // op == "add": advance (or rewind) N business days from 'from'
+        LocalDate from = in.hasNonNull("from") && !in.path("from").asText("").isBlank()
+                ? reqDate(in, "from") : LocalDate.now();
+        int days = ToolKit.optInt(in, "days", 0, -365, 365);
+        int dir = days >= 0 ? 1 : -1;
+        int remaining = Math.abs(days);
+        LocalDate windowStart = dir > 0 ? from : from.minusDays((long) remaining * 3 + 30);
+        LocalDate windowEnd = dir > 0 ? from.plusDays((long) remaining * 3 + 30) : from;
+        Map<LocalDate, String> holidays = new HashMap<>();
+        for (Occurrence o : queryOccurrences(areas, windowStart, windowEnd, holCats, "")) {
+            holidays.merge(o.date(), o.title(), (a, b) -> a + "; " + b);
+        }
+        LocalDate cur = from;
+        ArrayNode skipped = KernelEvent.MAPPER.createArrayNode();
+        while (remaining > 0) {
+            cur = cur.plusDays(dir);
+            DayOfWeek dow = cur.getDayOfWeek();
+            if (dow == DayOfWeek.SATURDAY || dow == DayOfWeek.SUNDAY) continue;
+            if (holidays.containsKey(cur)) {
+                ObjectNode h = KernelEvent.MAPPER.createObjectNode();
+                h.put("date", cur.toString());
+                h.put("title", holidays.get(cur));
+                skipped.add(h);
+                continue;
+            }
+            remaining--;
+        }
+        ObjectNode res = KernelEvent.MAPPER.createObjectNode();
+        res.put("op", "add");
+        res.put("from", from.toString());
+        res.put("days", days);
+        res.put("targetDate", cur.toString());
+        res.put("dayOfWeek", cur.getDayOfWeek().name());
+        res.set("skippedHolidays", skipped);
+        return res;
+    }
+
+    // ── Capability: local.calendar.export_ics ─────────────────────────────────
+
+    static Object exportIcs(JsonNode in, KernelEvent ev, OutputStream out) throws Exception {
+        AreaScope sc = scope(ev);
+        LocalDate from = reqDate(in, "from");
+        LocalDate to = reqDate(in, "to");
+        if (to.isBefore(from)) throw new IllegalArgumentException("to cannot be before from");
+        if (ChronoUnit.DAYS.between(from, to) > maxRangeDays()) {
+            throw new IllegalArgumentException("date range exceeds limit of " + maxRangeDays() + " days");
+        }
+        List<String> areas = sc.resolveReadAreas(ToolKit.optStr(in, "area", ""));
+        List<String> categories = parseCategories(ToolKit.optStr(in, "category", ""));
+        String query = ToolKit.optStr(in, "query", "").toLowerCase(Locale.ROOT);
+        String calName = ToolKit.optStr(in, "calendarName", "Kiwi Calendar");
+        String defaultFile = "calendario-" + from + "-a-" + to + ".ics";
+        String rawOut = ToolKit.optStr(in, "output", defaultFile);
+        if (!rawOut.toLowerCase(Locale.ROOT).endsWith(".ics")) rawOut += ".ics";
+        boolean announce = ToolKit.optBool(in, "announce", true);
+
+        List<Occurrence> occurrences = queryOccurrences(areas, from, to, categories, query);
+        String ics = renderIcs(calName, occurrences);
+        Path dest = Workspace.resolve(ToolKit.CURRENT_PAYLOAD.get(), rawOut);
+        Workspace.writeAtomic(dest, ics);
+        if (announce && out != null) {
+            String src = cfg != null && !cfg.id().isBlank() ? cfg.id() : "tool-calendar";
+            Workspace.announce(dest, ev, src, out);
+        }
+        ObjectNode res = KernelEvent.MAPPER.createObjectNode();
+        res.put("output", rawOut);
+        res.put("count", occurrences.size());
+        res.put("from", from.toString());
+        res.put("to", to.toString());
+        return res;
+    }
+
+    static String renderIcs(String calName, List<Occurrence> occurrences) {
+        String stamp = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC).format(Instant.now());
+        StringBuilder sb = new StringBuilder();
+        sb.append("BEGIN:VCALENDAR\r\n");
+        sb.append("VERSION:2.0\r\n");
+        sb.append("PRODID:-//MK8 Kiwi//tool-calendar//EN\r\n");
+        sb.append("X-WR-CALNAME:").append(escIcs(calName)).append("\r\n");
+        for (Occurrence o : occurrences) {
+            sb.append("BEGIN:VEVENT\r\n");
+            sb.append("UID:").append(o.id()).append("-").append(o.date()).append("@mk8.local\r\n");
+            sb.append("DTSTAMP:").append(stamp).append("\r\n");
+            if (o.allDay() || o.start() == null) {
+                sb.append("DTSTART;VALUE=DATE:").append(o.date().format(DateTimeFormatter.BASIC_ISO_DATE)).append("\r\n");
+                sb.append("DTEND;VALUE=DATE:").append(o.date().plusDays(1).format(DateTimeFormatter.BASIC_ISO_DATE)).append("\r\n");
+            } else {
+                String d = o.date().format(DateTimeFormatter.BASIC_ISO_DATE);
+                sb.append("DTSTART:").append(d).append("T").append(o.start().format(DateTimeFormatter.ofPattern("HHmmss"))).append("\r\n");
+                LocalTime e = o.end() != null ? o.end() : o.start().plusMinutes(30);
+                sb.append("DTEND:").append(d).append("T").append(e.format(DateTimeFormatter.ofPattern("HHmmss"))).append("\r\n");
+            }
+            sb.append("SUMMARY:").append(escIcs(o.title())).append("\r\n");
+            if (!o.category().isEmpty()) sb.append("CATEGORIES:").append(escIcs(o.category())).append("\r\n");
+            if (!o.location().isEmpty()) sb.append("LOCATION:").append(escIcs(o.location())).append("\r\n");
+            if (!o.notes().isEmpty()) sb.append("DESCRIPTION:").append(escIcs(o.notes())).append("\r\n");
+            sb.append("END:VEVENT\r\n");
+        }
+        sb.append("END:VCALENDAR\r\n");
+        return sb.toString();
+    }
+
+    static String escIcs(String s) {
+        return s == null ? "" : s.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\r\n", "\\n").replace("\n", "\\n");
     }
 
     // ── Capability: local.calendar.import_ics ─────────────────────────────────
@@ -712,6 +1085,8 @@ public class CalendarTool {
             return null;
         }
         String recurrence = "none";
+        int interval = 1;
+        String daysOfWeek = "";
         LocalDate until = null;
         if (!rrule.isBlank()) {
             for (String part : rrule.split(";")) {
@@ -719,12 +1094,16 @@ public class CalendarTool {
                 if (kv.length != 2) continue;
                 if ("FREQ".equalsIgnoreCase(kv[0]) && RECURRENCES.contains(kv[1].toLowerCase(Locale.ROOT))) {
                     recurrence = kv[1].toLowerCase(Locale.ROOT);
+                } else if ("INTERVAL".equalsIgnoreCase(kv[0])) {
+                    try { interval = Math.clamp(Integer.parseInt(kv[1].strip()), 1, 365); } catch (Exception ignored) {}
+                } else if ("BYDAY".equalsIgnoreCase(kv[0])) {
+                    try { daysOfWeek = normalizeDaysOfWeek(KernelEvent.MAPPER.getNodeFactory().textNode(kv[1])); } catch (Exception ignored) {}
                 } else if ("UNTIL".equalsIgnoreCase(kv[0]) && kv[1].length() >= 8) {
                     try { until = LocalDate.parse(kv[1].substring(0, 8), DateTimeFormatter.BASIC_ISO_DATE); } catch (Exception ignored) {}
                 }
             }
         }
-        return new EventInput(area, summary, date, start, end, allDay, category, recurrence, until, location, desc, source);
+        return new EventInput(area, summary, date, start, end, allDay, category, recurrence, interval, daysOfWeek, until, location, desc, source);
     }
 
     // ── SQL / JSON mapping ────────────────────────────────────────────────────
@@ -732,7 +1111,7 @@ public class CalendarTool {
     static StoredEvent loadById(Connection conn, String id) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement("""
                 SELECT id, area, title, event_date, start_time, end_time, all_day, category,
-                       recurrence, recurrence_until, location, notes, source
+                       recurrence, recurrence_interval, recurrence_days, recurrence_until, location, notes, source
                 FROM events WHERE id = ?""")) {
             ps.setString(1, id);
             try (ResultSet rs = ps.executeQuery()) {
@@ -755,6 +1134,8 @@ public class CalendarTool {
                 rs.getInt("all_day") != 0,
                 rs.getString("category"),
                 rs.getString("recurrence"),
+                Math.max(1, rs.getInt("recurrence_interval")),
+                rs.getString("recurrence_days") == null ? "" : rs.getString("recurrence_days"),
                 until == null || until.isBlank() ? null : LocalDate.parse(until),
                 rs.getString("location"),
                 rs.getString("notes"),
@@ -772,6 +1153,8 @@ public class CalendarTool {
         if (o.end() != null) n.put("endTime", o.end().format(TIME_FMT));
         n.put("category", o.category());
         n.put("recurrence", o.recurrence());
+        if (o.recurrenceInterval() > 1) n.put("interval", o.recurrenceInterval());
+        if (!o.recurrenceDays().isEmpty()) n.put("daysOfWeek", o.recurrenceDays());
         if (!o.location().isEmpty()) n.put("location", o.location());
         if (!o.notes().isEmpty()) n.put("notes", o.notes());
         if (!o.source().isEmpty()) n.put("source", o.source());

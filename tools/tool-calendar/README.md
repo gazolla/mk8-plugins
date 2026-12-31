@@ -11,9 +11,13 @@ Optional environment variable (also configurable in `plugin.json`):
 
 ## Capabilities
 
-- `local.calendar.add` — create a single event or an idempotent batch (`events: [...]`). Duplicate entries (`area`, `date`, `startTime`, `title`) are skipped automatically.
-- `local.calendar.list` — list events in a `[from, to]` date range with optional `area`, `category` and `query` filters, expanding recurrences and flagging timed conflicts.
-- `local.calendar.update` — edit an existing event by `id` within the caller's areas.
+- `local.calendar.add` — create a single event or an idempotent batch (`events: [...]`), with optional flexible recurrence (`daily`/`weekly`/`monthly`/`yearly`, `interval`, `daysOfWeek`, `recurrenceUntil`). Duplicate entries (`area`, `date`, `startTime`, `title`) are skipped automatically.
+- `local.calendar.list` — list events in a `[from, to]` date range with optional `area`, `category` (single or comma-separated, e.g. `holiday,optional_holiday`) and `query` filters, expanding recurrences and flagging timed conflicts.
+- `local.calendar.update` — edit an existing event by `id` within the caller's areas (including moving it to another area the caller has access to).
 - `local.calendar.delete` — delete an event by `id`, or delete a batch by `source` (optionally scoped by `year` and `area`).
 - `local.calendar.free` — compute free time windows per day in `[from, to]`, respecting timed events and skipping days marked as `holiday` by default.
-- `local.calendar.import_ics` — import `VEVENT` entries from a workspace `.ics` file into the caller's area.
+- `local.calendar.next` — return the next upcoming events/holidays with `daysUntil` countdown and `dayOfWeek`.
+- `local.calendar.workdays` — deterministic business-day calculator (`op: "count"` in `[from, to]`, or `op: "add"` N business days) skipping weekends and calendar holidays.
+- `local.calendar.import_ics` — import `VEVENT` entries from a workspace `.ics` file into the caller's area (including `INTERVAL` and `BYDAY`).
+- `local.calendar.export_ics` — export events in `[from, to]` to an RFC 5545 `.ics` file in the caller's workspace/area and announce it to chat.
+- `local.calendar.digest` — check today's (or next `daysAhead` days') events and publish `owner.notify` only when at least one matching event exists (silent on empty days — ideal for a single daily routine at `08:00` with zero LLM calls).

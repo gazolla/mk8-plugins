@@ -1,11 +1,11 @@
 {
   "id": "tool-calendar",
   "type": "tool",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "requires": {
     "platform": ">=1.0.4"
   },
-  "description": "Local SQLite calendar for Kiwi (zero external account): holidays, optional holidays, events, recurrences (daily/weekly/monthly/yearly), conflict detection, free-slot search, ICS import, and per-area isolation for family spaces.",
+  "description": "Local SQLite calendar for Kiwi (zero external account): holidays, optional holidays, events, flexible recurrences (daily/weekly/monthly/yearly with interval and daysOfWeek), conflict detection, free-slot search, upcoming countdown (next), deterministic business-day calculator (workdays), ICS import & export, silent daily digest notifications, and per-area isolation for family spaces.",
   "lifecycle": {
     "mode": "on-demand",
     "idleTimeoutSeconds": 300
@@ -38,9 +38,32 @@
       "tags": ["tool", "calendar", "schedule", "holidays", "sqlite"],
       "inputSchema": {
         "type": "object",
-        "optional": ["events", "title", "date", "startTime", "endTime", "allDay", "category", "recurrence", "recurrenceUntil", "location", "notes", "area", "source"],
+        "optional": ["events", "title", "date", "startTime", "endTime", "allDay", "category", "recurrence", "interval", "daysOfWeek", "recurrenceUntil", "location", "notes", "area", "source"],
         "properties": {
-          "events": { "type": "array", "description": "Optional batch of event objects (each with title, date, ...)" },
+          "events": {
+            "type": "array",
+            "description": "Optional batch of event objects (each with title and date) — use this to add many holidays/events in a single call",
+            "items": {
+              "type": "object",
+              "required": ["title", "date"],
+              "properties": {
+                "title": { "type": "string", "description": "Event or holiday title" },
+                "date": { "type": "string", "description": "Event date YYYY-MM-DD" },
+                "startTime": { "type": "string", "description": "Optional start time HH:mm" },
+                "endTime": { "type": "string", "description": "Optional end time HH:mm" },
+                "allDay": { "type": "boolean" },
+                "category": { "type": "string", "description": "holiday, optional_holiday, event, birthday, reminder" },
+                "recurrence": { "type": "string", "enum": ["none", "daily", "weekly", "monthly", "yearly"] },
+                "interval": { "type": "integer", "description": "Recurrence step (e.g. 2 for biweekly, default 1)" },
+                "daysOfWeek": { "type": "array", "items": { "type": "string" }, "description": "Weekdays for weekly recurrence (e.g. ['MON','WED','FRI'])" },
+                "recurrenceUntil": { "type": "string" },
+                "location": { "type": "string" },
+                "notes": { "type": "string" },
+                "area": { "type": "string" },
+                "source": { "type": "string" }
+              }
+            }
+          },
           "title": { "type": "string", "description": "Event or holiday title" },
           "date": { "type": "string", "description": "Event date in ISO format YYYY-MM-DD" },
           "startTime": { "type": "string", "description": "Optional start time HH:mm (sets allDay=false)" },
@@ -48,6 +71,8 @@
           "allDay": { "type": "boolean", "description": "True for all-day events/holidays (default true when startTime omitted)" },
           "category": { "type": "string", "description": "Category: holiday, optional_holiday, event, birthday, reminder" },
           "recurrence": { "type": "string", "enum": ["none", "daily", "weekly", "monthly", "yearly"] },
+          "interval": { "type": "integer", "description": "Recurrence interval (default 1; e.g. 2 for every 2 weeks)" },
+          "daysOfWeek": { "type": "array", "items": { "type": "string" }, "description": "Weekdays for weekly recurrence (e.g. ['MON','WED','FRI'])" },
           "recurrenceUntil": { "type": "string", "description": "Optional recurrence end date YYYY-MM-DD" },
           "location": { "type": "string" },
           "notes": { "type": "string" },
@@ -66,7 +91,7 @@
     },
     {
       "name": "local.calendar.list",
-      "description": "List local calendar events in a date range [from, to], expanding recurrences and flagging timed conflicts.",
+      "description": "List local calendar events in a date range [from, to], expanding recurrences and flagging timed conflicts. Omit category to include all categories (holiday, optional_holiday, event, birthday, reminder), or pass comma-separated categories such as 'holiday,optional_holiday'.",
       "version": "1.0.0",
       "triggerEvent": "capability.local.calendar.list",
       "replyEvent": "capability.result",
@@ -82,7 +107,7 @@
           "from": { "type": "string", "description": "Start date YYYY-MM-DD (inclusive)" },
           "to": { "type": "string", "description": "End date YYYY-MM-DD (inclusive)" },
           "area": { "type": "string", "description": "Optional area filter (defaults to all areas of caller)" },
-          "category": { "type": "string", "description": "Optional category filter (e.g. holiday, optional_holiday)" },
+          "category": { "type": "string", "description": "Optional category filter — single or comma-separated (e.g. 'holiday,optional_holiday'); omit for all categories" },
           "query": { "type": "string", "description": "Optional text filter across title, notes and location" }
         }
       },
@@ -97,7 +122,7 @@
     },
     {
       "name": "local.calendar.update",
-      "description": "Update an existing local calendar event by id (only within caller's areas).",
+      "description": "Update an existing local calendar event by id (only within caller's areas; may also move it to another area the caller has access to, e.g. 'familia').",
       "version": "1.0.0",
       "triggerEvent": "capability.local.calendar.update",
       "replyEvent": "capability.result",
@@ -105,9 +130,10 @@
       "inputSchema": {
         "type": "object",
         "required": ["id"],
-        "optional": ["title", "date", "startTime", "endTime", "allDay", "category", "recurrence", "recurrenceUntil", "location", "notes", "source"],
+        "optional": ["area", "title", "date", "startTime", "endTime", "allDay", "category", "recurrence", "interval", "daysOfWeek", "recurrenceUntil", "location", "notes", "source"],
         "properties": {
           "id": { "type": "string", "description": "Event id" },
+          "area": { "type": "string", "description": "Optional destination area within caller's areas (e.g. 'familia')" },
           "title": { "type": "string" },
           "date": { "type": "string" },
           "startTime": { "type": "string" },
@@ -115,6 +141,8 @@
           "allDay": { "type": "boolean" },
           "category": { "type": "string" },
           "recurrence": { "type": "string", "enum": ["none", "daily", "weekly", "monthly", "yearly"] },
+          "interval": { "type": "integer" },
+          "daysOfWeek": { "type": "array", "items": { "type": "string" } },
           "recurrenceUntil": { "type": "string" },
           "location": { "type": "string" },
           "notes": { "type": "string" },
@@ -215,6 +243,121 @@
       },
       "exclusive": false,
       "bidWeight": 1.0
+    },
+    {
+      "name": "local.calendar.digest",
+      "description": "Check today's (or next daysAhead days') events in the local SQLite calendar and publish an owner.notify alert ONLY when at least one matching event exists (silent on empty days). Ideal for a single daily routine at 08:00 with zero LLM cost.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.local.calendar.digest",
+      "replyEvent": "capability.result",
+      "tags": ["tool", "calendar", "schedule", "holidays", "notification"],
+      "inputSchema": {
+        "type": "object",
+        "optional": ["date", "daysAhead", "area", "category", "notify", "icon"],
+        "properties": {
+          "date": { "type": "string", "description": "Base date YYYY-MM-DD (default: today)" },
+          "daysAhead": { "type": "integer", "description": "Extra days ahead to include (0..30, default 0 = today only)" },
+          "area": { "type": "string", "description": "Optional area filter (also targets notification to that area when set)" },
+          "category": { "type": "string", "description": "Optional category filter — single or comma-separated (e.g. 'holiday,optional_holiday')" },
+          "notify": { "type": "boolean", "description": "Publish owner.notify when events exist (default true)" },
+          "icon": { "type": "string", "description": "Optional leading icon (default 📅)" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": { "type": "object" }
+        }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "local.calendar.export_ics",
+      "description": "Export calendar events in a date range [from, to] to an RFC 5545 iCalendar (.ics) file in the caller's workspace/area and optionally announce it to chat (so it arrives in Telegram/Discord ready to import on phone/Outlook/Google Calendar).",
+      "version": "1.0.0",
+      "triggerEvent": "capability.local.calendar.export_ics",
+      "replyEvent": "capability.result",
+      "tags": ["tool", "calendar", "schedule", "ics", "export"],
+      "inputSchema": {
+        "type": "object",
+        "required": ["from", "to"],
+        "optional": ["output", "area", "category", "query", "calendarName", "announce"],
+        "properties": {
+          "from": { "type": "string", "description": "Start date YYYY-MM-DD" },
+          "to": { "type": "string", "description": "End date YYYY-MM-DD" },
+          "output": { "type": "string", "description": "Output .ics workspace path (default calendario-<from>-a-<to>.ics)" },
+          "area": { "type": "string" },
+          "category": { "type": "string", "description": "Optional single or comma-separated category filter" },
+          "query": { "type": "string" },
+          "calendarName": { "type": "string", "description": "Calendar display name inside ICS (default Kiwi Calendar)" },
+          "announce": { "type": "boolean", "description": "Announce file to chat (default true)" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "local.calendar.next",
+      "description": "Return the next upcoming events/holidays starting from today (or 'from') with daysUntil countdown and dayOfWeek.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.local.calendar.next",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 60,
+      "tags": ["tool", "calendar", "schedule", "holidays"],
+      "inputSchema": {
+        "type": "object",
+        "optional": ["from", "area", "category", "query", "limit", "horizonDays"],
+        "properties": {
+          "from": { "type": "string", "description": "Start date YYYY-MM-DD (default: today)" },
+          "area": { "type": "string" },
+          "category": { "type": "string", "description": "Single or comma-separated categories (e.g. 'holiday,optional_holiday')" },
+          "query": { "type": "string" },
+          "limit": { "type": "integer", "description": "Max events to return (1..100, default 10)" },
+          "horizonDays": { "type": "integer", "description": "Search window in days (default 365)" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
+    },
+    {
+      "name": "local.calendar.workdays",
+      "description": "Deterministic business-day calculator using the calendar's holidays: op='count' counts workdays/weekends/holidays in [from, to]; op='add' advances or rewinds N business days from 'from' skipping weekends and holidays.",
+      "version": "1.0.0",
+      "triggerEvent": "capability.local.calendar.workdays",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 60,
+      "tags": ["tool", "calendar", "schedule", "holidays", "workdays"],
+      "inputSchema": {
+        "type": "object",
+        "optional": ["op", "from", "to", "days", "area", "includeOptionalHolidays"],
+        "properties": {
+          "op": { "type": "string", "enum": ["count", "add"], "description": "'count' workdays in [from, to] (default) or 'add' N business days" },
+          "from": { "type": "string", "description": "Start date YYYY-MM-DD (default today for op='add')" },
+          "to": { "type": "string", "description": "End date YYYY-MM-DD (required for op='count')" },
+          "days": { "type": "integer", "description": "Business days to add/subtract for op='add' (-365..365)" },
+          "area": { "type": "string" },
+          "includeOptionalHolidays": { "type": "boolean", "description": "Also skip optional_holiday dates (default false)" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": { "result": { "type": "object" } }
+      },
+      "exclusive": false,
+      "bidWeight": 1.0
     }
   ],
   "subscribes": [
@@ -224,13 +367,19 @@
     "capability.local.calendar.update",
     "capability.local.calendar.delete",
     "capability.local.calendar.free",
-    "capability.local.calendar.import_ics"
+    "capability.local.calendar.import_ics",
+    "capability.local.calendar.export_ics",
+    "capability.local.calendar.digest",
+    "capability.local.calendar.next",
+    "capability.local.calendar.workdays"
   ],
   "publishes": [
     "capability.register",
     "capability.result",
     "capability.error",
-    "capability.bid.response"
+    "capability.bid.response",
+    "owner.notify",
+    "workspace.file.updated"
   ],
   "launch": {
     "name": "Local Calendar",
