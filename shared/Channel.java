@@ -151,7 +151,8 @@ public final class Channel {
     volatile java.util.function.Predicate<String> privateConversationFilter = c -> c != null && !c.startsWith("-");
 
     /** A principal of the access policy, as far as this channel cares. */
-    record Principal(String id, String name, boolean notices, Set<String> conversations, List<String> sessions, Set<String> areas, String quiet) {
+    record Principal(String id, String name, boolean notices, boolean primary, String home,
+                     Set<String> conversations, List<String> sessions, Set<String> areas, String quiet) {
         boolean owns(String sessionId) { return covers(sessions, sessionId); }
     }
 
@@ -192,8 +193,9 @@ public final class Channel {
             Set<String> areas = new HashSet<>();
             n.path("areas").forEach(x -> areas.add(x.asText()));
             String pid = n.path("id").asText("");
-            list.add(new Principal(pid, n.path("name").asText(pid), n.path("notices").asBoolean(false), mine, sessions, Set.copyOf(areas),
-                    n.path("quiet").asText("")));
+            list.add(new Principal(pid, n.path("name").asText(pid), n.path("notices").asBoolean(false),
+                    n.path("primary").asBoolean(false), n.path("home").asText("").strip(),
+                    mine, sessions, Set.copyOf(areas), n.path("quiet").asText("")));
         }
         List<String> gone = new ArrayList<>();
         p.path("revokedSessions").forEach(x -> gone.add(x.asText()));
@@ -567,6 +569,98 @@ public final class Channel {
         }
         voiceMode.remove(conversation);
         prompt(conversation, user, "📷 (foto) " + said.strip() + (asked.isEmpty() ? "" : "\n\n" + asked));
+    }
+
+    static final java.util.regex.Pattern AREA_NAME = java.util.regex.Pattern.compile("[a-z0-9][a-z0-9_-]{0,63}");
+
+    /**
+     * Root folder where an uploaded file from {@code user} is stored so relative paths resolve
+     * inside her own area (FileSystemTool, PdfTool, CalendarTool): {@code workspaceRoot} when there
+     * is no policy or she is primary; {@code areasRoot/<home>} for a non-primary principal.
+     */
+    public Path uploadRoot(String user, Path workspaceRoot, Path areasRoot) {
+        Principal pr = principalOf(user);
+        if (pr == null || pr.primary() || pr.home().isBlank() || areasRoot == null) return workspaceRoot;
+        if (!AREA_NAME.matcher(pr.home()).matches())
+            throw new SecurityException("invalid home area name: " + pr.home());
+        return areasRoot.resolve(pr.home()).normalize();
+    }
+
+    /** Sanitizes an untrusted uploaded filename to a safe basename (no separators or leading dots). */
+    public static String safeFileName(String raw) {
+        String base = raw == null ? "" : raw.replace('\\', '/');
+        int slash = base.lastIndexOf('/');
+        if (slash >= 0) base = base.substring(slash + 1);
+        String clean = base.replaceAll("[^A-Za-z0-9._-]", "_").replaceAll("^[._]+", "");
+        return clean.isBlank() ? "file" : clean;
+    }
+
+    /** True when the uploaded file is an image by MIME type or extension. */
+    public static boolean isImageFile(Path file, String mimeType) {
+        if (mimeType != null && mimeType.toLowerCase(Locale.ROOT).startsWith("image/")) return true;
+        if (file == null || file.getFileName() == null) return false;
+        String n = file.getFileName().toString().toLowerCase(Locale.ROOT);
+        return n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png")
+                || n.endsWith(".webp") || n.endsWith(".gif");
+    }
+
+    /**
+     * An uploaded document/file: downloaded and saved under {@code root}, then sent as the user's
+     * prompt with its workspace-relative path (never a command and never a secret). When the file
+     * is an image and a {@link Describer} is wired, it is also described automatically without
+     * deleting the saved file (Option B). Same allow-list as {@link #inbound}.
+     */
+    public void document(String conversation, String user, String caption, String mimeType, Path root, Download download) {
+        if (!allowed(user)) { deny(conversation, user); return; }
+        if (hasPendingSecret(conversation)) {
+            surface.text(conversation, say("🔐 Send the secret as text (or /cancel); files are not accepted for secrets.",
+                    "🔐 Envie o segredo como texto (ou /cancel); arquivos não são aceitos para segredos."));
+            return;
+        }
+        String asked = caption == null ? "" : caption.strip();
+        Path saved = null;
+        String problem = null;
+        try {
+            saved = download.fetch();
+            if (saved == null) problem = say("I could not save the file.", "não consegui salvar o arquivo.");
+        } catch (Exception e) {
+            problem = say("I could not receive the file (", "não consegui receber o arquivo (") + e.getMessage() + ").";
+            System.err.println("[CHANNEL] document in " + conversation + " failed: " + e.getMessage());
+        }
+        if (problem != null) {
+            surface.idle(conversation);
+            surface.text(conversation, "📎 " + problem.substring(0, 1).toUpperCase(Locale.ROOT) + problem.substring(1));
+            return;
+        }
+        String rel;
+        if (root != null) {
+            Path normRoot = root.toAbsolutePath().normalize();
+            Path normSaved = saved.toAbsolutePath().normalize();
+            if (!normSaved.startsWith(normRoot)) {
+                surface.idle(conversation);
+                surface.text(conversation, "📎 " + say("File saved outside allowed workspace.", "Arquivo fora da pasta permitida."));
+                return;
+            }
+            rel = normRoot.relativize(normSaved).toString().replace('\\', '/');
+        } else {
+            rel = saved.getFileName().toString();
+        }
+        String description = null;
+        if (isImageFile(saved, mimeType) && describer != null) {
+            try {
+                String d = describer.describe(saved, "");
+                if (d != null && !d.isBlank()) description = d.strip();
+            } catch (Exception e) {
+                System.err.println("[CHANNEL] image document description in " + conversation + " failed: " + e.getMessage());
+            }
+        }
+        voiceMode.remove(conversation);
+        String mimeNote = (mimeType != null && !mimeType.isBlank()) ? " (" + mimeType.strip() + ")" : "";
+        StringBuilder body = new StringBuilder();
+        body.append(say("[Received file: " + rel + mimeNote + "]", "[Arquivo recebido: " + rel + mimeNote + "]"));
+        if (description != null) body.append("\n").append(say("📷 (image) ", "📷 (foto) ")).append(description);
+        if (!asked.isEmpty()) body.append("\n\n").append(asked);
+        prompt(conversation, user, body.toString());
     }
 
     /** A channel that receives voice messages turns them into text with {@code t}. */

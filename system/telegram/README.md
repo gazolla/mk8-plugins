@@ -50,7 +50,7 @@ still allows accounts without pairing. Existing installations keep working uncha
 | **Reactions** | 👀 when your message arrives, 👍 when the answer is ready. |
 | **Rich text** | Markdown becomes Telegram HTML: bold, italic, code blocks with a language, expandable quotes, aligned tables, safe links, custom animated emojis. Long answers are split at 4,000 characters without breaking tags. |
 | **Message effects** | 🎉 confetti, 🔥, ❤️, 👍 on celebratory answers, in private chats (`MK8_TELEGRAM_EFFECTS=false` turns them off). |
-| **Files** | Files Kiwi produces arrive as photos or documents. A chart or diagram (`.svg`, `.mmd`, `.vl.json`) arrives as its PNG, and a report (`.md`, `.html`) as a PDF plus the original, rendered by `tool.render`. |
+| **Files** | Files Kiwi produces arrive as photos or documents. A chart or diagram (`.svg`, `.mmd`, `.vl.json`) arrives as its PNG, and a report (`.md`, `.html`) as a PDF plus the original, rendered by `tool.render`. **Inbound documents** (PDF, TXT, MD, CSV, ICS, uncompressed images, etc., up to `maxDownloadMb`) are saved into your workspace (or your own `areas/<home>/` in `family`) under `telegram/<YYYY-MM-DD>/` and handed to the assistant; images sent as documents are preserved on disk and also described automatically via `tool-vision`. |
 | **Voice** | Voice notes and audio files (up to 10 minutes and Telegram's 20 MB) are transcribed by `tool.audio.transcribe` and answered like typed text. While you talk by voice, the answers come back as voice too (`tool.audio.speak`). |
 | **Secrets** | When Kiwi asks for a secret, your next message goes straight to the vault and is deleted from the chat. |
 | **Commands** | `/help`, `/reset` (new conversation), `/cancel`, `/pair`. |
@@ -89,6 +89,8 @@ still allows accounts without pairing. Existing installations keep working uncha
 |---|---|---|
 | `language` | `auto` | Language of the plugin's own lines (`pt` or `en`; `auto` follows the system). The assistant always answers in the user's language. |
 | `pairingMinutes` | `30` | How long a pairing code is valid. |
+| `maxDownloadMb` | `20` | Maximum inbound document size in MB (capped at Telegram's 20 MB Bot API limit). |
+| `blockedExtensions` | `.key, .pem, .db, .sqlite, .exe, .bat, .cmd, .ps1, .sh, .dll, .msi` | File extensions refused on upload (`.env` / `.env.*` are always blocked). |
 
 ## Install
 

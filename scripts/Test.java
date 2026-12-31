@@ -61,6 +61,10 @@ public class Test {
                 exitCode = Stage.runJbang(stage, "tests/GoogleCalendarTests.java");
             if (exitCode == 0 && (filter.isEmpty() || filter.contains("discord")))
                 exitCode = Stage.runJbang(stage, "tests/DiscordTests.java");
+            if (exitCode == 0 && (filter.isEmpty() || filter.contains("telegram")))
+                exitCode = Stage.runJbang(stage, "tests/TelegramUploadTests.java");
+            if (exitCode == 0 && (filter.isEmpty() || filter.containsAll(List.of("tool-calendar", "tool-pdf"))))
+                exitCode = Stage.runJbang(stage, "tests/CalendarToolTests.java");
             if (exitCode == 0 && (filter.isEmpty() || filter.containsAll(List.of("console", "telegram", "discord"))))
                 exitCode = Stage.runJbang(stage, "tests/ChannelLanguageTests.java");
             if (exitCode == 0 && (filter.isEmpty() || filter.containsAll(List.of("platform", "console", "telegram", "discord"))))

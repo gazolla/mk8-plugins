@@ -1,7 +1,7 @@
 {
   "id": "telegram",
   "type": "system",
-  "version": "1.3.6",
+  "version": "1.3.7",
   "requires": {
     "platform": ">=1.0.4"
   },
@@ -187,6 +187,20 @@
   "config": {
     "language": "auto",
     "pairingMinutes": 30,
+    "maxDownloadMb": 20,
+    "blockedExtensions": [
+      ".key",
+      ".pem",
+      ".db",
+      ".sqlite",
+      ".exe",
+      ".bat",
+      ".cmd",
+      ".ps1",
+      ".sh",
+      ".dll",
+      ".msi"
+    ],
     "commands": [
       { "name": "/builder", "capability": "system.platform.builder", "usage": { "en": "/builder", "pt": "/builder" }, "desc": { "en": "Open MK8Builder on the host machine", "pt": "Abre o MK8Builder na máquina local" } },
       { "name": "/restart", "aliases": ["/reiniciar"], "capability": "system.platform.restart", "argField": "force", "argType": "flag:force", "usage": { "en": "/restart [force]", "pt": "/reiniciar [force]" }, "desc": { "en": "Clean restart of Kiwi via Boot", "pt": "Reinicia o Kiwi de forma limpa via Boot" } },

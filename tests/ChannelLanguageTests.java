@@ -54,11 +54,13 @@ public class ChannelLanguageTests {
         now[0] = "voice, too long"; ch.voice("7", "7", "", 7200, () -> null);
         now[0] = "photo failed"; ch.photo("7", "7", "", () -> { throw new IllegalStateException("x"); });
         now[0] = "voice failed"; ch.voice("7", "7", "", 3, () -> { throw new IllegalStateException("x"); });
+        now[0] = "document failed"; ch.document("7", "7", "", "application/pdf", null, () -> { throw new IllegalStateException("x"); });
         String ask = "{\"key\":\"K\",\"sessionId\":\"tg-7\"}";
         ch.session("7");
         now[0] = "secret asked"; ch.handle(event("secret.elicit", ask, "tg-7"));
         now[0] = "secret by photo"; ch.photo("7", "7", "", () -> null);
         now[0] = "secret by voice"; ch.voice("7", "7", "", 3, () -> null);
+        now[0] = "secret by document"; ch.document("7", "7", "", "application/pdf", null, () -> null);
         now[0] = "secret cancelled"; ch.inbound("7", "7", "/cancel", null);
         ch.handle(event("secret.elicit", ask, "tg-7"));
         now[0] = "secret saved"; ch.inbound("7", "7", "v", null);

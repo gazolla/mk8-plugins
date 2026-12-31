@@ -206,6 +206,23 @@ public class TelegramPlugin {
         Channel.pt = pt;
         Channel.texts = c.path("texts");
         commandsConfig = c.path("commands");
+        if (c.has("maxDownloadMb")) {
+            int mb = c.path("maxDownloadMb").asInt(-1);
+            if (mb <= 0) throw new IllegalArgumentException("config.maxDownloadMb must be > 0");
+            maxDownloadBytes = Math.min(mb, 20) * 1024L * 1024L;
+        } else {
+            maxDownloadBytes = MAX_DOWNLOAD;
+        }
+        if (c.has("blockedExtensions") && c.path("blockedExtensions").isArray()) {
+            Set<String> blocked = new LinkedHashSet<>(ALWAYS_BLOCKED_EXTENSIONS);
+            c.path("blockedExtensions").forEach(n -> {
+                String ext = n.asText("").strip().toLowerCase(Locale.ROOT);
+                if (!ext.isEmpty()) blocked.add(ext.startsWith(".") ? ext : "." + ext);
+            });
+            blockedExtensions = Set.copyOf(blocked);
+        } else {
+            blockedExtensions = DEFAULT_BLOCKED_EXTENSIONS;
+        }
     }
 
     static String dashboardUrl() {
@@ -463,6 +480,7 @@ public class TelegramPlugin {
             if (msg.text() == null) {
                 if (msg.voice() != null || msg.audio() != null) handleVoice(msg);
                 else if (msg.photo() != null && msg.photo().length > 0) handlePhoto(msg);
+                else if (msg.document() != null) handleDocument(msg);
                 return;
             }
             long chatId = msg.chat().id();
@@ -522,6 +540,33 @@ public class TelegramPlugin {
 
     /** Bots download files of at most 20 MB (getFile). */
     static final long MAX_DOWNLOAD = 20L * 1024 * 1024;
+    static final Set<String> ALWAYS_BLOCKED_EXTENSIONS = Set.of(".key", ".pem", ".db", ".sqlite");
+    static final Set<String> DEFAULT_BLOCKED_EXTENSIONS = Set.of(
+            ".key", ".pem", ".db", ".sqlite", ".exe", ".bat", ".cmd", ".ps1", ".sh", ".dll", ".msi");
+    static volatile long maxDownloadBytes = MAX_DOWNLOAD;
+    static volatile Set<String> blockedExtensions = DEFAULT_BLOCKED_EXTENSIONS;
+
+    /** Fails closed on blocked/secret filenames or files exceeding {@link #maxDownloadBytes}. */
+    static void validateDocument(String fileName, Long fileSize) {
+        String raw = fileName == null ? "" : fileName.replace('\\', '/');
+        int slash = raw.lastIndexOf('/');
+        String base = (slash >= 0 ? raw.substring(slash + 1) : raw).strip().toLowerCase(Locale.ROOT);
+        if (base.equals(".env") || base.startsWith(".env.")) {
+            throw new SecurityException(Channel.say("file type not allowed: ", "tipo de arquivo não permitido: ") + base);
+        }
+        for (String ext : blockedExtensions) {
+            if (base.endsWith(ext)) {
+                throw new SecurityException(Channel.say("file type not allowed: ", "tipo de arquivo não permitido: ") + ext);
+            }
+        }
+        long limit = maxDownloadBytes;
+        if (fileSize != null && fileSize > limit) {
+            long mb = Math.max(1, fileSize / (1024 * 1024));
+            long limMb = Math.max(1, limit / (1024 * 1024));
+            throw new IllegalStateException(Channel.say("a file of " + mb + " MB; limit is " + limMb + " MB",
+                    "arquivo de " + mb + " MB; o limite é " + limMb + " MB"));
+        }
+    }
 
     /**
      * A voice note or an audio file: the channel transcribes it (helpers/Channel.java, Voice) and it
@@ -597,6 +642,48 @@ public class TelegramPlugin {
             return f;
         });
         log("→ photo chatId=" + chatId);
+    }
+
+    /**
+     * A document/file (PDF, TXT, MD, CSV, ICS, uncompressed image, etc.): downloaded into the
+     * caller's area (files/telegram/<date>/ or areas/<home>/telegram/<date>/) and sent to the
+     * assistant as a relative path; images sent as documents are also described automatically
+     * without deleting the saved file (Channel.document).
+     */
+    static void handleDocument(Message msg) {
+        long chatId = msg.chat().id();
+        long userId = msg.from() != null ? msg.from().id() : chatId;
+        String caption = msg.caption() == null ? "" : msg.caption().strip();
+        if (chatId < 0) {
+            caption = called(msg, caption);
+            if (caption == null) return;
+            if (caption.equals("?")) caption = "";
+        }
+        if (!channel.allowed(String.valueOf(userId))) {
+            if (chatId > 0) stranger(chatId, userId);
+            return;
+        }
+        lastUserMsgId.put(chatId, msg.messageId());
+        reactAsync(chatId, msg.messageId(), "👀");
+        startTypingLoop(chatId);
+        var doc = msg.document();
+        String safeName = Channel.safeFileName(doc.fileName());
+        Path root = channel.uploadRoot(String.valueOf(userId), Workspace.ROOT, Workspace.AREAS_ROOT);
+        channel.document(String.valueOf(chatId), String.valueOf(userId), caption, doc.mimeType(), root, () -> {
+            validateDocument(doc.fileName(), doc.fileSize());
+            validateDocument(safeName, doc.fileSize());
+            var got = bot.execute(new GetFile(doc.fileId()));
+            if (!got.isOk() || got.file() == null)
+                throw new IllegalStateException(Channel.say("Telegram did not deliver the file: ", "o Telegram não entregou o arquivo: ") + got.description());
+            byte[] bytes = bot.getFileContent(got.file());
+            validateDocument(safeName, (long) bytes.length);
+            Path dir = root.resolve("telegram").resolve(java.time.LocalDate.now().toString());
+            Files.createDirectories(dir);
+            Path f = SafePath.resolveWithin(dir, chatId + "-" + msg.messageId() + "-" + safeName);
+            Files.write(f, bytes);
+            return f;
+        });
+        log("→ document chatId=" + chatId + " " + safeName);
     }
 
     // ── system.telegram.send capability ───────────────────────────────────────
