@@ -1,0 +1,17 @@
+{
+  "cases": [
+    {
+      "capability": "home.list",
+      "input": {},
+      "contains": ["maintenance", "warranties", "facts"],
+      "timeoutSec": 20
+    },
+    {
+      "capability": "home.maint.add",
+      "input": { "what": "Filtro" },
+      "error": true,
+      "contains": ["everyMonths"],
+      "timeoutSec": 20
+    }
+  ]
+}

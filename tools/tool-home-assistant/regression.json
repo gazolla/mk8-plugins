@@ -1,0 +1,18 @@
+{
+  "cases": [
+    {
+      "capability": "tool.ha.call",
+      "input": { "domain": "lock", "service": "unlock", "entityId": "lock.front" },
+      "error": true,
+      "contains": ["tool.ha.critical"],
+      "timeoutSec": 20
+    },
+    {
+      "capability": "tool.ha.states",
+      "input": {},
+      "error": true,
+      "contains": ["HA_BASE_URL"],
+      "timeoutSec": 20
+    }
+  ]
+}

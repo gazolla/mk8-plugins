@@ -23,11 +23,13 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 /**
- * ListsTool — lists anyone can read: shopping, pantry, "where is it?", gift ideas, menus.
+ * ListsTool — lists anyone can read: shopping (optionally grouped by aisle/section), pantry,
+ * "where is it?", gift ideas, menus.
  *
  * A list is a Markdown file, listas/<name>.md, in the area of whoever asks (no stamp: the
- * workspace): "- [ ] leite — Ana, 15/12" open, "- [x] …" done. "<area>:<name>" is a list of
- * another of her areas (a space). Other lines of the file are kept as they are.
+ * workspace): "- [ ] leite — Ana, 15/12" open, "- [x] …" done. Optional "## <Section>" headings
+ * group items by aisle or category. "<area>:<name>" is a list of another of her areas (a space).
+ * Other lines of the file are kept as they are.
  */
 public class ListsTool {
 
@@ -71,7 +73,8 @@ public class ListsTool {
             case "capability.lists.add"    -> change(payload, in, Op.ADD);
             case "capability.lists.done"   -> change(payload, in, Op.DONE);
             case "capability.lists.remove" -> change(payload, in, Op.REMOVE);
-            case "capability.lists.show"   -> in.path("list").asText("").isBlank() ? names(payload) : show(payload, in.path("list").asText());
+            case "capability.lists.show"   -> in.path("list").asText("").isBlank()
+                    ? names(payload) : show(payload, in.path("list").asText(), in.path("grouped").asBoolean(false));
             case "capability.lists.find"   -> find(payload, in.path("query").asText(""));
             default -> throw new IllegalArgumentException("unknown capability " + capability);
         };
@@ -79,7 +82,8 @@ public class ListsTool {
 
     // ── The file of a list ──────────────────────────────────────────────────────
 
-    record Item(String text, boolean done, String rest) {
+    record Item(String text, boolean done, String rest, String section) {
+        Item(String text, boolean done, String rest) { this(text, done, rest, ""); }
         String line() { return "- [" + (done ? "x" : " ") + "] " + text + rest; }
     }
 
@@ -102,19 +106,65 @@ public class ListsTool {
         return t.replaceAll("-{2,}", "-").replaceAll("^-|-$", "");
     }
 
-    /** For comparing items: no case, no accents, single spaces. */
+    /** For comparing items and sections: no case, no accents, single spaces. */
     static String key(String s) {
         return Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT)
                 .replaceAll("\\s+", " ").strip();
     }
 
-    static Item parse(String line) {
+    static String cleanSection(String raw) {
+        if (raw == null) return "";
+        String s = raw.replaceAll("[\\p{Cntrl}]", " ").replaceAll("\\s+", " ").strip();
+        if (s.length() > 60) throw new IllegalArgumentException("section must be at most 60 characters");
+        return s;
+    }
+
+    static String sectionOf(String line) {
+        String l = line.strip();
+        return l.startsWith("## ") ? l.substring(3).strip() : null;
+    }
+
+    static Item parse(String line) { return parse(line, ""); }
+
+    static Item parse(String line, String section) {
         String l = line.strip();
         if (!(l.startsWith("- [ ] ") || l.startsWith("- [x] ") || l.startsWith("- [X] "))) return null;
         String body = l.substring(6);
         int dash = body.indexOf(" — ");
-        return dash < 0 ? new Item(body.strip(), l.charAt(3) != ' ', "")
-                : new Item(body.substring(0, dash).strip(), l.charAt(3) != ' ', body.substring(dash));
+        return dash < 0 ? new Item(body.strip(), l.charAt(3) != ' ', "", section)
+                : new Item(body.substring(0, dash).strip(), l.charAt(3) != ' ', body.substring(dash), section);
+    }
+
+    /** Inserts an unsectioned line before the first "## " heading (or at the end if none). */
+    static void insertUnsectioned(List<String> lines, String line) {
+        int firstSec = -1;
+        for (int i = 0; i < lines.size(); i++) {
+            if (sectionOf(lines.get(i)) != null) { firstSec = i; break; }
+        }
+        if (firstSec < 0) { lines.add(line); return; }
+        int pos = firstSec;
+        while (pos > 0 && lines.get(pos - 1).isBlank()) pos--;
+        lines.add(pos, line);
+    }
+
+    /** Inserts {@code line} at the end of section {@code section} (creating "## <section>" when absent). */
+    static void insertInSection(List<String> lines, String section, String line) {
+        String want = key(section);
+        int headerAt = -1;
+        for (int i = 0; i < lines.size(); i++) {
+            String h = sectionOf(lines.get(i));
+            if (h != null && key(h).equals(want)) { headerAt = i; break; }
+        }
+        if (headerAt < 0) {
+            if (!lines.isEmpty() && !lines.get(lines.size() - 1).isBlank()) lines.add("");
+            lines.add("## " + section);
+            lines.add(line);
+            return;
+        }
+        int end = headerAt + 1;
+        while (end < lines.size() && sectionOf(lines.get(end)) == null) end++;
+        while (end > headerAt + 1 && lines.get(end - 1).isBlank()) end--;
+        lines.add(end, line);
     }
 
     enum Op { ADD, DONE, REMOVE }
@@ -128,6 +178,7 @@ public class ListsTool {
         JsonNode who = Workspace.principal(payload);
         String by = who == null ? "" : who.path("name").asText(who.path("id").asText(""));
         String note = in.path("note").asText("").strip();
+        String section = cleanSection(in.path("section").asText(""));
         List<String> changed = new ArrayList<>(), unchanged = new ArrayList<>();
         synchronized (Workspace.lockOf(p.file())) {
             List<String> lines = Files.exists(p.file()) ? new ArrayList<>(Files.readAllLines(p.file())) : new ArrayList<>();
@@ -144,8 +195,16 @@ public class ListsTool {
                         if (it != null && !it.done()) { unchanged.add(a); continue; }
                         String rest = " — " + (note.isEmpty() ? "" : note + " · ")
                                 + (by.isEmpty() ? "" : by + ", ") + today.get().format(DateTimeFormatter.ofPattern("dd/MM"));
-                        Item fresh = new Item(a, false, rest);
-                        if (at < 0) lines.add(fresh.line()); else lines.set(at, fresh.line());   // bought again: open again
+                        Item fresh = new Item(a, false, rest, section);
+                        if (at < 0) {
+                            if (section.isEmpty()) insertUnsectioned(lines, fresh.line());
+                            else insertInSection(lines, section, fresh.line());
+                        } else if (!section.isEmpty()) {
+                            lines.remove(at);
+                            insertInSection(lines, section, fresh.line());
+                        } else {
+                            lines.set(at, fresh.line());   // bought again: open again
+                        }
                         changed.add(a);
                     }
                     case DONE -> {
@@ -166,25 +225,46 @@ public class ListsTool {
         r.put("list", p.label());
         r.put(switch (op) { case ADD -> "added"; case DONE -> "done"; case REMOVE -> "removed"; }, changed);
         if (!unchanged.isEmpty()) r.put(switch (op) { case ADD -> "alreadyThere"; default -> "notFound"; }, unchanged);
+        if (op == Op.ADD && !section.isEmpty()) r.put("section", section);
         r.put("open", items(p.file()).stream().filter(i -> !i.done()).count());
         return r;
     }
 
     static List<Item> items(Path file) throws IOException {
         List<Item> l = new ArrayList<>();
-        if (Files.exists(file)) for (String line : Files.readAllLines(file)) { Item i = parse(line); if (i != null) l.add(i); }
+        String sec = "";
+        if (Files.exists(file)) for (String line : Files.readAllLines(file)) {
+            String h = sectionOf(line);
+            if (h != null) { sec = h; continue; }
+            Item i = parse(line, sec);
+            if (i != null) l.add(i);
+        }
         return l;
     }
 
-    static Map<String, Object> show(JsonNode payload, String list) throws IOException {
+    static Map<String, Object> show(JsonNode payload, String list) throws IOException { return show(payload, list, false); }
+
+    static Map<String, Object> show(JsonNode payload, String list, boolean grouped) throws IOException {
         Place p = place(payload, list);
         if (!Files.exists(p.file())) throw new IllegalArgumentException("there is no list '" + p.label() + "' (lists.show with no list names them)");
         List<Item> all = items(p.file());
         List<String> open = new ArrayList<>(), done = new ArrayList<>();
-        for (Item i : all) (i.done() ? done : open).add(i.text() + i.rest());
+        Map<String, List<String>> bySection = new LinkedHashMap<>();
+        for (Item i : all) {
+            String label = i.text() + i.rest();
+            if (i.done()) done.add(label);
+            else {
+                open.add(label);
+                if (grouped && open.size() <= SHOWN) {
+                    String sec = i.section().isBlank() ? "geral" : i.section();
+                    bySection.computeIfAbsent(sec, k -> new ArrayList<>()).add(label);
+                }
+            }
+        }
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("list", p.label());
         r.put("open", open.size() > SHOWN ? open.subList(0, SHOWN) : open);
+        if (grouped) r.put("bySection", bySection);
         r.put("done", done.size() > SHOWN / 4 ? done.subList(done.size() - SHOWN / 4, done.size()) : done);
         if (open.size() > SHOWN) r.put("moreOpen", open.size() - SHOWN);
         return r;
@@ -228,8 +308,14 @@ public class ListsTool {
         for (Object o : (List<?>) names(payload).get("lists")) {
             String list = (String) ((Map<?, ?>) o).get("list");
             for (Item i : items(place(payload, list).file()))
-                if (key(i.text() + i.rest()).contains(q))
-                    found.add(Map.of("list", list, "item", i.text() + i.rest(), "done", i.done()));
+                if (key(i.text() + i.rest() + " " + i.section()).contains(q)) {
+                    Map<String, Object> hit = new LinkedHashMap<>();
+                    hit.put("list", list);
+                    if (!i.section().isBlank()) hit.put("section", i.section());
+                    hit.put("item", i.text() + i.rest());
+                    hit.put("done", i.done());
+                    found.add(hit);
+                }
         }
         return Map.of("query", query, "found", found);
     }

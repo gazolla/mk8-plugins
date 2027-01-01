@@ -1,0 +1,17 @@
+{
+  "cases": [
+    {
+      "capability": "finance.list",
+      "input": {},
+      "contains": ["expenses", "bills", "subscriptions"],
+      "timeoutSec": 20
+    },
+    {
+      "capability": "finance.expense.add",
+      "input": { "description": "Teste", "amount": 0 },
+      "error": true,
+      "contains": ["amount"],
+      "timeoutSec": 20
+    }
+  ]
+}

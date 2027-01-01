@@ -34,15 +34,21 @@ import java.util.*;
 
 final class Household {
 
-    static final String ADMIN = "admin", MEMBER = "member", CHILD = "child", FAMILY = "familia";
+    static final String ADMIN = "admin", MEMBER = "member", CHILD = "child", GUEST = "guest", FAMILY = "familia";
 
-    // What a child gets by default (plugin.json "config": childQuiet, childDeny, childGuidance).
+    // What a child gets by default (plugin.json "config": childQuiet, childDeny, childGuidance, childTutorGuidance).
     static volatile String childQuiet = "21:00-07:00";
     static volatile List<String> childDeny = List.of("external");
     static volatile String childGuidance = "Você está falando com {nome}, uma criança{idade}. Use linguagem simples e carinhosa, "
             + "adequada à idade; nada de conteúdo adulto, violento ou assustador. Não peça nem guarde dados pessoais "
             + "(endereço, escola, telefone, fotos). Em assunto sério — saúde, medo, alguém que a incomoda — acolha e "
             + "sugira falar com {responsaveis}. Nunca proponha segredos.";
+    static volatile String childTutorGuidance = "When helping with schoolwork or homework, act as a patient Socratic tutor adapted to her age: "
+            + "ask guiding questions, explain concepts with simple examples, and let her arrive at the final answer instead of solving exercises outright.";
+    static volatile int guestDefaultHours = 72;
+    static volatile int guestMaxHours = 720;
+    static volatile List<String> guestDeny = List.of("external");
+    static volatile java.util.function.Supplier<java.time.Instant> clock = java.time.Instant::now;
     /** Optional alias map loaded from plugin.json "config.relationAliases" (e.g. pai -> dad, filho -> son). */
     static volatile Map<String, String> relationAliases = Map.of();
     static final java.util.regex.Pattern QUIET = java.util.regex.Pattern.compile("([01]\\d|2[0-3]):[0-5]\\d-([01]\\d|2[0-3]):[0-5]\\d");
@@ -53,6 +59,28 @@ final class Household {
         if (p == null) return false;
         String r = p.path("role").asText();
         return CHILD.equals(r) || "crianca".equals(r);
+    }
+
+    static boolean guest(JsonNode p) {
+        if (p == null) return false;
+        String r = p.path("role").asText();
+        return GUEST.equals(r) || "convidado".equals(r) || "visita".equals(r);
+    }
+
+    /** Fail-safe: a guest without a valid future expiresAt is expired. */
+    static boolean expired(JsonNode p, java.time.Instant now) {
+        if (!guest(p)) return false;
+        String exp = p.path("expiresAt").asText("").strip();
+        if (exp.isEmpty()) return true;
+        try { return !java.time.Instant.parse(exp).isAfter(now); }
+        catch (Exception e) { return true; }
+    }
+
+    static int guestHours(JsonNode in) {
+        int h = in.hasNonNull("expiresHours") ? in.path("expiresHours").asInt(-1) : guestDefaultHours;
+        if (h <= 0 || h > guestMaxHours)
+            throw new IllegalArgumentException("expiresHours must be between 1 and " + guestMaxHours);
+        return h;
     }
     static final java.util.regex.Pattern ACCOUNT = java.util.regex.Pattern.compile("[a-z][a-z0-9-]*:[A-Za-z0-9_.@-]+");
 
@@ -129,9 +157,17 @@ final class Household {
      * access.policy: admins may call guarded capabilities and get the system's notices; each
      * principal's home is her own area and her areas are it plus her spaces.
      */
-    static Map<String, Object> policy(ObjectNode root) {
+    static Map<String, Object> policy(ObjectNode root) { return policy(root, clock.get()); }
+
+    static Map<String, Object> policy(ObjectNode root, java.time.Instant now) {
         List<Map<String, Object>> principals = new ArrayList<>();
+        ArrayNode revokedAccounts = KernelEvent.MAPPER.createArrayNode();
+        if (root.path("revoked").isArray()) root.path("revoked").forEach(revokedAccounts::add);
         for (JsonNode p : root.path("people")) {
+            if (expired(p, now)) {
+                p.path("accounts").forEach(revokedAccounts::add);
+                continue;
+            }
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", id(p));
             m.put("name", p.path("name").asText(id(p)));
@@ -147,10 +183,14 @@ final class Household {
             String rel = p.path("relation").asText("");
             if (!rel.isBlank()) m.put("relation", rel);
             if (child(p)) limits(root, p, m);
+            if (guest(p)) {
+                m.put("deny", p.has("deny") ? strings(p.path("deny")) : guestDeny);
+                m.put("expiresAt", p.path("expiresAt").asText(""));
+            }
             principals.add(m);
         }
         ObjectNode gone = KernelEvent.MAPPER.createObjectNode();
-        gone.set("accounts", root.path("revoked").isArray() ? root.get("revoked") : KernelEvent.MAPPER.createArrayNode());
+        gone.set("accounts", revokedAccounts);
         List<Map<String, Object>> groups = new ArrayList<>();             // a group conversation tied to a space
         root.path("groups").fields().forEachRemaining(g -> {
             int colon = g.getKey().indexOf(':');
@@ -176,7 +216,10 @@ final class Household {
             if (!p.path("born").asText("").isBlank())
                 age = " de " + java.time.Period.between(java.time.LocalDate.parse(p.path("born").asText()), java.time.LocalDate.now()).getYears() + " anos";
         } catch (Exception ignored) {}
-        m.put("guidance", childGuidance.replace("{nome}", p.path("name").asText(id(p))).replace("{idade}", age).replace("{responsaveis}", who));
+        String g = childGuidance.replace("{nome}", p.path("name").asText(id(p))).replace("{idade}", age).replace("{responsaveis}", who);
+        if (p.path("tutorMode").asBoolean(false) && childTutorGuidance != null && !childTutorGuidance.isBlank())
+            g = g + " " + childTutorGuidance;
+        m.put("guidance", g);
         m.put("denyNote", "peça para " + who);
     }
 
@@ -197,11 +240,11 @@ final class Household {
         return false;
     }
 
-    /** person.update's child fields (quiet, deny, guardians, born); "" clears one back to the default. */
+    /** person.update's child fields (quiet, deny, guardians, born, tutorMode); "" clears one back to the default. */
     static void childFields(ObjectNode root, ObjectNode p, JsonNode in) {
-        boolean any = in.has("quiet") || in.has("deny") || in.has("guardians") || in.has("born");
+        boolean any = in.has("quiet") || in.has("deny") || in.has("guardians") || in.has("born") || in.has("tutorMode");
         if (!any) return;
-        if (!child(p)) throw new IllegalArgumentException("quiet, deny, guardians and born are for a child (role crianca)");
+        if (!child(p)) throw new IllegalArgumentException("quiet, deny, guardians, born and tutorMode are for a child (role child)");
         if (in.has("quiet")) {
             String q = in.path("quiet").asText("").strip();
             if (q.isEmpty()) p.remove("quiet");
@@ -238,6 +281,10 @@ final class Household {
                 p.put("born", b);
             }
         }
+        if (in.has("tutorMode")) {
+            if (in.path("tutorMode").asBoolean(false)) p.put("tutorMode", true);
+            else p.remove("tutorMode");
+        }
     }
 
     // ── Capabilities ──────────────────────────────────────────────────────────
@@ -258,6 +305,10 @@ final class Household {
             m.put("role", p.path("role").asText());
             String rel = p.path("relation").asText("");
             if (!rel.isBlank()) m.put("relation", rel);
+            if (guest(p)) {
+                m.put("expiresAt", p.path("expiresAt").asText(""));
+                m.put("expired", expired(p, clock.get()));
+            }
             if (all || self) {
                 m.put("accounts", strings(p.path("accounts")));
                 m.put("spaces", spacesOf(root, id(p)));
@@ -300,6 +351,7 @@ final class Household {
         p.put("name", name);
         p.put("role", role);
         if (!rel.isEmpty()) p.put("relation", rel);
+        if (GUEST.equals(role)) p.put("expiresAt", clock.get().plus(java.time.Duration.ofHours(guestHours(in))).toString());
         p.putArray("accounts").add(account);
         unrevoke(root, account);
         ObjectNode spaces = (ObjectNode) root.get("spaces");
@@ -312,6 +364,7 @@ final class Household {
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("added", id); res.put("name", name); res.put("role", role);
         if (!rel.isEmpty()) res.put("relation", rel);
+        if (GUEST.equals(role)) res.put("expiresAt", p.path("expiresAt").asText());
         res.put("channel", account); res.put("spaces", List.of(FAMILY));
         return res;
     }
@@ -343,6 +396,7 @@ final class Household {
         ObjectNode inv = invites.addObject();
         String expires = now.plus(java.time.Duration.ofHours(INVITE_HOURS)).toString();
         inv.put("code", code.toString()).put("name", name).put("role", role).put("expires", expires);
+        if (GUEST.equals(role)) inv.put("expiresHours", guestHours(in));
         if (!rel.isEmpty()) inv.put("relation", rel);
         if (by != null) inv.put("by", by);
         spaces.forEach(inv.putArray("spaces")::add);
@@ -374,7 +428,13 @@ final class Household {
         String base = slug(name).isEmpty() ? "pessoa" : slug(name), id = base;
         for (int n = 2; find(root, id) != null; n++) id = base + "-" + n;
         ObjectNode p = ((ArrayNode) root.get("people")).addObject();
-        p.put("id", id).put("name", name).put("role", role(inv.path("role").asText(MEMBER)));
+        String joinedRole = role(inv.path("role").asText(MEMBER));
+        p.put("id", id).put("name", name).put("role", joinedRole);
+        if (GUEST.equals(joinedRole)) {
+            int hrs = inv.path("expiresHours").asInt(guestDefaultHours);
+            if (hrs <= 0 || hrs > guestMaxHours) hrs = guestDefaultHours;
+            p.put("expiresAt", now.plus(java.time.Duration.ofHours(hrs)).toString());
+        }
         String rel = inv.path("relation").asText("").strip();
         if (!rel.isEmpty()) p.put("relation", relation(rel));
         p.putArray("accounts").add(account);
@@ -441,6 +501,12 @@ final class Household {
             if (rel.isEmpty()) p.remove("relation"); else p.put("relation", rel);
         }
         childFields(root, p, in);
+        if (in.has("expiresHours")) {
+            if (!guest(p)) throw new IllegalArgumentException("expiresHours is for a guest (role guest)");
+            p.put("expiresAt", clock.get().plus(java.time.Duration.ofHours(guestHours(in))).toString());
+        } else if (guest(p) && p.path("expiresAt").asText("").isBlank()) {
+            p.put("expiresAt", clock.get().plus(java.time.Duration.ofHours(guestDefaultHours)).toString());
+        }
         ArrayNode acc = (ArrayNode) p.path("accounts");
         String add = in.path("addChannel").asText("").strip(), remove = in.path("removeChannel").asText("").strip();
         if (!add.isEmpty()) {
@@ -459,7 +525,9 @@ final class Household {
             r.put("quiet", lim.getOrDefault("quiet", "-"));
             r.put("deny", lim.get("deny"));
             r.put("guardians", guardians(root, p));
+            r.put("tutorMode", p.path("tutorMode").asBoolean(false));
         }
+        if (guest(p)) r.put("expiresAt", p.path("expiresAt").asText(""));
         return r;
     }
 
@@ -604,7 +672,8 @@ final class Household {
         if (v.equals(MEMBER) || v.equals("membro")) return MEMBER;
         if (v.equals(ADMIN)) return ADMIN;
         if (v.equals(CHILD) || v.equals("crianca") || v.equals("criança")) return CHILD;
-        throw new IllegalArgumentException("role is admin, member or child");
+        if (v.equals(GUEST) || v.equals("convidado") || v.equals("visita")) return GUEST;
+        throw new IllegalArgumentException("role is admin, member, child or guest");
     }
 
     static int admins(ObjectNode root) {
