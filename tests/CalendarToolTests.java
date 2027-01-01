@@ -330,6 +330,41 @@ public class CalendarToolTests {
                                 && addEvItems.path("properties").has("title")
                                 && addEvItems.path("properties").has("date"), addEvItems);
 
+                // Regression: every capability property (and object items) must have a non-empty description,
+                // and every 'area' property must clarify it is NOT a country/region.
+                List<String> missingDesc = new ArrayList<>();
+                List<String> unclearArea = new ArrayList<>();
+                for (JsonNode cap : manifest.path("capabilities")) {
+                    String capName = cap.path("name").asText("?");
+                    var props = cap.path("inputSchema").path("properties");
+                    var fields = props.fields();
+                    while (fields.hasNext()) {
+                        var entry = fields.next();
+                        String k = entry.getKey();
+                        JsonNode v = entry.getValue();
+                        String d = v.path("description").asText("").strip();
+                        if (d.isEmpty()) missingDesc.add(capName + "." + k);
+                        if ("area".equals(k) && !d.toLowerCase(Locale.ROOT).contains("never a country")) {
+                            unclearArea.add(capName + ".area");
+                        }
+                        JsonNode itemProps = v.path("items").path("properties");
+                        if (itemProps.isObject()) {
+                            var itFields = itemProps.fields();
+                            while (itFields.hasNext()) {
+                                var ie = itFields.next();
+                                String ik = ie.getKey();
+                                String idesc = ie.getValue().path("description").asText("").strip();
+                                if (idesc.isEmpty()) missingDesc.add(capName + "." + k + "[]." + ik);
+                                if ("area".equals(ik) && !idesc.toLowerCase(Locale.ROOT).contains("never a country")) {
+                                    unclearArea.add(capName + "." + k + "[].area");
+                                }
+                            }
+                        }
+                    }
+                }
+                check("every capability property in plugin.json has a description", missingDesc.isEmpty(), missingDesc);
+                check("every area property clarifies it is not a country/region", unclearArea.isEmpty(), unclearArea);
+
                 JsonNode strBatch = callCal("local.calendar.add",
                         "{\"events\":[\"{\\\"title\\\":\\\"Item JSON String\\\",\\\"date\\\":\\\"2027-07-01\\\"}\"]}", dad);
                 check("defensive parse of JSON-string item in events[]",

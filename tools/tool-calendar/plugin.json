@@ -1,7 +1,7 @@
 {
   "id": "tool-calendar",
   "type": "tool",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "requires": {
     "platform": ">=1.0.4"
   },
@@ -51,16 +51,16 @@
                 "date": { "type": "string", "description": "Event date YYYY-MM-DD" },
                 "startTime": { "type": "string", "description": "Optional start time HH:mm" },
                 "endTime": { "type": "string", "description": "Optional end time HH:mm" },
-                "allDay": { "type": "boolean" },
+                "allDay": { "type": "boolean", "description": "True for all-day events/holidays (default true when startTime omitted)" },
                 "category": { "type": "string", "description": "holiday, optional_holiday, event, birthday, reminder" },
-                "recurrence": { "type": "string", "enum": ["none", "daily", "weekly", "monthly", "yearly"] },
+                "recurrence": { "type": "string", "enum": ["none", "daily", "weekly", "monthly", "yearly"], "description": "Recurrence frequency (default none)" },
                 "interval": { "type": "integer", "description": "Recurrence step (e.g. 2 for biweekly, default 1)" },
                 "daysOfWeek": { "type": "array", "items": { "type": "string" }, "description": "Weekdays for weekly recurrence (e.g. ['MON','WED','FRI'])" },
-                "recurrenceUntil": { "type": "string" },
-                "location": { "type": "string" },
-                "notes": { "type": "string" },
-                "area": { "type": "string" },
-                "source": { "type": "string" }
+                "recurrenceUntil": { "type": "string", "description": "Optional recurrence end date YYYY-MM-DD" },
+                "location": { "type": "string", "description": "Optional event location" },
+                "notes": { "type": "string", "description": "Optional free-text notes" },
+                "area": { "type": "string", "description": "Optional MK8 workspace/family space name (e.g. 'familia') — NEVER a country, city, or geographic region. Omit by default." },
+                "source": { "type": "string", "description": "Optional origin tag (e.g. imported file name)" }
               }
             }
           },
@@ -70,13 +70,13 @@
           "endTime": { "type": "string", "description": "Optional end time HH:mm (must be after startTime)" },
           "allDay": { "type": "boolean", "description": "True for all-day events/holidays (default true when startTime omitted)" },
           "category": { "type": "string", "description": "Category: holiday, optional_holiday, event, birthday, reminder" },
-          "recurrence": { "type": "string", "enum": ["none", "daily", "weekly", "monthly", "yearly"] },
+          "recurrence": { "type": "string", "enum": ["none", "daily", "weekly", "monthly", "yearly"], "description": "Recurrence frequency (default none)" },
           "interval": { "type": "integer", "description": "Recurrence interval (default 1; e.g. 2 for every 2 weeks)" },
           "daysOfWeek": { "type": "array", "items": { "type": "string" }, "description": "Weekdays for weekly recurrence (e.g. ['MON','WED','FRI'])" },
           "recurrenceUntil": { "type": "string", "description": "Optional recurrence end date YYYY-MM-DD" },
-          "location": { "type": "string" },
-          "notes": { "type": "string" },
-          "area": { "type": "string", "description": "Target area (defaults to caller's home area, or a shared space like 'familia')" },
+          "location": { "type": "string", "description": "Optional event location" },
+          "notes": { "type": "string", "description": "Optional free-text notes" },
+          "area": { "type": "string", "description": "Optional MK8 workspace/family space name (e.g. 'familia') — NEVER a country, city, or geographic region. Omit by default to use caller's home area." },
           "source": { "type": "string", "description": "Optional origin tag (e.g. imported file name)" }
         }
       },
@@ -91,7 +91,7 @@
     },
     {
       "name": "local.calendar.list",
-      "description": "List local calendar events in a date range [from, to], expanding recurrences and flagging timed conflicts. Omit category to include all categories (holiday, optional_holiday, event, birthday, reminder), or pass comma-separated categories such as 'holiday,optional_holiday'.",
+      "description": "List local calendar events in a date range [from, to], expanding recurrences and flagging timed conflicts. Check this local calendar first for the user's holidays, long weekends, and personal/family events before searching the web. Omit category to include all categories (holiday, optional_holiday, event, birthday, reminder), or pass comma-separated categories such as 'holiday,optional_holiday'.",
       "version": "1.0.0",
       "triggerEvent": "capability.local.calendar.list",
       "replyEvent": "capability.result",
@@ -106,7 +106,7 @@
         "properties": {
           "from": { "type": "string", "description": "Start date YYYY-MM-DD (inclusive)" },
           "to": { "type": "string", "description": "End date YYYY-MM-DD (inclusive)" },
-          "area": { "type": "string", "description": "Optional area filter (defaults to all areas of caller)" },
+          "area": { "type": "string", "description": "Optional MK8 workspace/family space name (e.g. 'familia') — NEVER a country, city, or geographic region. Omit by default to query all of caller's calendars." },
           "category": { "type": "string", "description": "Optional category filter — single or comma-separated (e.g. 'holiday,optional_holiday'); omit for all categories" },
           "query": { "type": "string", "description": "Optional text filter across title, notes and location" }
         }
@@ -133,20 +133,20 @@
         "optional": ["area", "title", "date", "startTime", "endTime", "allDay", "category", "recurrence", "interval", "daysOfWeek", "recurrenceUntil", "location", "notes", "source"],
         "properties": {
           "id": { "type": "string", "description": "Event id" },
-          "area": { "type": "string", "description": "Optional destination area within caller's areas (e.g. 'familia')" },
-          "title": { "type": "string" },
-          "date": { "type": "string" },
-          "startTime": { "type": "string" },
-          "endTime": { "type": "string" },
-          "allDay": { "type": "boolean" },
-          "category": { "type": "string" },
-          "recurrence": { "type": "string", "enum": ["none", "daily", "weekly", "monthly", "yearly"] },
-          "interval": { "type": "integer" },
-          "daysOfWeek": { "type": "array", "items": { "type": "string" } },
-          "recurrenceUntil": { "type": "string" },
-          "location": { "type": "string" },
-          "notes": { "type": "string" },
-          "source": { "type": "string" }
+          "area": { "type": "string", "description": "Optional destination MK8 workspace/family space name (e.g. 'familia') — NEVER a country, city, or geographic region. Omit to keep current area." },
+          "title": { "type": "string", "description": "Updated event title" },
+          "date": { "type": "string", "description": "Updated event date YYYY-MM-DD" },
+          "startTime": { "type": "string", "description": "Updated start time HH:mm" },
+          "endTime": { "type": "string", "description": "Updated end time HH:mm" },
+          "allDay": { "type": "boolean", "description": "Updated all-day flag" },
+          "category": { "type": "string", "description": "Updated category (holiday, optional_holiday, event, birthday, reminder)" },
+          "recurrence": { "type": "string", "enum": ["none", "daily", "weekly", "monthly", "yearly"], "description": "Updated recurrence frequency" },
+          "interval": { "type": "integer", "description": "Updated recurrence step (default 1)" },
+          "daysOfWeek": { "type": "array", "items": { "type": "string" }, "description": "Updated weekdays for weekly recurrence (e.g. ['MON','WED','FRI'])" },
+          "recurrenceUntil": { "type": "string", "description": "Updated recurrence end date YYYY-MM-DD" },
+          "location": { "type": "string", "description": "Updated event location" },
+          "notes": { "type": "string", "description": "Updated free-text notes" },
+          "source": { "type": "string", "description": "Updated origin tag" }
         }
       },
       "outputSchema": {
@@ -172,7 +172,7 @@
           "id": { "type": "string", "description": "Single event id to delete" },
           "source": { "type": "string", "description": "Delete all events imported from this source" },
           "year": { "type": "string", "description": "Optional YYYY filter when deleting by source" },
-          "area": { "type": "string", "description": "Optional area filter when deleting by source" }
+          "area": { "type": "string", "description": "Optional MK8 workspace/family space name when deleting by source — NEVER a country, city, or geographic region. Omit by default." }
         }
       },
       "outputSchema": {
@@ -204,7 +204,7 @@
           "workStart": { "type": "string", "description": "Day start HH:mm (default 08:00)" },
           "workEnd": { "type": "string", "description": "Day end HH:mm (default 18:00)" },
           "minMinutes": { "type": "integer", "description": "Minimum slot duration in minutes (default 30)" },
-          "area": { "type": "string" },
+          "area": { "type": "string", "description": "Optional MK8 workspace/family space name (e.g. 'familia') — NEVER a country, city, or geographic region. Omit by default." },
           "skipHolidays": { "type": "boolean", "description": "Skip days marked as holiday (default true)" }
         }
       },
@@ -230,7 +230,7 @@
         "optional": ["area", "category", "source"],
         "properties": {
           "file": { "type": "string", "description": "Workspace-relative .ics file path" },
-          "area": { "type": "string", "description": "Target area (default caller's home)" },
+          "area": { "type": "string", "description": "Optional MK8 workspace/family space name (e.g. 'familia') — NEVER a country, city, or geographic region. Omit by default to use caller's home area." },
           "category": { "type": "string", "description": "Default category when ICS has no CATEGORIES" },
           "source": { "type": "string", "description": "Origin tag (default file name)" }
         }
@@ -257,7 +257,7 @@
         "properties": {
           "date": { "type": "string", "description": "Base date YYYY-MM-DD (default: today)" },
           "daysAhead": { "type": "integer", "description": "Extra days ahead to include (0..30, default 0 = today only)" },
-          "area": { "type": "string", "description": "Optional area filter (also targets notification to that area when set)" },
+          "area": { "type": "string", "description": "Optional MK8 workspace/family space name (e.g. 'familia'; also targets notification to that space) — NEVER a country, city, or geographic region. Omit by default." },
           "category": { "type": "string", "description": "Optional category filter — single or comma-separated (e.g. 'holiday,optional_holiday')" },
           "notify": { "type": "boolean", "description": "Publish owner.notify when events exist (default true)" },
           "icon": { "type": "string", "description": "Optional leading icon (default 📅)" }
@@ -287,9 +287,9 @@
           "from": { "type": "string", "description": "Start date YYYY-MM-DD" },
           "to": { "type": "string", "description": "End date YYYY-MM-DD" },
           "output": { "type": "string", "description": "Output .ics workspace path (default calendario-<from>-a-<to>.ics)" },
-          "area": { "type": "string" },
+          "area": { "type": "string", "description": "Optional MK8 workspace/family space name (e.g. 'familia') — NEVER a country, city, or geographic region. Omit by default." },
           "category": { "type": "string", "description": "Optional single or comma-separated category filter" },
-          "query": { "type": "string" },
+          "query": { "type": "string", "description": "Optional text filter across title, notes and location" },
           "calendarName": { "type": "string", "description": "Calendar display name inside ICS (default Kiwi Calendar)" },
           "announce": { "type": "boolean", "description": "Announce file to chat (default true)" }
         }
@@ -303,7 +303,7 @@
     },
     {
       "name": "local.calendar.next",
-      "description": "Return the next upcoming events/holidays starting from today (or 'from') with daysUntil countdown and dayOfWeek.",
+      "description": "Return the next upcoming events/holidays starting from today (or 'from') with daysUntil countdown and dayOfWeek. Check this local calendar first for the user's holidays, long weekends, and personal/family events before searching the web.",
       "version": "1.0.0",
       "triggerEvent": "capability.local.calendar.next",
       "replyEvent": "capability.result",
@@ -316,9 +316,9 @@
         "optional": ["from", "area", "category", "query", "limit", "horizonDays"],
         "properties": {
           "from": { "type": "string", "description": "Start date YYYY-MM-DD (default: today)" },
-          "area": { "type": "string" },
+          "area": { "type": "string", "description": "Optional MK8 workspace/family space name (e.g. 'familia') — NEVER a country, city, or geographic region. Omit by default." },
           "category": { "type": "string", "description": "Single or comma-separated categories (e.g. 'holiday,optional_holiday')" },
-          "query": { "type": "string" },
+          "query": { "type": "string", "description": "Optional text filter across title, notes and location" },
           "limit": { "type": "integer", "description": "Max events to return (1..100, default 10)" },
           "horizonDays": { "type": "integer", "description": "Search window in days (default 365)" }
         }
@@ -348,7 +348,7 @@
           "from": { "type": "string", "description": "Start date YYYY-MM-DD (default today for op='add')" },
           "to": { "type": "string", "description": "End date YYYY-MM-DD (required for op='count')" },
           "days": { "type": "integer", "description": "Business days to add/subtract for op='add' (-365..365)" },
-          "area": { "type": "string" },
+          "area": { "type": "string", "description": "Optional MK8 workspace/family space name (e.g. 'familia') — NEVER a country, city, or geographic region. Omit by default." },
           "includeOptionalHolidays": { "type": "boolean", "description": "Also skip optional_holiday dates (default false)" }
         }
       },
