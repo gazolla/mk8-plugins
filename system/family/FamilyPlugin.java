@@ -47,14 +47,45 @@ public class FamilyPlugin {
     static volatile Path file = Workspace.PROJECT_ROOT.resolve("data").resolve("family").resolve("users.json");
     static final Object LOCK = new Object();
 
+    static volatile int expiryCheckMinutes = 15;
+    static volatile OutputStream bus;
+    static volatile Set<String> lastExpiredGuests = Set.of();
+    static final java.util.concurrent.ScheduledExecutorService EXPIRY_TIMER =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().factory());
+
     public static void main(String[] args) throws Exception {
         KernelEvent.initLogging();
         Log.rawInfo("[FAMILY] Starting. registry = " + file);
         configure(PluginConfig.load("plugin.json").raw().path("config"));
-        PluginBase.run("plugin.json", KernelEvent.DEFAULT_SOCKET, FamilyPlugin::handle);
+        PluginBase.run("plugin.json", KernelEvent.DEFAULT_SOCKET, FamilyPlugin::handle, out -> {
+            bus = out;
+            EXPIRY_TIMER.scheduleWithFixedDelay(FamilyPlugin::checkExpiredGuests,
+                    expiryCheckMinutes, expiryCheckMinutes, java.util.concurrent.TimeUnit.MINUTES);
+        });
     }
 
-    /** A child's defaults from plugin.json "config" (childQuiet, childDeny, childGuidance). */
+    static void checkExpiredGuests() {
+        OutputStream out = bus;
+        if (out == null) return;
+        try {
+            synchronized (LOCK) {
+                var root = Household.read(file);
+                java.time.Instant now = clock.get();
+                Set<String> nowExpired = new LinkedHashSet<>();
+                for (JsonNode p : root.path("people"))
+                    if (Household.expired(p, now)) nowExpired.add(Household.id(p));
+                if (!nowExpired.equals(lastExpiredGuests)) {
+                    lastExpiredGuests = Set.copyOf(nowExpired);
+                    publishPolicy(out);
+                    Log.rawInfo("[FAMILY] guest expiry changed, republished access.policy: " + nowExpired);
+                }
+            }
+        } catch (Exception e) {
+            Log.rawInfo("[FAMILY] expiry check failed: " + e.getMessage());
+        }
+    }
+
+    /** A child's and guest's defaults from plugin.json "config". */
     static void configure(JsonNode cfg) {
         if (cfg.hasNonNull("childQuiet")) Household.childQuiet = cfg.path("childQuiet").asText();
         if (cfg.path("childDeny").isArray()) {
@@ -63,6 +94,27 @@ public class FamilyPlugin {
             Household.childDeny = List.copyOf(d);
         }
         if (!cfg.path("childGuidance").asText("").isBlank()) Household.childGuidance = cfg.path("childGuidance").asText();
+        if (!cfg.path("childTutorGuidance").asText("").isBlank()) Household.childTutorGuidance = cfg.path("childTutorGuidance").asText();
+        if (cfg.hasNonNull("guestDefaultHours")) {
+            int v = cfg.path("guestDefaultHours").asInt(-1);
+            if (v <= 0) throw new IllegalArgumentException("config.guestDefaultHours must be > 0");
+            Household.guestDefaultHours = v;
+        }
+        if (cfg.hasNonNull("guestMaxHours")) {
+            int v = cfg.path("guestMaxHours").asInt(-1);
+            if (v <= 0) throw new IllegalArgumentException("config.guestMaxHours must be > 0");
+            Household.guestMaxHours = v;
+        }
+        if (cfg.path("guestDeny").isArray()) {
+            List<String> d = new ArrayList<>();
+            cfg.path("guestDeny").forEach(t -> d.add(t.asText()));
+            Household.guestDeny = List.copyOf(d);
+        }
+        if (cfg.hasNonNull("expiryCheckMinutes")) {
+            int v = cfg.path("expiryCheckMinutes").asInt(15);
+            if (v <= 0) throw new IllegalArgumentException("config.expiryCheckMinutes must be > 0");
+            expiryCheckMinutes = v;
+        }
         if (cfg.path("relationAliases").isObject()) {
             Map<String, String> aliases = new LinkedHashMap<>();
             cfg.path("relationAliases").fields().forEachRemaining(e -> {
@@ -123,6 +175,7 @@ public class FamilyPlugin {
     }
 
     static volatile java.util.function.Supplier<java.time.Instant> clock = java.time.Instant::now;
+    static { Household.clock = () -> clock.get(); }
 
     /** Failed /entrar tries per account in the last hour: a code is not guessed by trying. */
     static final Map<String, java.util.Deque<java.time.Instant>> tries = new java.util.HashMap<>();
@@ -221,7 +274,7 @@ public class FamilyPlugin {
 
     static void publishPolicy(OutputStream out) throws Exception {
         PluginBase.publish(KernelEvent.of("access.policy",
-                KernelEvent.MAPPER.writeValueAsString(Household.policy(Household.read(file))), SOURCE_ID), out);
+                KernelEvent.MAPPER.writeValueAsString(Household.policy(Household.read(file), clock.get())), SOURCE_ID), out);
     }
 
     /**

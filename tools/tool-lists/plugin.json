@@ -1,11 +1,11 @@
 {
   "id": "tool-lists",
   "type": "tool",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "requires": {
-    "platform": ">=1.0.3"
+    "platform": ">=1.0.4"
   },
-  "description": "Lists anyone can read: shopping, pantry, where things are, gift ideas, menus. Markdown files in the caller's area (listas/<name>.md); a space's lists are shared.",
+  "description": "Lists anyone can read: shopping (optionally grouped by supermarket aisle/section), pantry, where things are, gift ideas, menus. Markdown files in the caller's area (listas/<name>.md); a space's lists are shared.",
   "launch": {
     "name": "Lists",
     "command": [
@@ -36,8 +36,8 @@
   "capabilities": [
     {
       "name": "lists.add",
-      "version": "1.0.0",
-      "description": "Adds items to a list (created when new); each item records who added it and when. An item already open is not repeated; one done is opened again.",
+      "version": "1.1.0",
+      "description": "Adds items to a list (created when new); each item records who added it and when. Optionally groups items under a section/aisle (e.g. hortifruti, laticinios, limpeza). An item already open is not repeated; one done is opened again.",
       "tags": [
         "tool",
         "lists"
@@ -47,6 +47,14 @@
       "exclusive": false,
       "bidWeight": 1,
       "inputSchema": {
+        "required": [
+          "list",
+          "items"
+        ],
+        "optional": [
+          "note",
+          "section"
+        ],
         "properties": {
           "list": {
             "type": "string",
@@ -62,15 +70,16 @@
           "note": {
             "type": "string",
             "description": "Optional note kept with each item (e.g. 'gaveta do escritório', 'tamanho M')"
+          },
+          "section": {
+            "type": "string",
+            "description": "Optional section or aisle heading to group these items under (e.g. 'hortifruti', 'laticinios', 'limpeza', 'acougue')"
           }
-        },
-        "optional": [
-          "note"
-        ]
+        }
       },
       "outputSchema": {
         "type": "object",
-        "description": "{list, added, alreadyThere?, open}"
+        "description": "{list, added, alreadyThere?, section?, open}"
       }
     },
     {
@@ -86,6 +95,11 @@
       "exclusive": false,
       "bidWeight": 1,
       "inputSchema": {
+        "required": [
+          "list",
+          "items"
+        ],
+        "optional": [],
         "properties": {
           "list": {
             "type": "string",
@@ -98,8 +112,7 @@
             },
             "description": "Items, one per entry (e.g. [\"leite\", \"pão\"])"
           }
-        },
-        "optional": []
+        }
       },
       "outputSchema": {
         "type": "object",
@@ -119,6 +132,11 @@
       "exclusive": false,
       "bidWeight": 1,
       "inputSchema": {
+        "required": [
+          "list",
+          "items"
+        ],
+        "optional": [],
         "properties": {
           "list": {
             "type": "string",
@@ -131,8 +149,7 @@
             },
             "description": "Items, one per entry (e.g. [\"leite\", \"pão\"])"
           }
-        },
-        "optional": []
+        }
       },
       "outputSchema": {
         "type": "object",
@@ -141,8 +158,8 @@
     },
     {
       "name": "lists.show",
-      "version": "1.0.0",
-      "description": "Shows a list (open items first, with who added them and when); with no list, the names of all lists the caller can use.",
+      "version": "1.1.0",
+      "description": "Shows a list (open items first, with who added them and when; optionally grouped by section/aisle); with no list, returns the names of all lists the caller can use.",
       "tags": [
         "tool",
         "lists"
@@ -152,19 +169,24 @@
       "exclusive": false,
       "bidWeight": 1,
       "inputSchema": {
+        "optional": [
+          "list",
+          "grouped"
+        ],
         "properties": {
           "list": {
             "type": "string",
             "description": "List name, e.g. compras, despensa, onde-esta, presentes-ana, cardapio; '<space>:<name>' for a space's list (familia:compras)"
+          },
+          "grouped": {
+            "type": "boolean",
+            "description": "When true, groups open items by their section/aisle heading (default false)"
           }
-        },
-        "optional": [
-          "list"
-        ]
+        }
       },
       "outputSchema": {
         "type": "object",
-        "description": "{list, open, done, moreOpen?} or {lists: [{list, open}]}"
+        "description": "{list, open, bySection?, done, moreOpen?} or {lists: [{list, open}]}"
       }
     },
     {
@@ -180,17 +202,20 @@
       "exclusive": false,
       "bidWeight": 1,
       "inputSchema": {
+        "required": [
+          "query"
+        ],
+        "optional": [],
         "properties": {
           "query": {
             "type": "string",
             "description": "What to look for, e.g. passaporte"
           }
-        },
-        "optional": []
+        }
       },
       "outputSchema": {
         "type": "object",
-        "description": "{query, found: [{list, item, done}]}"
+        "description": "{query, found: [{list, section?, item, done}]}"
       }
     }
   ]

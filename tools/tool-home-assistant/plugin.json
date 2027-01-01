@@ -1,0 +1,237 @@
+{
+  "id": "tool-home-assistant",
+  "type": "tool",
+  "version": "1.0.0",
+  "requires": {
+    "platform": ">=1.0.4",
+    "capabilities": [
+      "secret.get"
+    ]
+  },
+  "description": "Home Assistant smart-home integration over its REST API: query device and sensor states, trigger safe household controls (lights, climate, scenes, fans, media players), and run admin-guarded critical actions (locks, alarms, garage covers).",
+  "lifecycle": {
+    "mode": "on-demand",
+    "idleTimeoutSeconds": 300
+  },
+  "config": {
+    "baseUrl": "",
+    "timeoutSeconds": 10,
+    "maxEntities": 100,
+    "safeDomains": [
+      "light",
+      "switch",
+      "climate",
+      "scene",
+      "fan",
+      "media_player",
+      "script",
+      "input_boolean"
+    ],
+    "criticalDomains": [
+      "lock",
+      "alarm_control_panel",
+      "cover"
+    ]
+  },
+  "envFrom": [
+    "HA_BASE_URL"
+  ],
+  "envMeta": {
+    "HA_BASE_URL": {
+      "prompt": "Base URL of your Home Assistant instance (e.g. http://homeassistant.local:8123)",
+      "secret": false,
+      "optional": true
+    }
+  },
+  "secrets": [
+    {
+      "key": "HA_ACCESS_TOKEN",
+      "prompt": "Home Assistant Long-Lived Access Token",
+      "help": "In Home Assistant: Profile -> Security -> Long-Lived Access Tokens -> Create Token. Kept encrypted in the vault (house key, admin only).",
+      "account": [
+        "casa"
+      ]
+    }
+  ],
+  "capabilities": [
+    {
+      "name": "tool.ha.states",
+      "version": "1.0.0",
+      "description": "Read-only query of Home Assistant entity states (lights, doors, temperatures, sensors, locks). Filter by exact entityId, domain (e.g. 'light', 'sensor', 'binary_sensor') or text query matching friendly name.",
+      "tags": [
+        "tool",
+        "smarthome",
+        "home-assistant"
+      ],
+      "triggerEvent": "capability.tool.ha.states",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 15,
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "inputSchema": {
+        "optional": [
+          "entityId",
+          "domain",
+          "query",
+          "limit"
+        ],
+        "properties": {
+          "entityId": {
+            "type": "string",
+            "description": "Exact Home Assistant entity_id (e.g. 'sensor.temperatura_sala', 'binary_sensor.portao_garagem')"
+          },
+          "domain": {
+            "type": "string",
+            "description": "Optional domain filter (e.g. 'light', 'climate', 'sensor', 'binary_sensor', 'lock', 'cover')"
+          },
+          "query": {
+            "type": "string",
+            "description": "Optional case-insensitive text filter matched against entity_id and friendly_name"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum entities returned (default 30, capped by config.maxEntities)"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "{count, entities: [{entity_id, state, friendly_name, unit?, last_changed}]}"
+          }
+        }
+      }
+    },
+    {
+      "name": "tool.ha.call",
+      "version": "1.0.0",
+      "description": "Call a Home Assistant service on safe household domains (configured in safeDomains: lights, switches, climate, scenes, fans, media_player, scripts). Refuses critical domains like locks or alarms (use tool.ha.critical for those).",
+      "tags": [
+        "tool",
+        "smarthome",
+        "home-assistant",
+        "external"
+      ],
+      "triggerEvent": "capability.tool.ha.call",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "inputSchema": {
+        "required": [
+          "domain",
+          "service"
+        ],
+        "optional": [
+          "entityId",
+          "data"
+        ],
+        "properties": {
+          "domain": {
+            "type": "string",
+            "description": "Safe Home Assistant domain (e.g. 'light', 'switch', 'climate', 'scene', 'fan', 'media_player')"
+          },
+          "service": {
+            "type": "string",
+            "description": "Service name (e.g. 'turn_on', 'turn_off', 'toggle', 'set_temperature')"
+          },
+          "entityId": {
+            "type": "string",
+            "description": "Target entity_id (e.g. 'light.quintal', 'scene.modo_cinema')"
+          },
+          "data": {
+            "type": "object",
+            "description": "Optional additional Home Assistant service payload fields (e.g. {\"temperature\": 22, \"brightness_pct\": 50})"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "{ok, domain, service, entityId?, changedStates}"
+          }
+        }
+      }
+    },
+    {
+      "name": "tool.ha.critical",
+      "version": "1.0.0",
+      "description": "Admin-only guarded Home Assistant service call for security-sensitive domains (configured in criticalDomains: lock, alarm_control_panel, cover). Must be invoked by an admin in a private conversation.",
+      "tags": [
+        "tool",
+        "smarthome",
+        "home-assistant",
+        "external"
+      ],
+      "triggerEvent": "capability.tool.ha.critical",
+      "replyEvent": "capability.result",
+      "sensitive": true,
+      "guarded": true,
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "inputSchema": {
+        "required": [
+          "domain",
+          "service",
+          "entityId"
+        ],
+        "optional": [
+          "data"
+        ],
+        "properties": {
+          "domain": {
+            "type": "string",
+            "description": "Critical Home Assistant domain (e.g. 'lock', 'alarm_control_panel', 'cover')"
+          },
+          "service": {
+            "type": "string",
+            "description": "Service name (e.g. 'lock', 'unlock', 'open_cover', 'close_cover', 'alarm_arm_away')"
+          },
+          "entityId": {
+            "type": "string",
+            "description": "Target entity_id (e.g. 'lock.porta_frente', 'cover.portao_garagem')"
+          },
+          "data": {
+            "type": "object",
+            "description": "Optional service payload fields"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "{ok, domain, service, entityId, changedStates}"
+          }
+        }
+      }
+    }
+  ],
+  "subscribes": [
+    "capability.tool.ha.states",
+    "capability.tool.ha.call",
+    "capability.tool.ha.critical",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "Home Assistant",
+    "command": [
+      "jbang",
+      "HomeAssistantTool.java"
+    ],
+    "order": 35,
+    "interactive": false
+  }
+}

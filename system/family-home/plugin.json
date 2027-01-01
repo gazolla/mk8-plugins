@@ -1,0 +1,385 @@
+{
+  "id": "family-home",
+  "type": "system",
+  "version": "1.0.0",
+  "requires": {
+    "platform": ">=1.0.4"
+  },
+  "description": "Household assets, preventive maintenance, warranties and quick-reference house facts: recurring maintenance intervals (water filter, car service, pet vaccines) with completion history, appliance warranties with advance expiry alerts and workspace receipt links, and essential house facts (emergency contacts, shutoff valves, guest Wi-Fi, filter sizes). Scoped per person or shared space.",
+  "lifecycle": {
+    "mode": "persistent"
+  },
+  "config": {
+    "checkHour": "09:00",
+    "tickSeconds": 60,
+    "defaultMaintWarnDays": [7, 1, 0],
+    "defaultWarrantyWarnDays": [30, 7],
+    "maxItemsPerArea": 500
+  },
+  "capabilities": [
+    {
+      "name": "home.maint.add",
+      "version": "1.0.0",
+      "description": "Register a recurring household, car or pet preventive maintenance task (e.g. 'trocar filtro da geladeira', 'revisão do carro', 'vacina do Rex') with an interval in days or months and advance reminders.",
+      "tags": [
+        "home",
+        "maintenance",
+        "family"
+      ],
+      "triggerEvent": "capability.home.maint.add",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "inputSchema": {
+        "required": [
+          "what"
+        ],
+        "optional": [
+          "everyMonths",
+          "everyDays",
+          "lastDone",
+          "nextDue",
+          "to",
+          "warnDays",
+          "notes"
+        ],
+        "properties": {
+          "what": {
+            "type": "string",
+            "description": "Maintenance title, e.g. 'Trocar filtro de água da cozinha' or 'Antipulgas do Rex'"
+          },
+          "everyMonths": {
+            "type": "integer",
+            "description": "Recurrence interval in months (e.g. 6 for every 6 months; provide everyMonths or everyDays)"
+          },
+          "everyDays": {
+            "type": "integer",
+            "description": "Recurrence interval in days (e.g. 30 or 90; provide everyMonths or everyDays)"
+          },
+          "lastDone": {
+            "type": "string",
+            "description": "Optional ISO date YYYY-MM-DD when it was last performed (used to compute nextDue if nextDue is omitted)"
+          },
+          "nextDue": {
+            "type": "string",
+            "description": "Optional explicit next due date YYYY-MM-DD (defaults to lastDone + interval, or today + interval)"
+          },
+          "to": {
+            "type": "string",
+            "description": "Who owns and is reminded: empty = caller; a reachable person id/name or shared space (e.g. 'familia')"
+          },
+          "warnDays": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Days before due date to send reminders (default [7, 1, 0])"
+          },
+          "notes": {
+            "type": "string",
+            "description": "Optional technical details (e.g. filter model, mechanic phone, vaccine brand)"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "{id, what, to, nextDue, everyMonths?, everyDays?}"
+          }
+        }
+      }
+    },
+    {
+      "name": "home.maint.done",
+      "version": "1.0.0",
+      "description": "Record that a maintenance task was completed: appends to its history and advances nextDue by its configured interval.",
+      "tags": [
+        "home",
+        "maintenance",
+        "family"
+      ],
+      "triggerEvent": "capability.home.maint.done",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "inputSchema": {
+        "required": [
+          "id"
+        ],
+        "optional": [
+          "date",
+          "notes",
+          "cost"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Maintenance item id (from home.list)"
+          },
+          "date": {
+            "type": "string",
+            "description": "Completion date YYYY-MM-DD (default: today)"
+          },
+          "notes": {
+            "type": "string",
+            "description": "Optional completion note (e.g. 'trocado por filtro modelo XYZ', 'km 45.200')"
+          },
+          "cost": {
+            "type": "string",
+            "description": "Optional human-readable cost note (e.g. 'R$ 180')"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "{id, what, doneOn, nextDue, historyCount}"
+          }
+        }
+      }
+    },
+    {
+      "name": "home.warranty.add",
+      "version": "1.0.0",
+      "description": "Register a household item's warranty and optional receipt/manual file in the workspace; sends advance reminders before the warranty expires.",
+      "tags": [
+        "home",
+        "warranty",
+        "family"
+      ],
+      "triggerEvent": "capability.home.warranty.add",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "inputSchema": {
+        "required": [
+          "item",
+          "expiresOn"
+        ],
+        "optional": [
+          "boughtOn",
+          "store",
+          "serial",
+          "docPath",
+          "to",
+          "warnDays",
+          "notes"
+        ],
+        "properties": {
+          "item": {
+            "type": "string",
+            "description": "Product name and model (e.g. 'Geladeira Brastemp Frost Free')"
+          },
+          "expiresOn": {
+            "type": "string",
+            "description": "Warranty expiration date YYYY-MM-DD"
+          },
+          "boughtOn": {
+            "type": "string",
+            "description": "Optional purchase date YYYY-MM-DD"
+          },
+          "store": {
+            "type": "string",
+            "description": "Optional store or vendor name"
+          },
+          "serial": {
+            "type": "string",
+            "description": "Optional serial number or invoice number"
+          },
+          "docPath": {
+            "type": "string",
+            "description": "Optional workspace-relative path to the receipt/invoice PDF or photo (e.g. 'familia:notas/geladeira.pdf')"
+          },
+          "to": {
+            "type": "string",
+            "description": "Owner/space: empty = caller; a shared space (e.g. 'familia') or reachable person"
+          },
+          "warnDays": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Days before expiration to send alerts (default [30, 7])"
+          },
+          "notes": {
+            "type": "string",
+            "description": "Optional extra notes (e.g. extended warranty details)"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "{id, item, to, expiresOn, docPath?}"
+          }
+        }
+      }
+    },
+    {
+      "name": "home.fact.set",
+      "version": "1.0.0",
+      "description": "Store or update a quick-reference household fact (e.g. water shutoff location, pediatrician phone, vet contact, air filter size, guest Wi-Fi instructions) in the caller's area or a shared space.",
+      "tags": [
+        "home",
+        "facts",
+        "family"
+      ],
+      "triggerEvent": "capability.home.fact.set",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "inputSchema": {
+        "required": [
+          "key",
+          "value"
+        ],
+        "optional": [
+          "category",
+          "to"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Short label for the fact (e.g. 'registro-agua', 'pediatra', 'filtro-ar-sala', 'veterinario')"
+          },
+          "value": {
+            "type": "string",
+            "description": "The fact details (never store bank passwords, card numbers or secret tokens here — use the vault)"
+          },
+          "category": {
+            "type": "string",
+            "description": "Optional grouping: emergency, contacts, utilities, appliances, pets, general"
+          },
+          "to": {
+            "type": "string",
+            "description": "Area/space: empty = caller's area; a shared space (e.g. 'familia')"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "{id, key, category, to, updatedAt}"
+          }
+        }
+      }
+    },
+    {
+      "name": "home.list",
+      "version": "1.0.0",
+      "description": "List household maintenance tasks (with next due date and last completion), warranties (highlighting soon-to-expire ones) and/or house facts visible to the caller.",
+      "tags": [
+        "home",
+        "maintenance",
+        "warranty",
+        "facts",
+        "family"
+      ],
+      "triggerEvent": "capability.home.list",
+      "replyEvent": "capability.result",
+      "idempotent": true,
+      "cacheScope": "session",
+      "idempotentTtlSeconds": 30,
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "inputSchema": {
+        "optional": [
+          "kind",
+          "query",
+          "days"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["all", "maint", "warranty", "fact"],
+            "description": "Filter by item type (default 'all')"
+          },
+          "query": {
+            "type": "string",
+            "description": "Optional text search across title, key, value, store and notes"
+          },
+          "days": {
+            "type": "integer",
+            "description": "Optional horizon in days to show only maintenance/warranties due within this window"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "{maintenance: [...], warranties: [...], facts: [...]}"
+          }
+        }
+      }
+    },
+    {
+      "name": "home.remove",
+      "version": "1.0.0",
+      "description": "Remove a maintenance task, warranty or house fact by its id (only within the caller's accessible areas).",
+      "tags": [
+        "home",
+        "family"
+      ],
+      "triggerEvent": "capability.home.remove",
+      "replyEvent": "capability.result",
+      "exclusive": false,
+      "bidWeight": 1.0,
+      "inputSchema": {
+        "required": [
+          "id"
+        ],
+        "optional": [],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Item id returned by home.list"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "{removed: id, kind}"
+          }
+        }
+      }
+    }
+  ],
+  "subscribes": [
+    "capability.home.maint.add",
+    "capability.home.maint.done",
+    "capability.home.warranty.add",
+    "capability.home.fact.set",
+    "capability.home.list",
+    "capability.home.remove",
+    "capability.bid.request"
+  ],
+  "publishes": [
+    "owner.notify",
+    "capability.register",
+    "capability.result",
+    "capability.error",
+    "capability.bid.response"
+  ],
+  "launch": {
+    "name": "Family home",
+    "command": [
+      "jbang",
+      "HomePlugin.java"
+    ],
+    "order": 48,
+    "interactive": false
+  }
+}

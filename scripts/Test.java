@@ -73,6 +73,14 @@ public class Test {
                 exitCode = Stage.runJbang(stage, "tests/PairingTests.java");
             if (exitCode == 0 && (filter.isEmpty() || filter.containsAll(List.of("telegram", "discord", "family"))))
                 exitCode = Stage.runJbang(stage, "tests/InviteTests.java");
+            if (exitCode == 0 && (filter.isEmpty() || filter.containsAll(List.of("tool-lists", "family", "gmail-watch"))))
+                exitCode = Stage.runJbang(stage, "tests/FamilyExpansionPhaseBTests.java");
+            if (exitCode == 0 && (filter.isEmpty() || filter.contains("family-home")))
+                exitCode = Stage.runJbang(stage, "tests/FamilyHomeTests.java");
+            if (exitCode == 0 && (filter.isEmpty() || filter.contains("family-finance")))
+                exitCode = Stage.runJbang(stage, "tests/FamilyFinanceTests.java");
+            if (exitCode == 0 && (filter.isEmpty() || filter.contains("tool-home-assistant")))
+                exitCode = Stage.runJbang(stage, "tests/HomeAssistantToolTests.java");
             if (exitCode == 0 && (filter.isEmpty() || filter.contains("workflow")))
                 exitCode = Stage.runJbang(stage, "tests/PlanReaderTests.java");
             if (exitCode == 0 && (filter.isEmpty() || filter.containsAll(List.of("tool-compute", "tool-filesystem", "tool-render"))))

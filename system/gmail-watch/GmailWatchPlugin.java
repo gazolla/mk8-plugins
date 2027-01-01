@@ -200,6 +200,12 @@ public class GmailWatchPlugin {
                 mutedUntil = s.hasNonNull("mutedUntil") ? LocalDateTime.parse(s.path("mutedUntil").asText()) : null;
                 for (JsonNode id : s.path("seen")) seen.add(id.asText());
             }
+            if (s.path("principals").isObject()) {
+                s.path("principals").fields().forEachRemaining(e -> {
+                    AccountWatch w = watchers.computeIfAbsent(e.getKey(), id -> new AccountWatch(id, null));
+                    w.loadFrom(e.getValue());
+                });
+            }
         } catch (Exception e) {
             Log.rawInfo("[GMAIL-WATCH] state file unreadable, starting fresh: " + e.getMessage());
         }
@@ -215,6 +221,10 @@ public class GmailWatchPlugin {
                 if (mutedUntil != null) s.put("mutedUntil", mutedUntil.toString());
                 var arr = s.putArray("seen");
                 seen.list().forEach(arr::add);
+            }
+            if (!watchers.isEmpty()) {
+                ObjectNode ps = s.putObject("principals");
+                watchers.forEach((id, w) -> ps.set(id, w.toJson()));
             }
             Workspace.writeAtomic(statePath, KernelEvent.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(s));
         } catch (Exception e) {
@@ -489,13 +499,351 @@ public class GmailWatchPlugin {
             "capability.system.gmail.watch.mute",   GmailWatchPlugin::mute,
             "capability.system.gmail.watch.config", GmailWatchPlugin::configure);
 
+    // ══ Multi-user watchers (per-principal when access.policy is active) ══════════════════════
+
+    static volatile String primaryId = null;
+    static final ConcurrentHashMap<String, AccountWatch> watchers = new ConcurrentHashMap<>();
+    static volatile java.util.function.BiConsumer<String, String> targetNotifier = null;
+
+    static int maxWatchers() {
+        int m = baseConfig.path("maxWatchers").asInt(10);
+        if (m <= 0) throw new IllegalArgumentException("config.maxWatchers must be > 0");
+        return m;
+    }
+
+    static void publishNotifyTo(String to, String text) throws Exception {
+        var hook = targetNotifier;
+        if (hook != null) { hook.accept(to, text); return; }
+        OutputStream out = bus;
+        if (out == null) throw new IllegalStateException("not connected to the kernel");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("to", to);
+        body.put("text", text);
+        body.put("icon", "📧");
+        PluginBase.publish(KernelEvent.of("owner.notify", KernelEvent.MAPPER.writeValueAsString(body), SOURCE), out);
+    }
+
+    static void applyPolicy(JsonNode policy) {
+        if (policy == null || !policy.path("principals").isArray()) return;
+        int limit = Math.max(0, maxWatchers() - 1);
+        Set<String> active = new LinkedHashSet<>();
+        for (JsonNode p : policy.path("principals")) {
+            String id = p.path("id").asText("");
+            if (id.isBlank()) continue;
+            if (p.path("primary").asBoolean(false)) { primaryId = id; continue; }
+            String firstSession = null;
+            for (JsonNode s : p.path("sessions")) {
+                String sv = s.asText("");
+                if (!sv.isBlank() && !sv.contains(":")) { firstSession = sv; break; }
+            }
+            if (firstSession == null) continue;
+            if (active.size() >= limit) break;
+            active.add(id);
+            String sess = firstSession;
+            AccountWatch w = watchers.computeIfAbsent(id, k -> new AccountWatch(k, sess));
+            w.sessionId = sess;
+            w.stopped = false;
+            if (started.get()) w.ensureStarted();
+            w.wake();
+        }
+        for (var e : List.copyOf(watchers.entrySet())) {
+            if (!active.contains(e.getKey())) {
+                e.getValue().stop();
+                watchers.remove(e.getKey());
+            }
+        }
+    }
+
+    static void flushAllHeld() {
+        flushHeld();
+        watchers.values().forEach(AccountWatch::flushHeld);
+    }
+
+    static final class AccountWatch {
+        final String principalId;
+        volatile String sessionId;
+        volatile boolean stopped = false;
+        final AtomicBoolean running = new AtomicBoolean();
+        final Object lock = new Object(), wake = new Object();
+        ObjectNode overrides = KernelEvent.MAPPER.createObjectNode();
+        long uidValidity = 0, lastUid = 0;
+        LocalDateTime mutedUntil = null;
+        final Seen seen = new Seen();
+        final List<Candidate> held = new ArrayList<>();
+        final AtomicLong alerts = new AtomicLong();
+        volatile String status = "waiting-secrets", account = null, lastError = null;
+        volatile LocalDateTime since = null;
+        volatile GmailFolder current = null;
+
+        AccountWatch(String principalId, String sessionId) {
+            this.principalId = principalId;
+            this.sessionId = sessionId;
+        }
+
+        Settings settings() { synchronized (lock) { return Settings.of(baseConfig, overrides); } }
+
+        void loadFrom(JsonNode s) {
+            synchronized (lock) {
+                if (s.path("overrides").isObject()) overrides = (ObjectNode) s.path("overrides");
+                uidValidity = s.path("uidValidity").asLong(0);
+                lastUid = s.path("lastUid").asLong(0);
+                mutedUntil = s.hasNonNull("mutedUntil") ? LocalDateTime.parse(s.path("mutedUntil").asText()) : null;
+                for (JsonNode id : s.path("seen")) seen.add(id.asText());
+            }
+        }
+
+        ObjectNode toJson() {
+            ObjectNode s = KernelEvent.MAPPER.createObjectNode();
+            synchronized (lock) {
+                s.set("overrides", overrides.deepCopy());
+                s.put("uidValidity", uidValidity);
+                s.put("lastUid", lastUid);
+                if (mutedUntil != null) s.put("mutedUntil", mutedUntil.toString());
+                var arr = s.putArray("seen");
+                seen.list().forEach(arr::add);
+            }
+            return s;
+        }
+
+        void ensureStarted() {
+            if (running.compareAndSet(false, true))
+                Thread.ofVirtual().name("gmail-watch-" + principalId).start(this::watchForever);
+        }
+
+        void stop() { stopped = true; wake(); }
+
+        void status(String s, String detail) {
+            if (!s.equals(status)) Log.rawInfo("[GMAIL-WATCH:" + principalId + "] " + s + (detail == null ? "" : ": " + detail));
+            status = s;
+        }
+
+        boolean say(String text) {
+            try { publishNotifyTo(principalId, text); alerts.incrementAndGet(); return true; }
+            catch (Exception e) { Log.rawInfo("[GMAIL-WATCH:" + principalId + "] could not notify: " + e.getMessage()); return false; }
+        }
+
+        int offer(List<Candidate> fresh) {
+            Settings s = settings();
+            LocalDateTime now = clock.get();
+            List<Candidate> notify = new ArrayList<>();
+            synchronized (lock) {
+                for (Candidate c : fresh) {
+                    switch (decide(c, s, seen.view(), now, mutedUntil)) {
+                        case NOTIFY -> notify.add(c);
+                        case HOLD -> { held.add(c); seen.add(c.id()); }
+                        case SKIP -> { }
+                    }
+                }
+                if (held.size() > 50) held.subList(0, held.size() - 50).clear();
+            }
+            List<Candidate> older = notify.size() > s.maxCatchUp() ? notify.subList(0, notify.size() - s.maxCatchUp()) : List.of();
+            List<Candidate> newest = notify.subList(older.size(), notify.size());
+            int sent = 0;
+            List<Candidate> failed = new ArrayList<>();
+            if (!older.isEmpty()) {
+                if (say(summary(older).replace("enquanto os avisos estavam em silêncio", "enquanto eu estava desconectado")))
+                    older.forEach(c -> seen.add(c.id()));
+                else failed.addAll(older);
+            }
+            for (Candidate c : newest) {
+                if (say(format(s.template(), c))) { seen.add(c.id()); sent++; } else failed.add(c);
+            }
+            if (!failed.isEmpty()) synchronized (lock) { held.addAll(failed); failed.forEach(c -> seen.add(c.id())); }
+            save();
+            return sent;
+        }
+
+        boolean flushHeld() {
+            List<Candidate> batch;
+            synchronized (lock) {
+                if (held.isEmpty()) return false;
+                LocalDateTime now = clock.get();
+                if (mutedUntil != null && !now.isBefore(mutedUntil)) mutedUntil = null;
+                if (silenced(settings(), now, mutedUntil)) return false;
+                batch = List.copyOf(held);
+                held.clear();
+            }
+            if (!say(summary(batch))) { synchronized (lock) { held.addAll(0, batch); } return false; }
+            save();
+            return true;
+        }
+
+        void watchForever() {
+            long backoff = 5;
+            try {
+                while (!stopped) {
+                    Settings s = settings();
+                    if (!s.enabled()) { status("paused", "enabled=false"); sleepLocal(Duration.ofMinutes(10)); continue; }
+                    String sess = sessionId;
+                    if (sess == null || sess.isBlank()) { status("waiting-secrets", "no private session yet"); sleepLocal(Duration.ofMinutes(s.retryMinutes())); continue; }
+                    Gmail.Account a;
+                    try { a = Gmail.account(sess); }
+                    catch (Exception e) { status("waiting-secrets", e.getMessage()); sleepLocal(Duration.ofMinutes(s.retryMinutes())); continue; }
+                    Store st = null;
+                    try {
+                        st = Gmail.connect(a, Duration.ofMinutes(s.idleRefreshMinutes() + 4).toMillis());
+                        GmailFolder f = (GmailFolder) st.getFolder("INBOX");
+                        f.open(Folder.READ_ONLY);
+                        current = f; account = a.address(); since = clock.get(); lastError = null; backoff = 5;
+                        status("watching", a.address());
+                        syncFolder(f);
+                        while (!stopped && settings().enabled() && Objects.equals(a, accountOrNullLocal(sess))) {
+                            ScheduledFuture<?> renew = TIMER.schedule(() -> abortIdle(f), settings().idleRefreshMinutes(), TimeUnit.MINUTES);
+                            try { f.idle(true); } finally { renew.cancel(false); }
+                            syncFolder(f);
+                        }
+                    } catch (AuthenticationFailedException e) {
+                        lastError = "Gmail refused the login: " + e.getMessage();
+                        status("login-refused", lastError);
+                        sleepLocal(Duration.ofMinutes(15));
+                    } catch (Exception e) {
+                        lastError = e.getClass().getSimpleName() + ": " + e.getMessage();
+                        status("reconnecting", lastError);
+                        sleepLocal(Duration.ofSeconds(backoff));
+                        backoff = Math.min(backoff * 2, 300);
+                    } finally {
+                        current = null;
+                        if (st != null) try { st.close(); } catch (Exception ignored) { }
+                    }
+                }
+            } finally { running.set(false); }
+        }
+
+        Gmail.Account accountOrNullLocal(String sess) {
+            try { return Gmail.account(sess); } catch (Exception e) { return null; }
+        }
+
+        void syncFolder(GmailFolder f) throws Exception {
+            long validity = f.getUIDValidity();
+            int count = f.getMessageCount();
+            long newest = count == 0 ? 0 : f.getUID(f.getMessage(count));
+            long from;
+            synchronized (lock) {
+                if (validity != uidValidity || lastUid == 0) { uidValidity = validity; lastUid = newest; save(); return; }
+                if (newest <= lastUid) return;
+                from = lastUid + 1;
+            }
+            Message[] fresh = Arrays.stream(f.getMessagesByUID(from, UIDFolder.LASTUID))
+                    .filter(m -> uid(f, m) >= from).toArray(Message[]::new);
+            if (fresh.length == 0) return;
+            FetchProfile fp = new FetchProfile();
+            fp.add(FetchProfile.Item.ENVELOPE);
+            fp.add(GmailFolder.FetchProfileItem.MSGID);
+            fp.add(UIDFolder.FetchProfileItem.UID);
+            fp.add("List-Unsubscribe");
+            f.fetch(fresh, fp);
+            Set<Message> matching = new HashSet<>(Arrays.asList(f.search(new GmailRawSearchTerm(settings().notifyQuery()), fresh)));
+            boolean peopleOnly = settings().peopleOnly();
+            List<Candidate> candidates = new ArrayList<>();
+            for (Message m : fresh) {
+                boolean match = matching.contains(m), person = Gmail.fromPerson(m);
+                boolean wanted = match && (!peopleOnly || person);
+                String snippet = wanted ? Gmail.snippet(Gmail.content(m).text) : "";
+                candidates.add(new Candidate(Gmail.hex(((GmailMessage) m).getMsgId()), Gmail.addressList(m.getFrom()),
+                        m.getSubject() == null ? "" : m.getSubject(), snippet, match, person));
+            }
+            offer(candidates);
+            synchronized (lock) { lastUid = Math.max(lastUid, uid(f, fresh[fresh.length - 1])); }
+            save();
+        }
+
+        void sleepLocal(Duration d) {
+            synchronized (wake) {
+                try { wake.wait(d.toMillis()); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            }
+        }
+
+        void wake() {
+            synchronized (wake) { wake.notifyAll(); }
+            GmailFolder f = current;
+            if (f != null) Thread.ofVirtual().start(() -> abortIdle(f));
+        }
+
+        Object statusOf() {
+            Settings s = settings();
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("principal", principalId);
+            r.put("status", status);
+            if (account != null) r.put("account", account);
+            if (since != null) r.put("watchingSince", since.withNano(0).toString());
+            r.put("alertsSent", alerts.get());
+            synchronized (lock) {
+                r.put("held", held.size());
+                if (mutedUntil != null && clock.get().isBefore(mutedUntil)) r.put("mutedUntil", mutedUntil.withNano(0).toString());
+            }
+            r.put("notifyQuery", s.notifyQuery());
+            r.put("peopleOnly", s.peopleOnly());
+            r.put("quietHours", s.quietHours().isBlank() ? "off" : s.quietHours());
+            r.put("silencedNow", silenced(s, clock.get(), mutedUntil));
+            r.put("enabled", s.enabled());
+            if (lastError != null) r.put("lastError", lastError);
+            return r;
+        }
+
+        Object mute(JsonNode in) {
+            LocalDateTime until = muteUntil(in, clock.get());
+            synchronized (lock) { mutedUntil = until; }
+            save();
+            if (until == null) { flushHeld(); return "avisos de e-mail religados"; }
+            return "avisos de e-mail em silêncio até " + (until.toLocalDate().equals(clock.get().toLocalDate())
+                    ? HM.format(until) : until.withNano(0).toString().replace('T', ' ')) + "; o que chegar vem num resumo depois";
+        }
+
+        Object configure(JsonNode in) {
+            boolean changed = false;
+            synchronized (lock) {
+                if (in.path("reset").asBoolean(false)) { overrides = KernelEvent.MAPPER.createObjectNode(); changed = true; }
+                if (in.hasNonNull("notifyQuery")) {
+                    String q = in.path("notifyQuery").asText("").strip();
+                    if (q.isEmpty() || q.length() > 300) throw new IllegalArgumentException("notifyQuery must be a Gmail search of 1-300 characters");
+                    overrides.put("notifyQuery", q);
+                    changed = true;
+                }
+                if (in.hasNonNull("quietHours")) {
+                    String q = in.path("quietHours").asText("").strip();
+                    if (q.equalsIgnoreCase("off")) q = "";
+                    Quiet.parse(q);
+                    overrides.put("quietHours", q);
+                    changed = true;
+                }
+                if (in.hasNonNull("peopleOnly")) { overrides.put("peopleOnly", in.path("peopleOnly").asBoolean()); changed = true; }
+                if (in.hasNonNull("enabled")) { overrides.put("enabled", in.path("enabled").asBoolean()); changed = true; }
+            }
+            if (changed) { save(); wake(); }
+            return statusOf();
+        }
+    }
+
     static void handle(String json, OutputStream out) throws Exception {
         KernelEvent event = KernelEvent.MAPPER.readValue(json, KernelEvent.class);
+        if ("access.policy".equals(event.type())) {
+            applyPolicy(KernelEvent.MAPPER.readTree(event.payload()));
+            return;
+        }
         var h = ROUTES.get(event.type());
         if (h == null) return;
         String type, body;
         try {
-            Object r = h.apply(KernelEvent.MAPPER.readTree(event.payload()).path("input"));
+            JsonNode payload = KernelEvent.MAPPER.readTree(event.payload());
+            JsonNode in = payload.path("input");
+            JsonNode principal = payload.get("principal");
+            String pid = principal != null && principal.isObject() ? principal.path("id").asText("") : "";
+            boolean isPrimary = pid.isBlank() || (principal != null && principal.path("primary").asBoolean(false))
+                    || (primaryId != null && primaryId.equals(pid));
+            Object r;
+            if (isPrimary) {
+                r = h.apply(in);
+            } else {
+                String sess = event.sessionId() != null && !event.sessionId().contains(":") ? event.sessionId() : null;
+                AccountWatch w = watchers.computeIfAbsent(pid, k -> new AccountWatch(k, sess));
+                if (w.sessionId == null && sess != null) { w.sessionId = sess; w.wake(); }
+                r = switch (event.type()) {
+                    case "capability.system.gmail.watch.status" -> w.statusOf();
+                    case "capability.system.gmail.watch.mute"   -> w.mute(in);
+                    case "capability.system.gmail.watch.config" -> w.configure(in);
+                    default -> throw new IllegalArgumentException("unknown capability " + event.type());
+                };
+            }
             type = "capability.result";
             body = KernelEvent.MAPPER.writeValueAsString(Map.of("result", r));
         } catch (Exception e) {
@@ -511,12 +859,14 @@ public class GmailWatchPlugin {
         PqTls.enable();
         KernelEvent.initLogging();
         baseConfig = PluginConfig.load("plugin.json").raw().path("config");
+        maxWatchers();
         load();
         PluginBase.run("plugin.json", KernelEvent.DEFAULT_SOCKET, GmailWatchPlugin::handle, out -> {
             bus = out;
-            if (!started.compareAndSet(false, true)) { flushHeld(); return; }
+            if (!started.compareAndSet(false, true)) { flushAllHeld(); return; }
             Thread.ofVirtual().name("gmail-watch").start(GmailWatchPlugin::watchForever);
-            TIMER.scheduleWithFixedDelay(GmailWatchPlugin::flushHeld, 1, 1, TimeUnit.MINUTES);
+            watchers.values().forEach(AccountWatch::ensureStarted);
+            TIMER.scheduleWithFixedDelay(GmailWatchPlugin::flushAllHeld, 1, 1, TimeUnit.MINUTES);
         });
     }
 }

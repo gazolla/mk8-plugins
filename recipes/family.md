@@ -21,17 +21,22 @@ Kiwi, checked, from [mk8.tools](https://mk8.tools).
 
 | Role | Plugins |
 |---|---|
-| **The house** | `family` (people, roles, invites, spaces, messages between people), `family-care` (medicines, chores, important dates), `family-decide` (secret santa, polls) |
+| **The house** | `family` (people, roles including temporary `guest`, invites, spaces, messages between people), `family-care` (medicines, chores, important dates), `family-decide` (secret santa, polls), `family-home` (preventive maintenance, warranties, house facts), `family-finance` (expenses, recurring bills & subscriptions, price-hike alerts, expense splitting) |
 | **The front door** | `assistant` — the agent everyone talks to; it knows who is talking |
 | **The team** | `researcher`, `writer`, `planner`, `steward` (long-term goals), `troubleshooter` |
 | **Channels** | `console` (the admin's terminal), `telegram` (everyone: private chats and a family group) |
-| **Each person's own** | `gmail`, `gmail-watch`, `email-sender-tool` — every person connects their own account |
-| **Tools** | `tool-lists` (shopping, pantry, "where is…"), `tool-vision` (photos), `tool-audio` (voice), `tool-search`, `tool-browser` (read a page, watch one for a change), `tool-weather`, `tool-datetime`, `tool-filesystem`, `tool-render` |
+| **Each person's own** | `gmail`, `gmail-watch` (per-person real-time inbox alerts), `email-sender-tool` — every person connects their own account |
+| **Tools** | `tool-calendar` (local family & personal calendar, holidays, `.ics`), `tool-pdf` (school flyers, bills, documents), `tool-lists` (shopping, pantry, "where is…"), `tool-vision` (photos), `tool-audio` (voice), `tool-search`, `tool-browser` (read a page, watch one for a change), `tool-weather`, `tool-datetime`, `tool-filesystem`, `tool-render` |
 | **Keeping it safe and running** | `vault`, `budget`, `workflow`, `heartbeat`, `triage`, `platform`, `context`, `plugin-installer` + `mk8-registry`, `dashboard` |
 
-Compared with the [`kiwi`](https://mk8.tools/recipes/kiwi) recipe, it adds the three family
-plugins and leaves out what a household rarely needs: the plugin-making agents (`creator`,
-`coder`), MCP, crypto prices, RSS and the calculator.
+Compared with the [`kiwi`](https://mk8.tools/recipes/kiwi) recipe, it adds the five family
+plugins (`family`, `family-care`, `family-decide`, `family-home`, `family-finance`) and leaves out
+what a household rarely needs: the plugin-making agents (`creator`, `coder`), MCP, crypto prices,
+RSS and the calculator.
+
+> **Optional smart-home extension:** if you run Home Assistant, install `tool-home-assistant`
+> directly from the chat ("install `tool-home-assistant` from mk8.tools") to query sensors,
+> trigger safe lights/scenes and run admin-guarded lock/alarm actions.
 
 ## 2. Install
 
@@ -82,7 +87,8 @@ goal.
 |---|---|
 | "Invite Ana" | a one-time code (8 characters, valid 24 h). Ana sends `/join <code>` to the bot **in a private chat**, and she is in |
 | "Invite Pedro as an admin" | an invite with the admin role |
-| "Invite Bia as a child", then "Bia was born in 2017" | a child (section 6); with her birth year Kiwi talks to her for her age |
+| "Invite Bia as a child", then "Bia was born in 2017" | a child (section 6); with her birth year Kiwi talks to her for her age (and can enable Socratic homework tutor mode) |
+| "Invite Maria as a guest for 48 hours" | a temporary guest with automatic expiration, limited to assigned spaces |
 | "Who is in the house?" | the people and their roles |
 | "Remove Pedro" | he is out at once — his conversations and routines included |
 
@@ -114,11 +120,13 @@ private chat.
 
 | You say | What happens |
 |---|---|
-| "Add milk and bread to the family shopping list" | added to the family's list, with who added it and when |
+| "Add milk and bread to the family shopping list" | added to the family's list (optionally grouped by supermarket aisle/section), with who added it and when |
 | "I bought the milk" / "What's missing?" | marked done / the open items |
 | A photo of the fridge or of groceries | Kiwi lists what it sees and offers to update the pantry |
 | "I put the passport in the blue drawer" / "Where is the passport?" | a "where is…" list |
 | "Plan this week's menu" | a menu, checked against the pantry, with the missing items offered for the shopping list |
+| A photo or PDF of a school schedule / appointment | Kiwi extracts the dates and offers to add them to your or the family's local calendar (`tool-calendar`) |
+| "Turn on our morning briefing at 7 am" / "Remind me of the school backpack at 8 pm" | ready-made household routines (morning briefing, backpack checklist, Sunday menu & shopping, weekly family summary) |
 
 **Care**
 
@@ -127,7 +135,9 @@ private chat.
 | "Remind grandma of her medicine at 8 am and 8 pm; if nobody confirms, tell me" | 💊 at each time in the family space; the 👍 button means *taken*; not confirmed in 30 min → ⚠️ to you |
 | "Dishes in turns between Ana and Pedro, every day at 8 pm" | 🧹 to whoever's turn it is; "I did the dishes" scores a point; "Who's winning?" |
 | "Grandma's birthday is May 3, 1948" | 🎂 7 days ahead, 1 day ahead and on the day, with her age |
-| "Remind me of the school meeting on the 20th" / "The electricity bill is due on the 10th" | a reminder for you — Kiwi never pays anything, nor asks for a card |
+| "Remind me of the school meeting on the 20th" / "The electricity bill is due on the 10th" | a reminder or recurring bill in `family-finance` — Kiwi never pays anything, nor asks for a card |
+| "Track the water filter change every 6 months" / "Save the fridge warranty until 2028-05-01" | `family-home` reminds ahead of due/expiry dates and keeps house facts (water shutoff, pediatrician, vet) |
+| "Log R$ 600 hotel in familia split between Ana and Pedro" / "Who owes whom?" | `family-finance` tracks shared expenses, monthly summaries, subscriptions and simplified balances |
 
 **Deciding together**
 
