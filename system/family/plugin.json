@@ -1,9 +1,9 @@
 {
   "id": "family",
   "type": "system",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "requires": {
-    "platform": ">=1.0.3"
+    "platform": ">=1.0.4"
   },
   "accessPolicy": true,
   "description": "Kiwi for a household: several people, each in her own conversations — who is in the house (admin, member or child, plus optional family relation such as dad, mom, son, daughter), spaces, and recados between them. The only plugin that knows what a person is: it publishes the house's access policy (a generic contract) that the kernel's AccessInterceptor, the channels and the context apply. Without it, Kiwi has one owner, as always.",
@@ -64,9 +64,14 @@
             "enum": [
               "member",
               "admin",
-              "child"
+              "child",
+              "guest"
             ],
-            "description": "Permission role: member (default), admin, or child (never admin; refused what her 'deny' tags name, quiet at night, guided as a child)"
+            "description": "Permission role: member (default), admin, child (never admin; refused 'deny' tags, quiet at night, age-guided), or guest (temporary access with automatic expiration, limited to assigned spaces)"
+          },
+          "expiresHours": {
+            "type": "integer",
+            "description": "For guest role: hours until access automatically expires (default from config guestDefaultHours, e.g. 72; max guestMaxHours)"
           },
           "relation": {
             "type": "string",
@@ -96,7 +101,8 @@
         ],
         "optional": [
           "role",
-          "relation"
+          "relation",
+          "expiresHours"
         ],
         "properties": {
           "name": {
@@ -112,9 +118,14 @@
             "enum": [
               "member",
               "admin",
-              "child"
+              "child",
+              "guest"
             ],
-            "description": "Permission role: member (default), admin, or child (never admin; refused what her 'deny' tags name, quiet at night, guided as a child)"
+            "description": "Permission role: member (default), admin, child (never admin; refused 'deny' tags, quiet at night, age-guided), or guest (temporary access with automatic expiration, limited to assigned spaces)"
+          },
+          "expiresHours": {
+            "type": "integer",
+            "description": "For guest role: hours until access automatically expires (default from config guestDefaultHours, e.g. 72; max guestMaxHours)"
           },
           "relation": {
             "type": "string",
@@ -156,7 +167,9 @@
           "quiet",
           "deny",
           "guardians",
-          "born"
+          "born",
+          "tutorMode",
+          "expiresHours"
         ],
         "properties": {
           "id": {
@@ -171,9 +184,14 @@
             "enum": [
               "member",
               "admin",
-              "child"
+              "child",
+              "guest"
             ],
-            "description": "Permission role: member (default), admin, or child (never admin; refused what her 'deny' tags name, quiet at night, guided as a child)"
+            "description": "Permission role: member (default), admin, child (never admin; refused 'deny' tags, quiet at night, age-guided), or guest (temporary access with automatic expiration, limited to assigned spaces)"
+          },
+          "expiresHours": {
+            "type": "integer",
+            "description": "For guest role: hours until access automatically expires (default from config guestDefaultHours, e.g. 72; max guestMaxHours)"
           },
           "relation": {
             "type": "string",
@@ -206,6 +224,10 @@
           "born": {
             "type": "string",
             "description": "A child's birth date yyyy-MM-dd (her age guides the language)"
+          },
+          "tutorMode": {
+            "type": "boolean",
+            "description": "For child role: when true, enables Socratic homework tutor guidance (guides reasoning step by step without giving away final answers)"
           }
         }
       },
@@ -429,6 +451,13 @@
     "childDeny": [
       "external"
     ],
+    "childTutorGuidance": "When helping with schoolwork or homework, act as a patient Socratic tutor adapted to her age: ask guiding questions, explain concepts with simple examples, and let her arrive at the final answer instead of solving exercises outright.",
+    "guestDefaultHours": 72,
+    "guestMaxHours": 720,
+    "guestDeny": [
+      "external"
+    ],
+    "expiryCheckMinutes": 15,
     "relationAliases": {
       "pai": "dad",
       "papai": "dad",
@@ -458,7 +487,11 @@
       "irma": "sister",
       "marido": "husband",
       "esposo": "husband",
-      "esposa": "wife"
+      "esposa": "wife",
+      "babá": "babysitter",
+      "baba": "babysitter",
+      "cuidador": "caregiver",
+      "cuidadora": "caregiver"
     }
   }
 }
