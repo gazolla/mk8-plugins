@@ -30,11 +30,31 @@ public class TriageMaskTests {
             kept("a value too short to be a secret", "abc is fine");
             kept("a correlation id", "corr=7fcb2c1f-8408-4417-a98c-b04ac0a62f31 done");
             kept("a class, a capability and a path", "WorkflowEngineSupervisorException in tool.calendar.setup at C:/Java/MK8/projects/Kiwi2/system/triage/TriagePlugin.java");
+
+            // Deterministic runbook rules for HTTP 402 (in-flight budget vs exhausted credits)
+            var rules = TriagePlugin.runbook(KernelEvent.MAPPER.readTree(Files.readString(Path.of("system/triage/runbook.json"))));
+            var inFlight = firstMatch(rules, "OpenAiHttpException: {\"error\":{\"code\":402,\"metadata\":{\"reason\":\"in_flight_budget_exhausted\"}}}");
+            check("runbook matches in_flight_budget_exhausted as wait (not troubleshooter)",
+                    inFlight != null && "llm-in-flight-budget".equals(inFlight.id()) && "wait".equals(inFlight.action()),
+                    inFlight == null ? "null" : inFlight.id() + "/" + inFlight.action());
+            var credits = firstMatch(rules, "LLM provider openrouter has no available credits/quota (HTTP 402): add credits");
+            check("runbook matches 402 credits exhausted as owner (not troubleshooter)",
+                    credits != null && "llm-credits-exhausted".equals(credits.id()) && "owner".equals(credits.action()),
+                    credits == null ? "null" : credits.id() + "/" + credits.action());
+            var quota = firstMatch(rules, "insufficient_quota: You exceeded your current quota");
+            check("runbook matches insufficient_quota as owner",
+                    quota != null && "llm-credits-exhausted".equals(quota.id()) && "owner".equals(quota.action()),
+                    quota == null ? "null" : quota.id() + "/" + quota.action());
         } finally {
             try (var s = Files.walk(dir)) { for (Path p : s.sorted(Comparator.reverseOrder()).toList()) Files.delete(p); }
         }
         System.out.println(failed == 0 ? "[TRIAGE-MASK] all passed" : "[TRIAGE-MASK] " + failed + " failed");
         if (failed > 0) System.exit(1);
+    }
+
+    static TriagePlugin.Rule firstMatch(List<TriagePlugin.Rule> rules, String text) {
+        for (var r : rules) if (r.match().matcher(text).find()) return r;
+        return null;
     }
 
     static void hidden(String what, String line, String secret) { check(what, !TriagePlugin.mask(line).contains(secret), TriagePlugin.mask(line)); }
