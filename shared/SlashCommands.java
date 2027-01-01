@@ -87,7 +87,7 @@ public final class SlashCommands implements Channel.CommandHandler {
         if ("dashboard".equals(spec.argType())) {
             String url = dashboardUrl != null ? dashboardUrl.get() : "";
             reply.accept(conversation, url == null || url.isBlank()
-                    ? (pt ? "Dashboard não configurado." : "Dashboard is not configured.")
+                    ? Channel.text("noDashboard")
                     : "🌐 Dashboard: " + url);
             return true;
         }
@@ -163,7 +163,7 @@ public final class SlashCommands implements Channel.CommandHandler {
         if (type.startsWith("words:")) {
             String[] fields = type.substring(6).split(",");
             if (arg.isEmpty()) {
-                throw new IllegalArgumentException(pt ? "Uso: " + spec.usage(true) : "Usage: " + spec.usage(false));
+                throw new IllegalArgumentException(Channel.text("usage", "usage", spec.usage(pt)));
             }
             String[] tokens = arg.split("\\s+", fields.length);
             for (int i = 0; i < Math.min(fields.length, tokens.length); i++) {
@@ -208,8 +208,7 @@ public final class SlashCommands implements Channel.CommandHandler {
     static String formatError(String err, boolean pt) {
         String low = err.toLowerCase(Locale.ROOT);
         if (low.contains("no provider") || low.contains("not found") || low.contains("unknown capability") || low.contains("unregistered")) {
-            return pt ? "ℹ️ Este comando requer um plugin que não está instalado nesta receita."
-                      : "ℹ️ This command requires a plugin that is not installed in this recipe.";
+            return Channel.text("noPlugin");
         }
         if (low.contains("denied") || low.contains("guarded") || low.contains("access") || low.contains("revoked") || low.contains("policy")) {
             return "🔒 " + err;
@@ -218,7 +217,7 @@ public final class SlashCommands implements Channel.CommandHandler {
     }
 
     static String formatNode(JsonNode n, boolean pt) {
-        if (n == null || n.isNull() || n.isMissingNode()) return pt ? "(vazio)" : "(empty)";
+        if (n == null || n.isNull() || n.isMissingNode()) return "—";
         if (n.isTextual()) return n.asText();
         for (String key : List.of("summary", "message", "output", "text")) {
             if (n.has(key) && n.path(key).isTextual() && !n.path(key).asText().isBlank()) {
@@ -226,7 +225,7 @@ public final class SlashCommands implements Channel.CommandHandler {
             }
         }
         if (n.isArray()) {
-            if (n.isEmpty()) return pt ? "(nenhum item)" : "(none)";
+            if (n.isEmpty()) return "—";
             StringBuilder sb = new StringBuilder();
             int i = 0;
             for (JsonNode item : n) {
@@ -255,7 +254,7 @@ public final class SlashCommands implements Channel.CommandHandler {
                     sb.append(e.getKey()).append(": ").append(v.asText());
                 }
             });
-            return sb.isEmpty() ? (pt ? "(vazio)" : "(empty)") : sb.toString();
+            return sb.isEmpty() ? "—" : sb.toString();
         }
         return n.asText();
     }

@@ -536,7 +536,7 @@ public class DiscordPlugin {
         Long last = strangerToldAt.get(userId);
         if (last != null && now - last < 600_000) return;
         strangerToldAt.put(userId, now);
-        String line = Channel.text("stranger", userId);
+        String line = Channel.text("stranger", "id", userId);
         if (!line.isBlank()) post(channelId, Map.of("content", line));
     }
 
@@ -628,7 +628,7 @@ public class DiscordPlugin {
                     }
                     case "modal:secret" -> {
                         String value = modalValue(i, "value");
-                        respond(i, 4, ephemeral(DiscordText.phrase("secretSaved")));
+                        respond(i, 4, ephemeral(Channel.DONE));              // received; the assistant says how it went
                         if (!value.isBlank()) inOrder(conv, () -> { pendingSecret.remove(conv); channel.inbound(conv, user, value, null); });
                     }
                     default -> {

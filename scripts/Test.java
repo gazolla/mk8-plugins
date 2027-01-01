@@ -67,6 +67,8 @@ public class Test {
                 exitCode = Stage.runJbang(stage, "tests/CalendarToolTests.java");
             if (exitCode == 0 && (filter.isEmpty() || filter.containsAll(List.of("console", "telegram", "discord"))))
                 exitCode = Stage.runJbang(stage, "tests/ChannelLanguageTests.java");
+            if (exitCode == 0 && (filter.isEmpty() || filter.containsAll(List.of("console", "telegram", "discord"))))
+                exitCode = Stage.runJbang(stage, "tests/ChannelNotesTests.java");
             if (exitCode == 0 && (filter.isEmpty() || filter.containsAll(List.of("platform", "console", "telegram", "discord"))))
                 exitCode = Stage.runJbang(stage, "tests/PlatformCommandsTests.java");
             if (exitCode == 0 && (filter.isEmpty() || filter.containsAll(List.of("telegram", "discord", "family", "budget"))))

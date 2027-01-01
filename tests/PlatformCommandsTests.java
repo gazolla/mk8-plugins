@@ -57,11 +57,12 @@ public class PlatformCommandsTests {
                 () -> "http://127.0.0.1:8080", cmds);
         Channel ch = new Channel("telegram", "tg", "7", (c, txt) -> replies.add(txt), () -> bus).withCommands(sc);
         Channel.pt = true;
+        Channel.texts = KernelEvent.MAPPER.readTree(java.nio.file.Files.readString(java.nio.file.Path.of("system/telegram/plugin.json"))).path("config").path("texts");
 
         // Unauthorized user cannot run slash commands
         bus.reset(); replies.clear();
         ch.inbound("999", "999", "/restart", null);
-        check("unauthorized user refused on /restart", bus.size() == 0 && replies.size() == 1 && replies.getFirst().contains("negado"), replies);
+        check("unauthorized user refused on /restart", bus.size() == 0 && replies.size() == 1 && replies.getFirst().contains("999"), replies);
 
         // /dashboard answers directly without bus invoke
         bus.reset(); replies.clear();

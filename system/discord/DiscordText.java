@@ -172,7 +172,6 @@ final class DiscordText {
         Map.entry("notAllowed",    new String[]{"🔒 Só o dono deste Kiwi pode usar isto.", "🔒 Only this Kiwi's owner can use this."}),
         Map.entry("secretButton",  new String[]{"Digitar com segurança", "Type it securely"}),
         Map.entry("secretTitle",   new String[]{"Segredo para o cofre do Kiwi", "Secret for Kiwi's vault"}),
-        Map.entry("secretSaved",   new String[]{"🔐 Guardado no cofre — não apareceu no chat.", "🔐 Stored in the vault — it never showed in the chat."}),
         Map.entry("secretDm",      new String[]{"⚠️ Não consigo apagar mensagens numa DM: apague você a mensagem com o segredo. Da próxima vez use o botão 🔐.",
                                                 "⚠️ I cannot delete messages in a DM: please delete the message with the secret. Next time use the 🔐 button."}),
         Map.entry("newSession",    new String[]{"🔄 Conversa nova", "🔄 New conversation"}),

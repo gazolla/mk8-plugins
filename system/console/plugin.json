@@ -27,7 +27,35 @@
       { "name": "/updates", "aliases": ["/plugins", "/atualizacoes"], "capability": "tool.plugin.check", "usage": { "en": "/updates", "pt": "/atualizacoes" }, "desc": { "en": "Check plugin updates on mk8.tools", "pt": "Verifica atualizações de plugins no mk8.tools" } },
       { "name": "/routines", "aliases": ["/rotinas"], "capability": "system.workflow.routine.list", "usage": { "en": "/routines", "pt": "/rotinas" }, "desc": { "en": "List scheduled routines", "pt": "Lista rotinas agendadas" } },
       { "name": "/workflows", "capability": "system.workflow.status", "usage": { "en": "/workflows", "pt": "/workflows" }, "desc": { "en": "Show active DAG workflows", "pt": "Mostra workflows DAG ativos" } }
-    ]
+    ],
+    "texts": {
+      "en": {
+        "help": "Kiwi — send any message to talk to the assistant.\nFiles produced for you are sent here with the answer.\n\n/reset — start a new conversation\n/cancel — give up a secret being asked\n/help — this message",
+        "usage": "Usage: {usage}",
+        "onlyInGroup": "{usage} is used inside a group.",
+        "seen": "👍 /seen {id}",
+        "noPlugin": "ℹ️ This command requires a plugin that is not installed in this recipe.",
+        "noDashboard": "Dashboard is not configured.",
+        "quietHours": "🌙 Time to rest{name} — I am back at {time}.",
+        "spokenRest": "The rest is in the written message.",
+        "secretNote": "(deleted once sent to the vault and never sent to the model; /cancel to give up)",
+        "secretTextOnly": "Send the secret as text (or /cancel): a photo, a file or audio is not accepted.",
+        "secretPrivate": "A secret can only be set in a private chat (DM), never in a group."
+      },
+      "pt": {
+        "help": "Kiwi — mande qualquer mensagem para falar com o assistente.\nOs arquivos feitos para você chegam aqui com a resposta.\n\n/reset — começa uma conversa nova\n/cancel — desiste de um segredo pedido\n/help — esta mensagem",
+        "usage": "Uso: {usage}",
+        "onlyInGroup": "{usage} é usado dentro de um grupo.",
+        "seen": "👍 /visto {id}",
+        "noPlugin": "ℹ️ Este comando requer um plugin que não está instalado nesta receita.",
+        "noDashboard": "Dashboard não configurado.",
+        "quietHours": "🌙 Hora de descansar{name} — eu volto às {time}.",
+        "spokenRest": "O resto está na mensagem escrita.",
+        "secretNote": "(será apagado após ir para o cofre e não será enviado ao modelo; /cancel para desistir)",
+        "secretTextOnly": "Envie o segredo como texto (ou /cancel): foto, arquivo ou áudio não são aceitos.",
+        "secretPrivate": "O segredo só pode ser configurado em conversa privada (DM), nunca em grupo."
+      }
+    }
   },
   "subscribes": [
     "access.policy",
