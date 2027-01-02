@@ -1,7 +1,7 @@
 {
   "id": "telegram",
   "type": "system",
-  "version": "1.3.7",
+  "version": "1.3.8",
   "requires": {
     "platform": ">=1.0.4"
   },
@@ -220,11 +220,33 @@
     ],
     "texts": {
       "pt": {
+        "help": "Kiwi — mande qualquer mensagem para falar com o assistente.\nOs arquivos feitos para você chegam aqui com a resposta.\n\n/reset — começa uma conversa nova\n/cancel — desiste de um segredo pedido\n/help — esta mensagem",
+        "usage": "Uso: {usage}",
+        "onlyInGroup": "{usage} é usado dentro de um grupo.",
+        "seen": "👍 /visto {id}",
+        "noPlugin": "ℹ️ Este comando requer um plugin que não está instalado nesta receita.",
+        "noDashboard": "Dashboard não configurado.",
+        "quietHours": "🌙 Hora de descansar{name} — eu volto às {time}.",
+        "spokenRest": "O resto está na mensagem escrita.",
+        "secretNote": "(será apagado após ir para o cofre e não será enviado ao modelo; /cancel para desistir)",
+        "secretTextOnly": "Envie o segredo como texto (ou /cancel): foto, arquivo ou áudio não são aceitos.",
+        "secretPrivate": "O segredo só pode ser configurado em conversa privada (DM), nunca em grupo.",
         "stranger": "🔒 Eu só converso com quem já foi liberado aqui (seu id: {id}). Recebeu um convite? Mande /entrar e o código do convite. Este Kiwi é seu e você quer ligar esta conta? Mande /pair e o código que ele deu a você.",
         "inviteInvalid": "Esse convite não vale: o código está errado, já foi usado ou venceu. Confira o código ou peça outro a quem convidou você.",
         "inviteLocked": "Muitas tentativas com código errado. Espere uma hora e peça um convite novo a quem convidou você."
       },
       "en": {
+        "help": "Kiwi — send any message to talk to the assistant.\nFiles produced for you are sent here with the answer.\n\n/reset — start a new conversation\n/cancel — give up a secret being asked\n/help — this message",
+        "usage": "Usage: {usage}",
+        "onlyInGroup": "{usage} is used inside a group.",
+        "seen": "👍 /seen {id}",
+        "noPlugin": "ℹ️ This command requires a plugin that is not installed in this recipe.",
+        "noDashboard": "Dashboard is not configured.",
+        "quietHours": "🌙 Time to rest{name} — I am back at {time}.",
+        "spokenRest": "The rest is in the written message.",
+        "secretNote": "(deleted once sent to the vault and never sent to the model; /cancel to give up)",
+        "secretTextOnly": "Send the secret as text (or /cancel): a photo, a file or audio is not accepted.",
+        "secretPrivate": "A secret can only be set in a private chat (DM), never in a group.",
         "stranger": "🔒 I only talk to people who were let in here (your id: {id}). Were you invited? Send /join and the invite's code. Is this your own Kiwi and you want to link this account? Send /pair and the code it gave you.",
         "inviteInvalid": "That invite is not valid: the code is wrong, was already used or has expired. Check the code, or ask whoever invited you for another.",
         "inviteLocked": "Too many tries with a wrong code. Wait an hour and ask whoever invited you for a new invite."

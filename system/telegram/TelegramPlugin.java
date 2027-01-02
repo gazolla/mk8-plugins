@@ -846,7 +846,7 @@ public class TelegramPlugin {
         String clean = status.strip();
         if (clean.startsWith("⏳")) {
             String rest = clean.substring(clean.offsetByCodePoints(0, 1)).stripLeading();
-            return "⏳ <i>" + TelegramRichText.escapeHtml(rest) + "</i>";
+            return rest.isEmpty() ? "⏳" : "⏳ <i>" + TelegramRichText.escapeHtml(rest) + "</i>";
         }
         return TelegramRichText.toHtml(clean, customEmojis);
     }
@@ -1024,7 +1024,7 @@ public class TelegramPlugin {
         Long last = toldStranger.get(chatId);
         if (last != null && now - last < 10 * 60_000) return;
         toldStranger.put(chatId, now);
-        plain(chatId, Channel.text("stranger", String.valueOf(userId)));
+        plain(chatId, Channel.text("stranger", "id", String.valueOf(userId)));
     }
 
     /** The animated welcome: one message filling up ▰▱▱ → ▰▰▱ → ▰▰▰, then the tips. */

@@ -162,3 +162,11 @@ answered with one line, at most every 10 minutes. `/entrar <code>` (or `/join`) 
 whoever keeps the access policy (the `family` plugin); with none, it gets that same line. What the channel
 says without the assistant here is in `config.texts` of `plugin.json`, by language: `stranger`,
 `inviteInvalid` and `inviteLocked` (`{id}` is the person's account); an empty one says nothing.
+
+## What the channel says by itself
+
+Only what must be said without the assistant — help, a secret, quiet hours, a refusal — and it is in
+`config.texts`, by language, for you to edit (keep what is between `{}`); a text missing in a language
+is said in English. The assistant says the rest: when a photo, a voice message or a file does not get through, or a
+secret is saved, refused by the vault or given up, it gets a note and tells the person in their own
+language. A secret counts as saved only once the vault confirms it.

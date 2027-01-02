@@ -137,7 +137,8 @@ public class TelegramUploadTests {
             bus.reset();
             shown.clear();
             ch.document("100", "100", "", "text/plain", ws, () -> outside);
-            check("file outside root blocked", parseEvents(bus).isEmpty() && !shown.isEmpty(), shown);
+            check("file outside root blocked: the assistant hears of it, never of the file", parseEvents(bus).size() == 1
+                    && parseEvents(bus).toString().contains("outside the folder") && !parseEvents(bus).toString().contains("outside.txt"), parseEvents(bus));
 
             // 7. TelegramPlugin.validateDocument & configure (fail-closed)
             TelegramPlugin.configure(KernelEvent.MAPPER.readTree("{\"maxDownloadMb\":5}"));

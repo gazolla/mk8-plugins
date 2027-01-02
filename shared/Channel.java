@@ -29,7 +29,12 @@
 //              .vl.json) as its PNG and a document (.md .html) as its PDF plus the original.
 //   Secrets    secret.elicit {sessionId, key, prompt} for one of its sessions: the user's next
 //              message goes straight to the vault (secret.set), never to the model; the channel may
-//              erase it (Surface.redact); then the assistant is nudged to retry.
+//              erase it (Surface.redact); once the vault answers, the assistant is told what was
+//              saved (and retries), what was not, and what the person gave up.
+//   Words      what happened (a photo not received, a secret cancelled) goes to the assistant as a
+//              note, and it says it in the person's language; only what must be said without it (a
+//              secret, a refusal, quiet hours, help) is the channel's, from plugin.json
+//              "config.texts" {en: {key: text}, pt: {…}} — no line for a person lives in the code.
 //   Owner      owner.notify {text, icon?, to?} (e.g. a pending approval): shown in every owner conversation —
 //              the allowed users' private conversations plus those seen since start — as
 //              "<icon> text" (icon 🔔 by default; "" for a text that brings its own). With to (a
@@ -90,7 +95,7 @@ public final class Channel {
         /** An answer spoken (an audio file); by default sent as a file. */
         default void voice(String conversation, Path audio) { file(conversation, audio); }
         /** A notice that can be answered "seen" (owner.notify with ack): by default, with how to answer. */
-        default void notice(String conversation, String text, String ack) { text(conversation, text + say("\n👍 /seen ", "\n👍 /visto ") + ack); }
+        default void notice(String conversation, String text, String ack) { text(conversation, text + "\n" + Channel.text("seen", "id", ack)); }
         /** The request is over (stop typing indicators and the like). */
         default void idle(String conversation) {}
     }
@@ -119,14 +124,23 @@ public final class Channel {
     /** The channel's texts, plugin.json "config.texts" {pt: {key: text}, en: {…}}: what must be said without the assistant. */
     public static volatile JsonNode texts = KernelEvent.MAPPER.createObjectNode();
 
-    /** One of them, "{id}" being the account it is said to; "" when plugin.json has none. */
-    public static String text(String key, String user) {
-        return texts.path(pt ? "pt" : "en").path(key).asText("").replace("{id}", user);
+    /** One of them in the channel's language, "{name}" filled from the name, value pairs. */
+    public static String text(String key, String... pairs) { return textIn(pt ? "pt" : "en", key, pairs); }
+
+    /** In a given language; missing there it is said in English, and missing there too, by its key: never silence (an empty one is the owner's choice to say nothing). */
+    static String textIn(String language, String key, String... pairs) {
+        JsonNode t = texts.path(language).path(key);
+        if (!t.isTextual()) {
+            System.err.println("[CHANNEL] plugin.json config.texts has no \"" + key + "\" in " + language);
+            t = texts.path("en").path(key);
+        }
+        String line = t.isTextual() ? t.asText() : key;
+        for (int i = 0; i + 1 < pairs.length; i += 2) line = line.replace("{" + pairs[i] + "}", pairs[i + 1]);
+        return line;
     }
 
-    static final String SECRET_NUDGE_EN = "The requested secret was set successfully. Run again the action that asked for it.";
-    public static final String SECRET_NUDGE =
-            "O segredo solicitado foi configurado com sucesso. Execute novamente a ação que o solicitou.";
+    /** What the assistant gets once every secret asked is in the vault. */
+    public static final String SECRET_NUDGE = "The requested secret was set successfully. Run again the action that asked for it.";
     static final String BACKGROUND_MARK = "segundo plano";
 
     public final String id;
@@ -138,10 +152,21 @@ public final class Channel {
 
     record PendingSecret(String key, String prompt) {}
 
+    /** The secrets of one conversation on their way to the vault, until the assistant is told how it went. */
+    static final class Vaulting {
+        final String user;
+        final Map<String, String> waiting = new HashMap<>();             // correlationId → key
+        final List<String> saved = new ArrayList<>(), failed = new ArrayList<>(), cancelled = new ArrayList<>();
+        Vaulting(String user) { this.user = user; }
+    }
+
     final Map<String, String> sessionOf      = new ConcurrentHashMap<>();   // conversation → session
     final Map<String, String> conversationOf = new ConcurrentHashMap<>();   // session → conversation
     final Map<String, Set<Path>> pendingFiles = new ConcurrentHashMap<>();  // conversation → files
     final Map<String, Deque<PendingSecret>> awaitingSecret = new ConcurrentHashMap<>(); // conversation → FIFO queue
+    final Map<String, Vaulting> vaulting = new HashMap<>();                 // conversation → …; guarded by awaitingSecret
+    /** How long the vault has to answer before a secret counts as not saved. */
+    static volatile long vaultWaitMs = 15_000;
     volatile Path allowedFileRoot = null;
     /** Further roots an absolute announced path may be in (the areas' folder: areas/<area>/…). */
     volatile List<Path> alsoFileRoots = List.of();
@@ -429,27 +454,34 @@ public final class Channel {
             return;
         }
         PendingSecret current = null, next = null;
+        String corr = null;
         boolean cancelled = false;
         synchronized (awaitingSecret) {
             Deque<PendingSecret> q = awaitingSecret.get(conversation);
-            if (q != null && !q.isEmpty()) {
+            if (q != null && !q.isEmpty() && !text.isEmpty()) {
+                Vaulting v = vaulting.computeIfAbsent(conversation, c -> new Vaulting(user));
                 if (text.equalsIgnoreCase("/cancel")) {
-                    awaitingSecret.remove(conversation);
+                    for (PendingSecret p : awaitingSecret.remove(conversation)) v.cancelled.add(p.key());
                     cancelled = true;
                 } else {
                     current = q.pollFirst();
                     next = q.peekFirst();
                     if (q.isEmpty()) awaitingSecret.remove(conversation);
+                    v.waiting.put(corr = "secret-" + UUID.randomUUID(), current.key());
                 }
             }
         }
-        if (cancelled) { surface.text(conversation, say("Secret capture cancelled.", "Captura de segredo cancelada.")); return; }
+        if (cancelled) { vaulted(conversation); return; }
         if (current != null) {
-            invoke("secret.set", Map.of("key", current.key(), "value", text), session(conversation, user));   // whose it is
+            publish(KernelEvent.withCorrelation("capability.invoke", json(Map.of("name", "secret.set",
+                    "input", Map.of("key", current.key(), "value", text))), id, corr, session(conversation, user)));   // whose it is
             surface.redact(conversation, ref);
-            surface.text(conversation, say("✅ Secret `", "✅ Segredo `") + current.key() + say("` saved securely.", "` salvo com segurança."));
             if (next != null) promptSecret(conversation, next);
-            else prompt(conversation, user, say(SECRET_NUDGE_EN, SECRET_NUDGE));
+            String sent = corr;
+            Thread.ofVirtual().start(() -> {
+                try { Thread.sleep(vaultWaitMs); } catch (InterruptedException e) { return; }
+                vaultAnswered(sent, false);
+            });
             return;
         }
         if (text.isEmpty()) return;
@@ -459,12 +491,7 @@ public final class Channel {
         String arg = split.length > 1 ? split[1].strip() : "";
         switch (cmd) {
             case "/help", "/start" -> {
-                String base = say("Kiwi — send any message to talk to the assistant.\n"
-                        + "Files produced for you are sent here with the answer.\n\n"
-                        + "/reset — start a new conversation\n/cancel — cancel a pending secret capture\n/help — this message",
-                        "Kiwi — mande qualquer mensagem para falar com o assistente.\n"
-                        + "Os arquivos feitos para você chegam aqui com a resposta.\n\n"
-                        + "/reset — começa uma conversa nova\n/cancel — cancela a captura de um segredo\n/help — esta mensagem");
+                String base = text("help");
                 CommandHandler ch = commandHandler;
                 String extra = ch != null ? ch.helpLines(pt) : "";
                 surface.text(conversation, extra.isEmpty() ? base : base + "\n\n" + extra);
@@ -478,18 +505,18 @@ public final class Channel {
                 conversationOf.put(s, conversation);
                 pendingFiles.remove(conversation);
                 surface.idle(conversation);
-                surface.text(conversation, say("New session started.", "Conversa nova iniciada."));
+                surface.text(conversation, DONE);
             }
-            case "/cancel" -> surface.text(conversation, say("Nothing to cancel.", "Nada para cancelar."));
+            case "/cancel" -> surface.text(conversation, DONE);
             case "/visto", "/seen" -> {
-                if (arg.isEmpty()) { surface.text(conversation, say("Use /seen <message code>.", "Use /visto <código do recado>.")); return; }
+                if (arg.isEmpty()) { surface.text(conversation, text("usage", "usage", cmd + " <id>")); return; }
                 ack(conversation, user, arg);
             }
             case "/espaco", "/space" -> {
-                if (!group(conversation, user)) { surface.text(conversation, say("/space <space> is used inside a group.", "/espaco <espaço> é usado dentro de um grupo.")); return; }
+                if (!group(conversation, user)) { surface.text(conversation, text("onlyInGroup", "usage", cmd)); return; }
                 publish(KernelEvent.withSession("channel.link", json(Map.of("account", user, "conversation", conversation,
                         "space", arg)), id, null));
-                surface.text(conversation, say("Request sent: the answer comes to your private chat.", "Pedido enviado: a resposta chega no seu privado."));
+                surface.text(conversation, DONE);
             }
             default -> {
                 CommandHandler ch = commandHandler;
@@ -543,32 +570,31 @@ public final class Channel {
     public void photo(String conversation, String user, String caption, Download download) {
         if (!allowed(user)) { deny(conversation, user); return; }
         if (hasPendingSecret(conversation)) {
-            surface.text(conversation, say("🔐 Send the secret as text (or /cancel); a photo is not accepted for secrets.", "🔐 Envie o segredo como texto (ou /cancel); foto não é aceita para segredos."));
+            surface.text(conversation, "🔐 " + text("secretTextOnly"));
             return;
         }
         String said = null, problem = null;
         String asked = caption == null ? "" : caption.strip();
-        if (describer == null) problem = say("I cannot see photos here yet: ask Kiwi to install tool-vision, or describe it in text.", "ainda não vejo fotos aqui: peça ao Kiwi para instalar o tool-vision, ou descreva em texto.");
+        if (describer == null) problem = "nothing here reads photos yet (the tool-vision plugin does it)";
         else {
             Path picture = null;
             try {
                 picture = download.fetch();
                 said = describer.describe(picture, "");
-                if (said == null || said.isBlank()) problem = say("I could not see anything in the photo; can you send another?", "não consegui ver nada na foto; pode mandar outra?");
+                if (said == null || said.isBlank()) problem = "nothing could be seen in it";
             } catch (Exception e) {
-                problem = say("I could not see the photo (", "não consegui ver a foto (") + e.getMessage() + ").";
+                problem = String.valueOf(e.getMessage());
                 System.err.println("[CHANNEL] photo in " + conversation + " failed: " + e.getMessage());
             } finally {
                 if (picture != null) try { Files.deleteIfExists(picture); } catch (Exception ignored) {}
             }
         }
         if (problem != null) {
-            surface.idle(conversation);
-            surface.text(conversation, "📷 " + problem.substring(0, 1).toUpperCase(Locale.ROOT) + problem.substring(1));
+            failed(conversation, user, "a photo", problem, asked);
             return;
         }
         voiceMode.remove(conversation);
-        prompt(conversation, user, "📷 (foto) " + said.strip() + (asked.isEmpty() ? "" : "\n\n" + asked));
+        prompt(conversation, user, PHOTO + said.strip() + (asked.isEmpty() ? "" : "\n\n" + asked));
     }
 
     static final java.util.regex.Pattern AREA_NAME = java.util.regex.Pattern.compile("[a-z0-9][a-z0-9_-]{0,63}");
@@ -613,8 +639,7 @@ public final class Channel {
     public void document(String conversation, String user, String caption, String mimeType, Path root, Download download) {
         if (!allowed(user)) { deny(conversation, user); return; }
         if (hasPendingSecret(conversation)) {
-            surface.text(conversation, say("🔐 Send the secret as text (or /cancel); files are not accepted for secrets.",
-                    "🔐 Envie o segredo como texto (ou /cancel); arquivos não são aceitos para segredos."));
+            surface.text(conversation, "🔐 " + text("secretTextOnly"));
             return;
         }
         String asked = caption == null ? "" : caption.strip();
@@ -622,14 +647,13 @@ public final class Channel {
         String problem = null;
         try {
             saved = download.fetch();
-            if (saved == null) problem = say("I could not save the file.", "não consegui salvar o arquivo.");
+            if (saved == null) problem = "it could not be saved";
         } catch (Exception e) {
-            problem = say("I could not receive the file (", "não consegui receber o arquivo (") + e.getMessage() + ").";
+            problem = String.valueOf(e.getMessage());
             System.err.println("[CHANNEL] document in " + conversation + " failed: " + e.getMessage());
         }
         if (problem != null) {
-            surface.idle(conversation);
-            surface.text(conversation, "📎 " + problem.substring(0, 1).toUpperCase(Locale.ROOT) + problem.substring(1));
+            failed(conversation, user, "a file", problem, asked);
             return;
         }
         String rel;
@@ -637,8 +661,7 @@ public final class Channel {
             Path normRoot = root.toAbsolutePath().normalize();
             Path normSaved = saved.toAbsolutePath().normalize();
             if (!normSaved.startsWith(normRoot)) {
-                surface.idle(conversation);
-                surface.text(conversation, "📎 " + say("File saved outside allowed workspace.", "Arquivo fora da pasta permitida."));
+                failed(conversation, user, "a file", "it was saved outside the folder allowed for it", asked);
                 return;
             }
             rel = normRoot.relativize(normSaved).toString().replace('\\', '/');
@@ -657,8 +680,8 @@ public final class Channel {
         voiceMode.remove(conversation);
         String mimeNote = (mimeType != null && !mimeType.isBlank()) ? " (" + mimeType.strip() + ")" : "";
         StringBuilder body = new StringBuilder();
-        body.append(say("[Received file: " + rel + mimeNote + "]", "[Arquivo recebido: " + rel + mimeNote + "]"));
-        if (description != null) body.append("\n").append(say("📷 (image) ", "📷 (foto) ")).append(description);
+        body.append("[Received file: " + rel + mimeNote + "]");
+        if (description != null) body.append("\n").append(PHOTO).append(description);
         if (!asked.isEmpty()) body.append("\n\n").append(asked);
         prompt(conversation, user, body.toString());
     }
@@ -677,31 +700,27 @@ public final class Channel {
     public void voice(String conversation, String user, String language, int seconds, Download download) {
         if (!allowed(user)) { deny(conversation, user); return; }
         if (hasPendingSecret(conversation)) {
-            surface.text(conversation, say("🔐 Send the secret as text (or /cancel); audio is not accepted for secrets.", "🔐 Envie o segredo como texto (ou /cancel); áudio não é aceito para segredos."));
+            surface.text(conversation, "🔐 " + text("secretTextOnly"));
             return;
         }
         String said = null, problem = null;
-        if (transcriber == null) problem = say("voice messages are not available here; write the text.", "mensagens de voz não estão disponíveis aqui; escreva o texto.");
-        else if (seconds > MAX_VOICE_SECONDS) problem = say("the audio is " + seconds / 60 + " min long; the limit is "
-                + MAX_VOICE_SECONDS / 60 + " min. Send a shorter one or write the text.",
-                "o áudio tem " + seconds / 60 + " min; o limite é "
-                + MAX_VOICE_SECONDS / 60 + " min. Envie um mais curto ou escreva o texto.");
+        if (transcriber == null) problem = "nothing here listens to voice messages (the tool-audio plugin does it)";
+        else if (seconds > MAX_VOICE_SECONDS) problem = "it is " + seconds / 60 + " min long and the limit is " + MAX_VOICE_SECONDS / 60 + " min";
         else {
             Path audio = null;
             try {
                 audio = download.fetch();
                 said = transcriber.transcribe(audio, language == null ? "" : language);
-                if (said == null || said.isBlank()) problem = say("I could not understand the audio; can you repeat it or write?", "não entendi nada no áudio; pode repetir ou escrever?");
+                if (said == null || said.isBlank()) problem = "nothing could be understood in it";
             } catch (Exception e) {
-                problem = say("I could not transcribe the audio (", "não consegui transcrever o áudio (") + e.getMessage() + ").";
+                problem = String.valueOf(e.getMessage());
                 System.err.println("[CHANNEL] voice in " + conversation + " failed: " + e.getMessage());
             } finally {
                 if (audio != null) try { Files.deleteIfExists(audio); } catch (Exception ignored) {}
             }
         }
         if (problem != null) {
-            surface.idle(conversation);
-            surface.text(conversation, "🎤 " + problem.substring(0, 1).toUpperCase(Locale.ROOT) + problem.substring(1));
+            failed(conversation, user, "a voice message", problem, "");
             return;
         }
         said = said.strip();
@@ -725,7 +744,7 @@ public final class Channel {
             surface.response(c, text);
             return;
         }
-        String said = speakable(text, language.isBlank() ? pt : language.toLowerCase(Locale.ROOT).startsWith("pt"));
+        String said = speakable(text, language.isBlank() ? pt ? "pt" : "en" : language.toLowerCase(Locale.ROOT).split("[-_]")[0]);
         if (said.isBlank()) {
             surface.idle(c);
             surface.response(c, text);
@@ -761,7 +780,7 @@ public final class Channel {
 
     static boolean needsWrittenCopy(String markdown, String spoken) {
         if (markdown == null) return false;
-        if (spoken.endsWith(REST_PT) || spoken.endsWith(REST_EN)) return true;
+        for (JsonNode t : texts) if (spoken.endsWith("\n" + t.path("spokenRest").asText("spokenRest"))) return true;   // cut (only then a line break before it)
         return markdown.contains("```")
                 || markdown.contains("http://")
                 || markdown.contains("https://")
@@ -773,12 +792,10 @@ public final class Channel {
      * its text), one sentence per line; past {@link #MAX_SPOKEN_CHARS} cut at a sentence, pointing
      * to the written answer.
      */
-    public static String speakable(String markdown) { return speakable(markdown, pt); }
+    public static String speakable(String markdown) { return speakable(markdown, pt ? "pt" : "en"); }
 
-    static final String REST_EN = "The rest is in the written message.", REST_PT = "O resto está na mensagem escrita.";
-
-    /** {@code portuguese}: the language it is spoken in, for the pointer to the written answer. */
-    static String speakable(String markdown, boolean portuguese) {
+    /** {@code language}: the one it is spoken in, for the pointer to the written answer. */
+    static String speakable(String markdown, String language) {
         if (markdown == null) return "";
         String t = markdown.replaceAll("(?s)```.*?```", " ")
                 .replaceAll("!\\[[^\\]]*\\]\\([^)]*\\)", " ")
@@ -793,20 +810,18 @@ public final class Channel {
         if (t.length() <= MAX_SPOKEN_CHARS) return t;
         String cut = t.substring(0, MAX_SPOKEN_CHARS);
         int end = Math.max(Math.max(cut.lastIndexOf(". "), cut.lastIndexOf('\n')), Math.max(cut.lastIndexOf("! "), cut.lastIndexOf("? ")));
-        return (end > MAX_SPOKEN_CHARS / 2 ? cut.substring(0, end + 1) : cut).strip() + "\n" + (portuguese ? REST_PT : REST_EN);
+        return (end > MAX_SPOKEN_CHARS / 2 ? cut.substring(0, end + 1) : cut).strip() + "\n" + textIn(language, "spokenRest");
     }
 
     void deny(String conversation, String user) {
-        // Code spans keep the id and the variable name intact where messages are Markdown (Telegram).
-        surface.text(conversation, say("Access denied. Your user id here is `", "Acesso negado. O seu id aqui é `") + user + say("` — add it to `", "` — acrescente-o a `")
-                + allowListEnv(id) + say("` to enable access.", "` para liberar o acesso."));
+        tell(conversation, text("stranger", "id", user));
     }
 
     /** She saw a notice (a "Visto" button or /visto): notice.ack {id, account} for whoever sent it. */
     public void ack(String conversation, String user, String noticeId) {
         if (!allowed(user)) return;
         publish(KernelEvent.withSession("notice.ack", json(Map.of("id", noticeId, "account", user)), id, null));
-        surface.text(conversation, say("👍 Seen.", "👍 Visto."));
+        surface.text(conversation, DONE);
     }
 
     void prompt(String conversation, String text) { prompt(conversation, null, text); }
@@ -816,14 +831,68 @@ public final class Channel {
         Principal who = principalOf(user != null ? user : conversation);
         String until = who == null ? null : quietUntil(who.quiet(), clock.get());
         if (until != null) {
-            surface.text(conversation, say("🌙 Time to rest", "🌙 Hora de descansar") + (who.name().isBlank() ? "" : ", " + who.name()) + say(" — I am back at ", " — eu volto às ") + until + ".");
+            tell(conversation, text("quietHours", "name", who.name().isBlank() ? "" : ", " + who.name(), "time", until));
             return;
         }
         publish(KernelEvent.withSession("chat.prompt", json(Map.of("text", text)), id, session(conversation, user)));
     }
 
-    void invoke(String capability, Map<String, ?> input, String sessionId) {
-        publish(KernelEvent.withSession("capability.invoke", json(Map.of("name", capability, "input", input)), id, sessionId));
+    /** A line of plugin.json; an empty one says nothing. */
+    void tell(String conversation, String line) { if (!line.isBlank()) surface.text(conversation, line); }
+
+    /** The answer to what needs no words, in any language. */
+    static final String DONE = "👍";
+
+    /** Opens the description of a photo (the assistant's mind.md knows it). */
+    static final String PHOTO = "📷 (foto) ";
+
+    /** Something that happened here, for the assistant to say to the person in its own words; {@code theirs} is what they wrote with it. */
+    void note(String conversation, String user, String what, String theirs) {
+        prompt(conversation, user, "[A note from the channel; the person did not write it] " + what
+                + " Write in the language of this conversation, else in " + (pt ? "Portuguese" : "English") + "."
+                + (theirs.isEmpty() ? "" : "\n\n" + theirs));
+    }
+
+    /** What was sent did not get through: {@code why} loses any address, which may carry a token. */
+    void failed(String conversation, String user, String what, String why, String theirs) {
+        note(conversation, user, "The person sent " + what + " and it did not reach you: " + why.replaceAll("(?i)\\bhttps?://\\S+", "(address)")
+                + ". Tell them in one line, with what they can do instead (send it again, or write it)."
+                + (theirs.isEmpty() ? "" : " What they wrote with it follows."), theirs);
+    }
+
+    /** The vault's answer to a secret.set of this channel (or none in time: not saved). False when it is not ours. */
+    boolean vaultAnswered(String correlationId, boolean ok) {
+        String conversation = null;
+        synchronized (awaitingSecret) {
+            for (var e : vaulting.entrySet()) {
+                String key = e.getValue().waiting.remove(correlationId);
+                if (key == null) continue;
+                (ok ? e.getValue().saved : e.getValue().failed).add(key);
+                conversation = e.getKey();
+                break;
+            }
+        }
+        if (conversation == null) return false;
+        vaulted(conversation);
+        return true;
+    }
+
+    /** Tells the assistant, once, how the secrets it asked for went — when none is left to give or to confirm. */
+    void vaulted(String conversation) {
+        Vaulting v;
+        synchronized (awaitingSecret) {
+            v = vaulting.get(conversation);
+            if (v == null || !v.waiting.isEmpty() || hasPendingSecret(conversation)) return;
+            vaulting.remove(conversation);
+        }
+        if (v.failed.isEmpty() && v.cancelled.isEmpty()) {
+            if (!v.saved.isEmpty()) prompt(conversation, v.user, SECRET_NUDGE);
+            return;
+        }
+        note(conversation, v.user, (v.saved.isEmpty() ? "" : "Saved in the vault: " + String.join(", ", v.saved) + ". ")
+                + (v.failed.isEmpty() ? "" : "NOT saved, the vault did not confirm it: " + String.join(", ", v.failed) + ". Ask for it again only if they want to try again. ")
+                + (v.cancelled.isEmpty() ? "" : "The person gave up giving: " + String.join(", ", v.cancelled) + ". Do not ask for it again unless they want to. ")
+                + "Tell them in one line.", "");
     }
 
     // ── Bus → user ────────────────────────────────────────────────────────────
@@ -832,12 +901,14 @@ public final class Channel {
     public boolean handle(KernelEvent ev) {
         CommandHandler ch = commandHandler;
         if (ch != null && ch.handleEvent(ev, pt)) return true;
+        if (ev.correlationId() != null && ("capability.result".equals(ev.type()) || "capability.error".equals(ev.type())))
+            return vaultAnswered(ev.correlationId(), "capability.result".equals(ev.type()));
         JsonNode p = tree(ev.payload());
         if ("access.policy".equals(ev.type())) { policy(p); return true; }
         if ("channel.refused".equals(ev.type())) {                     // an invite that lets nobody in
-            String who = p.path("account").asText(""), why = text(p.path("reason").asText(""), who);
-            if (!id.equals(p.path("channel").asText()) || who.isEmpty() || why.isEmpty()) return false;
-            surface.text(who, why);
+            String who = p.path("account").asText(""), why = p.path("reason").asText("");
+            if (!id.equals(p.path("channel").asText()) || who.isEmpty() || !texts.path("en").has(why)) return false;
+            tell(who, text(why, "id", who));
             return true;
         }
         if ("owner.notify".equals(ev.type())) {
@@ -872,12 +943,12 @@ public final class Channel {
             String c = conversation(p.path("sessionId").asText(ev.sessionId()));
             if (c == null) return false;
             if (!privateConversationFilter.test(c)) {
-                surface.text(c, say("🔐 A secret can only be set in a private chat (DM), never in a group.", "🔐 O segredo só pode ser configurado em conversa privada (DM), nunca em grupo."));
+                surface.text(c, "🔐 " + text("secretPrivate"));
                 return true;
             }
             String key = p.path("key").asText("").strip();
             if (key.isEmpty()) return true;
-            PendingSecret item = new PendingSecret(key, p.path("prompt").asText(say("Send the secret:", "Envie o segredo:")));
+            PendingSecret item = new PendingSecret(key, p.path("prompt").asText(key));
             boolean showNow = false;
             synchronized (awaitingSecret) {
                 Deque<PendingSecret> q = awaitingSecret.computeIfAbsent(c, k -> new ArrayDeque<>());
@@ -894,7 +965,7 @@ public final class Channel {
         String c = ev.sessionId() == null ? null : target(ev.sessionId());   // also one from before a restart
         if (c == null) return false;                                   // not our session
         switch (ev.type()) {
-            case "chat.thinking" -> surface.thinking(c, p.path("status").asText(say("⏳ Thinking...", "⏳ Pensando...")));
+            case "chat.thinking" -> surface.thinking(c, p.path("status").asText("⏳"));
             case "chat.typing"   -> surface.typing(c, p.path("text").asText(""));
             case "chat.response" -> {
                 String text = p.isObject() && p.has("response") ? p.path("response").asText("") : ev.payload();
@@ -1002,8 +1073,7 @@ public final class Channel {
     }
 
     void promptSecret(String conversation, PendingSecret item) {
-        surface.text(conversation, "🔐 " + item.prompt()
-                + say("\n(deleted once saved and never sent to the model; /cancel to give up)", "\n(será apagado após salvar e não será enviado ao modelo; /cancel para desistir)"));
+        surface.text(conversation, "🔐 " + item.prompt() + "\n" + text("secretNote"));
     }
 
     void publish(KernelEvent ev) {

@@ -152,6 +152,7 @@ public class ConsolePlugin {
         var cfg = PluginConfig.load("plugin.json");
         slashCommands = new SlashCommands(SOURCE_ID, () -> bus, surface::text, ConsolePlugin::dashboardUrl, cfg.raw().path("config").path("commands"));
         channel.withCommands(slashCommands);
+        Channel.texts = cfg.raw().path("config").path("texts");
         PluginBase.run("plugin.json", KernelEvent.DEFAULT_SOCKET, this::handle);
     }
 
