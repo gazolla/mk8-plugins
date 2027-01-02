@@ -89,7 +89,7 @@ public class InviteTests {
     /** The channel starts again: it remembers no conversation, only who is linked. */
     static void restart(String channel) throws Exception {
         if (channel.equals("telegram")) {
-            TelegramPlugin.configure(config("telegram")); TelegramPlugin.pt = Channel.pt = true;
+            TelegramPlugin.configure(config("telegram")); speak(true);
             TelegramPlugin.statePath = home.resolve("telegram.json");
             TelegramPlugin.st.paired.clear(); TelegramPlugin.st.paired.add("42");
             TelegramPlugin.toldStranger.clear();
@@ -98,7 +98,7 @@ public class InviteTests {
             TelegramPlugin.channel = null;                                        // nothing kept from before
             TelegramPlugin.channel = TelegramPlugin.newChannel();
         } else {
-            DiscordPlugin.configure(config("discord")); DiscordText.language = "pt"; Channel.pt = true;
+            DiscordPlugin.configure(config("discord")); speak(true);
             DiscordPlugin.statePath = home.resolve("discord.json");
             DiscordPlugin.st.paired.clear(); DiscordPlugin.st.paired.add("42");
             DiscordPlugin.strangerToldAt.clear(); DiscordPlugin.live.clear();
@@ -123,7 +123,7 @@ public class InviteTests {
                 FamilyPlugin.handle(KernelEvent.MAPPER.writeValueAsString(ev), out);
                 pending.addAll(events(out));
             }
-            if (!ev.source().equals(channel)) channel(channel).handle(ev);
+            channel(channel).handle(ev);                                        // its own too: the kernel leaves nobody out
             if (ev.type().equals("chat.prompt")) {
                 prompts.add(ev);
                 pending.add(KernelEvent.withSession("chat.response", "{\"response\":\"LLM em " + ev.sessionId() + "\"}", "assistant", ev.sessionId()));
@@ -143,7 +143,7 @@ public class InviteTests {
                         + ",\"type\":\"private\"},\"from\":{\"id\":" + user + ",\"is_bot\":false,\"first_name\":\"X\"},\"text\":" + said + "}}"));
             else {
                 DiscordPlugin.onMessage(json("{\"id\":\"5\",\"channel_id\":\"D" + user + "\",\"author\":{\"id\":\"" + user + "\",\"username\":\"x\"},\"content\":" + said + "}"));
-                Thread.sleep(150);
+                for (int i = 0; i < 500 && !DiscordPlugin.queues.isEmpty(); i++) Thread.sleep(20);      // until it is dealt with
             }
         } finally { System.setOut(out); }
         deliver(channel);
@@ -156,7 +156,7 @@ public class InviteTests {
         @Override public void write(byte[] b, int off, int len) throws IOException { out.write(b, off, len); logged.write(b, off, len); }
     }
 
-    static List<String> to(String user) { return shown.stream().filter(s -> s.startsWith(user + " ") && !s.contains("Pensando…")).map(s -> s.substring(user.length() + 1)).toList(); }
+    static List<String> to(String user) { return shown.stream().filter(s -> s.startsWith(user + " ") && !s.contains("\n-# ")).map(s -> s.substring(user.length() + 1)).toList(); }
 
     static String invite(String channel, String name, String session) throws Exception {
         var out = new ByteArrayOutputStream();
@@ -185,9 +185,43 @@ public class InviteTests {
         return config(plugin).path("texts").path("pt").path(key).asText("(no text)").replace("{id}", user);
     }
 
+    /** An account linked with the code: told at once by the channel, welcomed by the assistant. */
+    static void linking(String c, boolean pt) throws Exception {
+        String p = c.equals("telegram") ? "tg-" : "dc-", lang = pt ? " (pt)" : " (en)", name = c.equals("telegram") ? "X" : "x";
+        for (boolean family : new boolean[]{false, true}) {
+            start(c, family);
+            speak(pt);
+            types(c, "99", "/pair 000000");
+            check("a wrong code: one line" + lang, to("99").equals(List.of(line(c, pt, "badCode", "99", name))) && prompts.isEmpty(), shown);
+            shown.clear();
+            types(c, "99", "/pair " + (c.equals("telegram") ? TelegramPlugin.ensureCode(true) : DiscordPlugin.ensureCode(true)));
+            String linked = line(c, pt, "linked", "99", name);
+            check("the right one: told by the channel, then welcomed by the assistant, no card" + lang, to("99").equals(List.of(linked, "LLM em " + p + "99")), shown);
+            check("  … who gets one note, in the channel's language" + lang, prompts.size() == 1 && prompts.getFirst().payload().contains("A note from the channel")
+                    && prompts.getFirst().payload().contains(pt ? "Portuguese" : "English") && prompts.getFirst().payload().contains("/help"), prompts);
+            shown.clear(); prompts.clear();
+            if (c.equals("telegram")) TelegramPlugin.ensureCode(true); else DiscordPlugin.ensureCode(true);
+            for (int i = 0; i < 5; i++) types(c, "55", "/pair 00000" + i);
+            check("5 wrong codes: cancelled, and said so" + lang, to("55").size() == 5 && to("55").getLast().equals(line(c, pt, "codeLocked", "55", name)) && prompts.isEmpty(), shown);
+        }
+    }
+
+    static void speak(boolean pt) {
+        for (String f : List.of("TelegramPlugin.pt", "DiscordText.language")) try {          // before, each channel kept its own
+            var field = Class.forName(f.split("\\.")[0]).getDeclaredField(f.split("\\.")[1]);
+            field.set(null, field.getType() == boolean.class ? pt : pt ? "pt" : "en");
+        } catch (ReflectiveOperationException none) { /* the channel's is the only one */ }
+        Channel.pt = pt;
+    }
+
+    static String line(String plugin, boolean pt, String key, String user, String name) throws Exception {
+        return config(plugin).path("texts").path(pt ? "pt" : "en").path(key).asText("(no text)").replace("{id}", user).replace("{name}", name);
+    }
+
     public static void main(String[] args) throws Exception {
         Log.configure("TEST", null);
         serve();
+        for (String c : List.of("telegram", "discord")) for (boolean pt : new boolean[]{true, false}) linking(c, pt);
         for (String c : List.of("telegram", "discord")) {
             String p = c.equals("telegram") ? "tg-" : "dc-";
             System.out.println("— " + c);

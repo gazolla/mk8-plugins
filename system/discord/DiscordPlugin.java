@@ -153,12 +153,11 @@ public class DiscordPlugin {
         maxUploadBytes = c.path("maxUploadMB").asLong(10) * 1024 * 1024;
         pairingMinutes = Math.max(5, c.path("pairingMinutes").asInt(30));
         String lang = c.path("language").asText("auto");
-        if (lang.equals("pt") || lang.equals("en")) DiscordText.language = lang;
-        Channel.pt = "pt".equals(DiscordText.language);
+        if (lang.equals("pt") || lang.equals("en")) Channel.pt = lang.equals("pt");
         Channel.texts = c.path("texts");
         commandsConfig = c.path("commands");
-        idleStatus = c.path("idleStatus").asText("pt".equals(DiscordText.language) ? "✨ Pronto para ajudar" : "✨ Ready to help");
-        busyStatus = c.path("busyStatus").asText("pt".equals(DiscordText.language) ? "🧠 Pensando…" : "🧠 Thinking…");
+        idleStatus = c.path("idleStatus").asText("✨");
+        busyStatus = c.path("busyStatus").asText("🧠");
         apiBase = c.path("apiBase").asText(API);
     }
 
@@ -203,9 +202,7 @@ public class DiscordPlugin {
                     if (!st.toldMissingToken && st.paired.isEmpty()) {
                         st.toldMissingToken = true;
                         save();
-                        notifyOwner("🎮", "pt".equals(DiscordText.language)
-                                ? "Discord instalado. Para ligar, diga \"conectar o Discord\" — eu explico os 3 passos (leva 2 minutos)."
-                                : "Discord installed. To turn it on, say \"connect Discord\" — I will walk you through 3 steps (2 minutes).");
+                        notifyOwner("🎮", Channel.text("installed"));
                     }
                     pause(30_000);
                     continue;
@@ -296,13 +293,11 @@ public class DiscordPlugin {
 
     static List<Map<String, Object>> commands() {
         List<Map<String, Object>> out = new ArrayList<>(List.of(
-            command("ask", "Ask Kiwi anything", "Pergunte qualquer coisa ao Kiwi",
-                    List.of(option("text", "texto", "What you want", "O que você quer", true, 4000))),
-            command("pair", "Link your Discord account to this Kiwi", "Vincular sua conta do Discord a este Kiwi",
-                    List.of(option("code", "codigo", "The 6-digit pairing code", "O código de 6 dígitos", true, 6))),
-            command("reset", "Start a new conversation", "Começar uma conversa nova", List.of()),
-            command("status", "Kiwi on Discord: connection and account", "Kiwi no Discord: conexão e conta", List.of()),
-            command("help", "What I can do here", "O que eu faço aqui", List.of())));
+            command("ask", "cmdAsk", List.of(option("text", "texto", "argText", true, 4000))),
+            command("pair", "cmdPair", List.of(option("code", "codigo", "argCode", true, 6))),
+            command("reset", "cmdReset", List.of()),
+            command("status", "cmdStatus", List.of()),
+            command("help", "cmdHelp", List.of())));
         Set<String> seen = new HashSet<>(Set.of("ask", "pair", "reset", "status", "help"));
         for (SlashCommands.Spec s : SlashCommands.parse(commandsConfig)) {
             String n = s.name().startsWith("/") ? s.name().substring(1) : s.name();
@@ -310,11 +305,16 @@ public class DiscordPlugin {
             String dEn = s.desc(false).isBlank() ? n : DiscordText.truncate(s.desc(false), 100);
             String dPt = s.desc(true).isBlank() ? dEn : DiscordText.truncate(s.desc(true), 100);
             List<Map<String, Object>> opts = s.argType() != null && !s.argType().isBlank() && !"dashboard".equals(s.argType())
-                    ? List.of(option("arg", "arg", "Optional argument", "Argumento opcional", false, 200))
+                    ? List.of(option("arg", "arg", "argAny", false, 200))
                     : List.of();
             out.add(command(n, dEn, dPt, opts));
         }
         return out;
+    }
+
+    /** A command described by a text of plugin.json, in both languages: Discord shows each person theirs. */
+    static Map<String, Object> command(String name, String key, List<Map<String, Object>> options) {
+        return command(name, Channel.textIn("en", key), Channel.textIn("pt", key), options);
     }
 
     static Map<String, Object> command(String name, String desc, String descPt, List<Map<String, Object>> options) {
@@ -329,13 +329,13 @@ public class DiscordPlugin {
         return m;
     }
 
-    static Map<String, Object> option(String name, String namePt, String desc, String descPt, boolean required, int maxLength) {
+    static Map<String, Object> option(String name, String namePt, String key, boolean required, int maxLength) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("type", 3);
         m.put("name", name);
         m.put("name_localizations", Map.of("pt-BR", namePt));
-        m.put("description", desc);
-        m.put("description_localizations", Map.of("pt-BR", descPt));
+        m.put("description", Channel.textIn("en", key));
+        m.put("description_localizations", Map.of("pt-BR", Channel.textIn("pt", key)));
         m.put("required", required);
         m.put("max_length", maxLength);
         return m;
@@ -354,7 +354,7 @@ public class DiscordPlugin {
         }
     }
 
-    // ══ Onboarding: invite, pairing, welcome card ════════════════════════════
+    // ══ Onboarding: invite, pairing ════════════════════════════
 
     static String inviteUrl() {
         return "https://discord.com/oauth2/authorize?client_id=" + appId + "&scope=bot%20applications.commands&permissions=" + PERMISSIONS;
@@ -370,14 +370,8 @@ public class DiscordPlugin {
     }
 
     static String pairingText(String code) {
-        boolean pt = "pt".equals(DiscordText.language);
-        return (pt ? "Discord conectado como **" + botName + "**. Para vincular a sua conta:\n"
-                   + "1. Convide o bot para um servidor seu (pode ser um só seu): " + inviteUrl() + "\n"
-                   + "2. Mande para o bot, na DM ou com o comando /pair: `/pair " + code + "` (vale " + pairingMinutes + " min)"
-                   : "Discord connected as **" + botName + "**. To link your account:\n"
-                   + "1. Invite the bot to a server of yours (one just for you works): " + inviteUrl() + "\n"
-                   + "2. Send the bot, in a DM or with the /pair command: `/pair " + code + "` (valid " + pairingMinutes + " min)")
-                   + "\n" + Pairing.whose(pt, channel != null && channel.principals != null);
+        return Channel.text("pairing", "bot", botName, "link", inviteUrl(), "code", code, "minutes", String.valueOf(pairingMinutes))
+                + "\n" + Channel.text(channel != null && channel.principals != null ? "codeForOwnerFamily" : "codeForOwner");
     }
 
     static void announcePairing(boolean fresh) {
@@ -394,40 +388,19 @@ public class DiscordPlugin {
                 channel = newChannel();
                 channel.announce();
                 reply.say(null);
-                welcome(conv);
-                notifyOwner("🔗", ("pt".equals(DiscordText.language) ? "Discord vinculado à conta **" : "Discord linked to the account **")
-                        + userName + "** (" + userId + ").");
+                notifyOwner("", Channel.text("linked", "name", userName, "id", userId));    // every account of the owner's, this one too
+                channel.welcome(conv, userId, "questions, tasks, files, photos and voice messages in a DM; a mention of you, or /ask, in a server channel; "
+                        + "/reset starts a new conversation and /help shows the commands.");
             }
-            case LOCKED -> { reply.say(DiscordText.phrase("locked")); notifyOwner("⚠️", Channel.say("Discord: 5 wrong pairing codes from ", "Discord: 5 códigos de pareamento errados de ") + userName + " (" + userId + Channel.say("): the code was cancelled.", "): o código foi cancelado.")); }
-            default -> reply.say(DiscordText.phrase("badCode"));
+            case LOCKED -> {
+                reply.say(Channel.text("codeLocked"));
+                notifyOwner("", Channel.text("wrongCodes", "name", userName, "id", userId));
+            }
+            default -> reply.say(Channel.text("badCode"));
         }
     }
 
     interface Reply { void say(String text); }
-
-    /** The animated welcome card: three steps filling up, then the tips. */
-    static void welcome(String conv) {
-        try {
-            String ch = channelOf(conv);
-            String[] steps = {DiscordText.phrase("connecting"), DiscordText.phrase("paired"), DiscordText.phrase("ready")};
-            String id = null;
-            for (int i = 1; i <= 3; i++) {
-                Map<String, Object> embed = new LinkedHashMap<>();
-                embed.put("title", "🥝 " + DiscordText.phrase("welcome"));
-                embed.put("description", DiscordText.bar(i, 3) + "  " + steps[i - 1] + (i == 3 ? "\n\n" + DiscordText.phrase("tips") : ""));
-                embed.put("color", i == 3 ? DiscordText.GREEN : DiscordText.BLURPLE);
-                Map<String, Object> body = new LinkedHashMap<>(Map.of("embeds", List.of(embed)));
-                if (i == 3) body.put("components", List.of(row(button("reset", "🔄", DiscordText.phrase("newSession").replace("🔄 ", ""), 2),
-                                                                button("help", "❔", "Help", 2))));
-                if (id == null) id = rest.post("/channels/" + ch + "/messages", body).json().path("id").asText(null);
-                else rest.patch("/channels/" + ch + "/messages/" + id, body);
-                if (i < 3) Thread.sleep(900);
-            }
-            if (id != null) react(ch, id, "🎉");
-        } catch (Exception e) {
-            log("welcome card: " + e.getMessage());
-        }
-    }
 
     // ══ Discord → Kiwi ═══════════════════════════════════════════════════════
 
@@ -477,7 +450,7 @@ public class DiscordPlugin {
             String code = Pairing.codeIn(text);
             if (code != null) {
                 pair(conv, userId, d.path("author").path("username").asText(userId), code,
-                        say -> { if (say != null) post(channelId, Map.of("content", say)); });
+                        say -> say(channelId, say));
                 return;
             }
             if (!channel.allowed(userId)) {
@@ -502,15 +475,25 @@ public class DiscordPlugin {
                 return;
             }
             String prompt = text;
+            List<String> lost = new ArrayList<>();
             if (!secret && atts.size() > 0) {
                 List<String> saved = new ArrayList<>();
                 for (JsonNode a : atts) {
                     try {
                         Path f = download(a, Workspace.ROOT.resolve("discord").resolve(LocalDate.now().toString()), null);
                         saved.add(Workspace.ROOT.relativize(f).toString().replace('\\', '/'));
-                    } catch (Exception e) { log("attachment not saved: " + e.getMessage()); }
+                    } catch (Exception e) {
+                        String why = a.path("filename").asText("?") + ": " + Channel.noAddress(e.getMessage());
+                        log("attachment not saved: " + why);
+                        lost.add(why);
+                    }
                 }
-                if (!saved.isEmpty()) prompt = (prompt.isBlank() ? "" : prompt + "\n\n") + String.format(DiscordText.phrase("files"), String.join(", ", saved));
+                if (!saved.isEmpty()) prompt = (prompt.isBlank() ? "" : prompt + "\n\n") + "[Files I sent, saved in the workspace: " + String.join(", ", saved) + "]";
+            }
+            if (!lost.isEmpty() && !text.startsWith("/")) {                    // the assistant says so, with what did come
+                beginRequest(conv, ref);
+                channel.failed(conv, userId, lost.size() == 1 ? "a file" : lost.size() + " files", String.join("; ", lost), prompt);
+                return;
             }
             if (prompt.isBlank()) return;
             if (!secret && !prompt.startsWith("/")) beginRequest(conv, ref);
@@ -536,9 +519,11 @@ public class DiscordPlugin {
         Long last = strangerToldAt.get(userId);
         if (last != null && now - last < 600_000) return;
         strangerToldAt.put(userId, now);
-        String line = Channel.text("stranger", "id", userId);
-        if (!line.isBlank()) post(channelId, Map.of("content", line));
+        say(channelId, Channel.text("stranger", "id", userId));
     }
+
+    /** A line of plugin.json; none, or one the owner emptied, says nothing. */
+    static void say(String channelId, String line) { if (line != null && !line.isBlank()) post(channelId, Map.of("content", line)); }
 
     /** Downloads an attachment (Discord's CDN, size-checked) into {@code dir}. */
     static Path download(JsonNode a, Path dir, String conv) throws Exception {
@@ -603,10 +588,14 @@ public class DiscordPlugin {
         executor.execute(() -> {
             try {
                 if (type == 2 && name.equals("pair")) {
-                    pair(conv, user, userNameOf(i), option(i, "code"), say -> respond(i, 4, ephemeral(say == null ? "✅" : say)));
+                    pair(conv, user, userNameOf(i), option(i, "code"), say -> respond(i, 4, ephemeral(say == null ? "✅" : say.isBlank() ? "🔒" : say)));
                     return;
                 }
-                if (!channel.allowed(user)) { respond(i, 4, ephemeral(DiscordText.phrase("notAllowed"))); return; }
+                if (!channel.allowed(user)) {
+                    String line = Channel.text("stranger", "id", user);
+                    respond(i, 4, ephemeral(line.isBlank() ? "🔒" : line));    // Discord wants an answer
+                    return;
+                }
                 switch (type == 5 ? "modal:" + name : name) {
                     case "ask" -> {
                         String text = option(i, "text");
@@ -617,7 +606,7 @@ public class DiscordPlugin {
                         });
                     }
                     case "reset" -> {
-                        respond(i, 4, ephemeral(DiscordText.phrase("newSession")));
+                        respond(i, 4, ephemeral(Channel.DONE));
                         inOrder(conv, () -> { quiet.set(true); try { channel.inbound(conv, user, "/reset", null); } finally { quiet.remove(); } });
                     }
                     case "help" -> respond(i, 4, withFlags(helpBody(), 64));
@@ -661,7 +650,7 @@ public class DiscordPlugin {
         label.put("label", DiscordText.truncate(key, 45));
         if (prompt != null && !prompt.isBlank()) label.put("description", DiscordText.truncate(prompt, 100));
         label.put("component", input);
-        return Map.of("custom_id", "secret", "title", DiscordText.truncate(DiscordText.phrase("secretTitle"), 45), "components", List.of(label));
+        return Map.of("custom_id", "secret", "title", DiscordText.truncate(Channel.text("secretTitle"), 45), "components", List.of(label));
     }
 
     static Map<String, Object> ephemeral(String text) { return withFlags(Map.of("content", text), 64); }
@@ -684,10 +673,10 @@ public class DiscordPlugin {
 
     static Map<String, Object> helpBody() {
         Map<String, Object> embed = new LinkedHashMap<>();
-        embed.put("title", "🥝 " + DiscordText.phrase("helpTitle"));
-        embed.put("description", DiscordText.phrase("tips"));
+        embed.put("title", "🥝 " + Channel.text("helpTitle"));
+        embed.put("description", Channel.text("tips"));
         embed.put("color", DiscordText.BLURPLE);
-        return Map.of("embeds", List.of(embed), "components", List.of(row(button("reset", "🔄", DiscordText.phrase("newSession").replace("🔄 ", ""), 2))));
+        return Map.of("embeds", List.of(embed), "components", List.of(row(button("reset", "🔄", Channel.text("newSession"), 2))));
     }
 
     static void help(String channelId) { post(channelId, helpBody()); }
@@ -697,8 +686,8 @@ public class DiscordPlugin {
         e.put("title", "🥝 " + botName);
         long up = (System.currentTimeMillis() - startedAt) / 60_000;
         DiscordGateway g = gateway;
-        e.put("description", "**" + state + "**\n" + guilds.size() + " server(s) · " + st.paired.size() + " linked account(s)\n"
-                + (g != null && g.latencyMs >= 0 ? "ping " + g.latencyMs + " ms · " : "") + "up " + up + " min");
+        e.put("description", "**" + state + "**\n" + Channel.text("status", "servers", String.valueOf(guilds.size()), "accounts", String.valueOf(st.paired.size())) + "\n"
+                + (g != null && g.latencyMs >= 0 ? "ping " + g.latencyMs + " ms · " : "") + "⏱ " + up + " min");
         e.put("color", state.equals("connected") ? DiscordText.GREEN : DiscordText.ORANGE);
         return e;
     }
@@ -787,7 +776,7 @@ public class DiscordPlugin {
             Extra x = extra.get();
             if (x != null) { sendRich(c, text, x); return; }
             if (text.startsWith("🔐 ") && channel != null && channel.hasPendingSecret(c)) {
-                sendParts(c, text, Map.of("components", List.of(row(button("secret", "🔐", DiscordText.phrase("secretButton"), 1)))));
+                sendParts(c, text, Map.of("components", List.of(row(button("secret", "🔐", Channel.text("secretButton"), 1)))));
                 return;
             }
             sendParts(c, text, Map.of());
@@ -818,7 +807,7 @@ public class DiscordPlugin {
             if (!(ref instanceof MsgRef m)) return;
             try {
                 DiscordRest.Resp r = rest.delete("/channels/" + m.channelId() + "/messages/" + m.messageId());
-                if (!r.ok()) post(m.channelId(), Map.of("content", DiscordText.phrase("secretDm")));
+                if (!r.ok()) say(m.channelId(), Channel.text("secretDm"));
             } catch (Exception ignored) { }
         }
         // idle: nothing — the answer (or a message in its place) ends the animation.
@@ -894,8 +883,8 @@ public class DiscordPlugin {
             String ch = channelOf(c);
             long size = Files.size(f);
             if (size > maxUploadBytes) {
-                post(ch, Map.of("content", String.format(DiscordText.phrase("tooBig"), f.getFileName(), size / (1024 * 1024),
-                        Workspace.ROOT.relativize(f.toAbsolutePath()).toString().replace('\\', '/'))));
+                say(ch, Channel.text("tooBig", "file", String.valueOf(f.getFileName()), "mb", String.valueOf(size / (1024 * 1024)),
+                        "path", Workspace.ROOT.relativize(f.toAbsolutePath()).toString().replace('\\', '/')));
                 return;
             }
             DiscordRest.Resp r = rest.upload("POST", "/channels/" + ch + "/messages", Map.of("content", caption,

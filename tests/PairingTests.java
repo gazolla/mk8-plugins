@@ -67,7 +67,7 @@ public class PairingTests {
         (channel.equals("telegram") ? TelegramPlugin.channel : DiscordPlugin.channel).policy(policy);
     }
 
-    static void speak(boolean pt) { TelegramPlugin.pt = pt; DiscordText.language = pt ? "pt" : "en"; Channel.pt = pt; }
+    static void speak(boolean pt) { Channel.pt = pt; }
 
     public static void main(String[] args) throws Exception {
         Path dir = Files.createTempDirectory("pairing");
@@ -117,6 +117,7 @@ public class PairingTests {
             check("a member still sends messages", rule.denial("system." + channel + ".send", prefix + "77") == null, "refused");
             check("with no family, the owner is not asked for anything", kernelRule(channel, "budget").denial(cap, prefix + "42") == null, "refused");
 
+            Channel.texts = json(Files.readString(APP.resolve("system/" + channel + "/plugin.json"))).path("config").path("texts");
             for (boolean pt : new boolean[]{true, false}) {
                 speak(pt);
                 String lang = pt ? " (pt)" : " (en)", mine = pt ? "aparelho ou conta sua" : "device or account of yours", all = pt ? "como dono" : "as the owner";

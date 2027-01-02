@@ -33,8 +33,8 @@ Telegram, the dashboard).
    you DM a bot only if you share a server with it.
 3. **Link your account.** Send the bot the code Kiwi gave you, either as a DM or with the command:
    `/pair 123456`. The code is single-use, valid for 30 minutes, and cancelled after 5 wrong tries.
-   A welcome card animates **▰▱▱ → ▰▰▱ → ▰▰▰**, and your other channels are told that a Discord
-   account was linked.
+   The bot confirms the account at once, the assistant welcomes you, and your other channels are
+   told that a Discord account was linked.
 
 From then on, only linked accounts can talk to this Kiwi. Anyone else who DMs the bot gets one
 polite line. In servers, the bot reads only messages that mention it or reply to it.
@@ -54,7 +54,7 @@ and only an admin may call `setup`.
 |---|---|
 | **Live status** | One message animates while Kiwi works: a spinner, the agent's current step ("🔎 Searching the web…") and the elapsed time. That same message then becomes the answer, so the chat is not cluttered. |
 | **Reactions** | 👀 when your message arrives, ✅ when the answer is ready, 🎉✨ on celebratory answers. |
-| **Presence** | The bot's custom status shows "✨ Pronto para ajudar" (ready to help) and switches to "🧠 Pensando…" (thinking) while busy. |
+| **Presence** | The bot's custom status is ✨, and 🧠 while busy (`idleStatus` and `busyStatus` in `config` change them). |
 | **Markdown** | Discord renders it. Tables, which Discord cannot render, are aligned in a code block. Long answers are split at 2,000 characters without breaking a code block, which is closed and reopened with the same language. |
 | **Notices** | `owner.notify` messages (approvals, reminders, 📧 new-mail alerts from `gmail-watch`…) arrive as colored embeds. |
 | **Files in** | Files, images and documents you send are saved to `workspace/discord/<date>/`, and the assistant is told where they are. |
@@ -149,7 +149,7 @@ WebSocket server for the gateway. They cover:
 - the secret modal and the slash command shapes;
 - REST rate limits and multipart uploads;
 - the whole flow: DM → 👀 → animated status → answer in the same message → ✅;
-- strangers, pairing and the welcome card;
+- strangers and pairing; buttons, commands and files that do not arrive;
 - a real WebSocket identify → heartbeat → reconnect → resume.
 
 The `regression.json` cases (setup without a token, an invalid poll, a send without a token) run on
@@ -165,8 +165,9 @@ says without the assistant here is in `config.texts` of `plugin.json`, by langua
 
 ## What the channel says by itself
 
-Only what must be said without the assistant — help, a secret, quiet hours, a refusal — and it is in
-`config.texts`, by language, for you to edit (keep what is between `{}`); a text missing in a language
-is said in English. The assistant says the rest: when a photo, a voice message or a file does not get through, or a
+Only what must be said without the assistant — help, a secret, quiet hours, a refusal, a pairing code, an
+account linked — and it is in `config.texts`, by language, for you to edit (keep what is between `{}`); a text
+missing in a language is said in English, and an empty one says nothing. What needs no words is a symbol
+(⏳, 👍). The assistant says the rest: when an account is linked, a photo, a voice message or a file does not get through, or a
 secret is saved, refused by the vault or given up, it gets a note and tells the person in their own
 language. A secret counts as saved only once the vault confirms it.

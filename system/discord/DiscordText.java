@@ -2,8 +2,7 @@
 //
 // Everything about how text looks on Discord, as pure functions (tested in tests/DiscordTests.java):
 // Markdown tables wrapped as code (Discord renders no tables), messages split at 2000 chars without
-// breaking a code block, the animated status line, notice colors, and the plugin's own phrases in
-// the owner's language (pt or en).
+// breaking a code block, the animated status line and notice colors.
 
 import java.util.*;
 
@@ -120,15 +119,9 @@ final class DiscordText {
     static String statusLine(String status, long elapsedMs, int frame) {
         String s = status == null || status.isBlank() ? "" : status.strip();
         if (s.startsWith("⏳")) s = s.substring(s.offsetByCodePoints(0, 1)).strip();
-        if (s.isEmpty()) s = phrase("thinking");
         long sec = elapsedMs / 1000;
         String time = sec < 60 ? sec + "s" : (sec / 60) + "m" + String.format("%02d", sec % 60) + "s";
-        return SPINNER[Math.floorMod(frame, SPINNER.length)] + " *" + s + "*\n-# " + time;
-    }
-
-    /** A three-step progress bar (onboarding card): ▰▰▱ */
-    static String bar(int done, int total) {
-        return "▰".repeat(Math.max(0, Math.min(done, total))) + "▱".repeat(Math.max(0, total - done));
+        return SPINNER[Math.floorMod(frame, SPINNER.length)] + (s.isEmpty() ? "" : " *" + s + "*") + "\n-# " + time;
     }
 
     /** A notice's color from its leading icon. */
@@ -151,40 +144,5 @@ final class DiscordText {
     static String truncate(String s, int max) {
         if (s == null) return "";
         return s.length() <= max ? s : s.substring(0, Math.max(0, max - 1)) + "…";
-    }
-
-    // ── The plugin's own phrases (the assistant answers in the user's language by itself) ──────
-
-    static volatile String language = Locale.getDefault().getLanguage().equals("pt") ? "pt" : "en";
-
-    static final Map<String, String[]> PHRASES = Map.ofEntries(
-        Map.entry("thinking",      new String[]{"Pensando…", "Thinking…"}),
-        Map.entry("paired",        new String[]{"Conta vinculada", "Account linked"}),
-        Map.entry("connecting",    new String[]{"Conectando ao Kiwi…", "Connecting to Kiwi…"}),
-        Map.entry("ready",         new String[]{"Tudo pronto! Pode falar comigo aqui. 🎉", "All set! Talk to me here. 🎉"}),
-        Map.entry("welcome",       new String[]{"Bem-vindo ao Kiwi no Discord", "Welcome to Kiwi on Discord"}),
-        Map.entry("tips",          new String[]{"• Mande mensagens aqui na DM — ou me mencione num canal do servidor\n• `/ask` funciona em qualquer canal onde eu esteja\n• Arquivos, imagens e áudios também valem\n• `/reset` começa uma conversa nova",
-                                                "• Send messages here in DM — or mention me in a server channel\n• `/ask` works in any channel I am in\n• Files, images and voice messages work too\n• `/reset` starts a new conversation"}),
-        Map.entry("badCode",       new String[]{"❌ Código inválido ou vencido. Peça um novo ao Kiwi (\"conectar o Discord\").",
-                                                "❌ Invalid or expired code. Ask Kiwi for a new one (\"connect Discord\")."}),
-        Map.entry("locked",        new String[]{"🔒 Muitas tentativas erradas: o código foi cancelado. Peça um novo ao Kiwi.",
-                                                "🔒 Too many wrong attempts: the code was cancelled. Ask Kiwi for a new one."}),
-        Map.entry("notAllowed",    new String[]{"🔒 Só o dono deste Kiwi pode usar isto.", "🔒 Only this Kiwi's owner can use this."}),
-        Map.entry("secretButton",  new String[]{"Digitar com segurança", "Type it securely"}),
-        Map.entry("secretTitle",   new String[]{"Segredo para o cofre do Kiwi", "Secret for Kiwi's vault"}),
-        Map.entry("secretDm",      new String[]{"⚠️ Não consigo apagar mensagens numa DM: apague você a mensagem com o segredo. Da próxima vez use o botão 🔐.",
-                                                "⚠️ I cannot delete messages in a DM: please delete the message with the secret. Next time use the 🔐 button."}),
-        Map.entry("newSession",    new String[]{"🔄 Conversa nova", "🔄 New conversation"}),
-        Map.entry("asked",         new String[]{"💬", "💬"}),
-        Map.entry("tooBig",        new String[]{"📎 %s é grande demais para o Discord (%d MB). Está em `%s`.",
-                                                "📎 %s is too large for Discord (%d MB). It is at `%s`."}),
-        Map.entry("files",         new String[]{"[Arquivos que enviei, salvos no workspace: %s]", "[Files I sent, saved in the workspace: %s]"}),
-        Map.entry("helpTitle",     new String[]{"Kiwi no Discord", "Kiwi on Discord"})
-    );
-
-    static String phrase(String key) {
-        String[] p = PHRASES.get(key);
-        if (p == null) return key;
-        return "pt".equals(language) ? p[0] : p[1];
     }
 }
