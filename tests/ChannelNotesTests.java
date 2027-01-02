@@ -151,10 +151,17 @@ public class ChannelNotesTests {
 
     static Set<String> keys(JsonNode n) { Set<String> k = new TreeSet<>(); n.fieldNames().forEachRemaining(k::add); return k; }
 
+    /** The texts of the shared part: the ones the three channels have. */
+    static Set<String> shared() throws Exception {
+        Set<String> k = keys(texts("console").path("en"));
+        for (String p : List.of("telegram", "discord")) k.retainAll(keys(texts(p).path("en")));
+        return k;
+    }
+
     static void texts() throws Exception {
         JsonNode console = texts("console");
-        Set<String> shared = keys(console.path("en"));
-        check("the console has the shared texts", shared.size() >= 10, shared);
+        Set<String> shared = shared();
+        check("the three channels have the shared texts", shared.size() >= 10, shared);
         for (String p : List.of("console", "telegram", "discord")) {
             JsonNode t = texts(p);
             for (String lang : keys(t)) {
@@ -174,11 +181,13 @@ public class ChannelNotesTests {
         }
     }
 
-    /** The two channels people write to: what they say is in their plugin.json, and nothing there is left over. */
+    /** What each channel says is in its plugin.json, and nothing there is left over. */
     static void channels() throws Exception {
-        Set<String> shared = keys(texts("console").path("en"));
-        for (var of : Map.of("telegram", List.of("TelegramPlugin"), "discord", List.of("DiscordPlugin", "DiscordText")).entrySet()) {
+        Set<String> shared = shared();
+        for (var of : Map.of("telegram", List.of("TelegramPlugin"), "discord", List.of("DiscordPlugin", "DiscordText"),
+                "console", List.of("ConsolePlugin", "ConsoleTheme", "MarkdownAnsi")).entrySet()) {
             Set<String> mine = keys(texts(of.getKey()).path("en")), used = new TreeSet<>(Set.of("inviteInvalid", "inviteLocked"));   // the reasons of channel.refused
+            if (of.getKey().equals("console")) used.clear();
             for (String f : of.getValue()) {
                 String code = Files.readString(Path.of("system", of.getKey(), f + ".java")).replaceAll("(?m)//.*$|^\\s*/?\\*.*$", "");
                 var m = java.util.regex.Pattern.compile("\"(\\w+)\"").matcher(code);
@@ -196,6 +205,95 @@ public class ChannelNotesTests {
         check("working, with no status: a symbol", TelegramPlugin.toThinkingHtml("").equals("⏳") && !DiscordText.statusLine(null, 0, 0).matches("(?s).*\\p{L}{2,}.*"), DiscordText.statusLine(null, 0, 0));
         DiscordPlugin.configure(KernelEvent.MAPPER.readTree(Files.readString(Path.of("system/discord/plugin.json"))).path("config"));
         check("Discord's presence: symbols", DiscordPlugin.idleStatus.equals("✨") && DiscordPlugin.busyStatus.equals("🧠"), DiscordPlugin.idleStatus + DiscordPlugin.busyStatus);
+    }
+
+    /** What the console prints for a line typed in it. */
+    static String typed(ConsolePlugin console, String line) {
+        PrintStream out = System.out;
+        var screen = new ByteArrayOutputStream();
+        System.setOut(new PrintStream(screen, true, StandardCharsets.UTF_8));
+        try { console.handleInput(line); } finally { System.setOut(out); }
+        return ConsoleTheme.stripAnsi(screen.toString(StandardCharsets.UTF_8)).strip();
+    }
+
+    /** The console's screens: labels from plugin.json in the owner's language, symbols for the rest, no sentence in the code. */
+    static void console() throws Exception {
+        String code = Files.readString(Path.of("system/console/ConsolePlugin.java")).replaceAll("(?m)//.*$|^\\s*/?\\*.*$|^.*System\\.err.*$", "");
+        var sentence = java.util.regex.Pattern.compile("\"[^\"\\n]*\\b[A-Za-z]{2,} [a-z]{2,}\\b[^\"\\n]*\"").matcher(code.replaceAll("/\\w+ \\w+", "/"));   // a command and its argument are no sentence
+        check("console: no sentence in the code", !sentence.find(), sentence.reset().results().map(r -> r.group()).toList());
+
+        var label = java.util.regex.Pattern.compile("\"[^\"\\n]*\\b(?!workflows)[a-z]{3,}: ?\"").matcher(code.replaceAll("/\\w+ \\w+", "/"));
+        check("console: no label in the code", !label.find(), label.reset().results().map(r -> r.group()).toList());
+
+        JsonNode config = KernelEvent.MAPPER.readTree(Files.readString(Path.of("system/console/plugin.json"))).path("config");
+        JsonNode before = Channel.texts;
+        boolean pt = Channel.pt;
+        try {
+            for (boolean portuguese : new boolean[]{false, true}) {
+                Channel.pt = portuguese;
+                String in = portuguese ? "console in Portuguese, " : "console in English, ";
+                ConsolePlugin c = new ConsolePlugin();
+                c.configure(config);
+                String lang = portuguese ? "pt" : "en";
+                String help = typed(c, "/help");
+                Set<String> listed = new TreeSet<>();
+                for (String list : List.of("screenCommands", "commands")) for (JsonNode one : config.path(list)) {
+                    listed.add(one.path("name").asText());
+                    check(in + "help: " + one.path("name").asText(), help.contains(one.path("usage").path(lang).asText("?")), help);
+                }
+                var cases = java.util.regex.Pattern.compile("case ((?:\"/\\w+\"(?:, )?)+) ->").matcher(code);
+                Set<String> missing = new TreeSet<>();
+                while (cases.find()) { String first = cases.group(1).split("\"")[1]; if (!listed.contains(first)) missing.add(first); }
+                check(in + "help: no command left out", missing.isEmpty(), missing);
+                check(in + "ghost text and help know the same commands", listed.stream().allMatch(n -> c.suggestLine(n.substring(0, n.length() - 1)) != null), listed);
+                c.catalogCaps.put("tool.x", new ConsolePlugin.CapInfo("tool.x", "x", "tool", "d"));
+                c.agentStatus.put("writer", "BUSY");
+                String status = typed(c, "/status");
+                check(in + "status: every value, no mark left", status.contains("console-local") && status.contains("1") && !status.matches("(?s).*\\{\\w+\\}.*"), status);
+                check(in + "status: in its language", status.contains(portuguese ? "Sessão" : "Session"), status);
+                check(in + "agents", typed(c, "/agents").contains("@writer"), typed(c, "/agents"));
+                check(in + "tools", typed(c, "/tools").contains("tool.x"), typed(c, "/tools"));
+                String tables = typed(c, "/agents") + typed(c, "/tools");
+                check(in + "the tables' titles in its language", tables.contains(portuguese ? "Capacidades" : "Capabilities") && tables.contains(portuguese ? "Provedor" : "Provider")
+                        && (!portuguese || !tables.contains("Capabilit")), tables);
+                for (String wrong : List.of("/mode x", "/theme x", "/invoke")) {
+                    String said = typed(c, wrong);
+                    check(in + wrong + ": how to use it", said.contains(wrong.split(" ")[0] + " <") && said.contains(portuguese ? "Uso" : "Usage"), said);
+                }
+                check(in + "/invoke with a broken JSON", typed(c, "/invoke tool.x {a").startsWith("✗"), typed(c, "/invoke tool.x {a"));
+                check(in + "several lines: how to end", typed(c, "\"\"\"").contains("/send") && c.multilineMode.get(), c.multilineMode);
+                check(in + "several lines: given up", typed(c, "/cancel").contains("✗") && !c.multilineMode.get(), c.multilineMode);
+            }
+            ConsolePlugin c = new ConsolePlugin();
+            c.configure(config);
+            c.bus = new ByteArrayOutputStream();
+            ConsolePlugin.askWaitMs = 50;
+            PrintStream out = System.out;
+            var screen = new ByteArrayOutputStream();
+            System.setOut(new PrintStream(screen, true, StandardCharsets.UTF_8));
+            try {
+                c.handleInput("/invoke tool.silent");
+                for (int i = 0; i < 100 && !screen.toString(StandardCharsets.UTF_8).contains("⌛"); i++) Thread.sleep(20);
+            } finally { System.setOut(out); }
+            check("console: a capability that never answers is said so", screen.toString(StandardCharsets.UTF_8).contains("⌛"), screen);
+        } finally { Channel.texts = before; Channel.pt = pt; }
+    }
+
+    /** A file goes with the next answer, whatever its words. */
+    static void files() throws Exception {
+        for (String words : List.of("Continuo em segundo plano.", "I keep working in the background.")) {
+            List<String> sent = new ArrayList<>();
+            Channel ch = new Channel("telegram", "tg", "7", new Channel.Surface() {
+                @Override public void text(String c, String t) {}
+                @Override public void file(String c, Path f) { sent.add(f.getFileName().toString()); }
+            }, () -> bus);
+            ch.session("7");
+            Path f = Files.writeString(Files.createTempDirectory("mk8ch").resolve("relatorio.csv"), "x");
+            ch.handle(KernelEvent.withSession("workspace.file.updated", "{\"path\":" + KernelEvent.MAPPER.writeValueAsString(f.toString()) + "}", "tool-filesystem", "tg-7"));
+            check("a file waits for the answer", sent.isEmpty(), sent);
+            ch.handle(KernelEvent.withSession("chat.response", KernelEvent.MAPPER.writeValueAsString(Map.of("response", words)), "assistant", "tg-7"));
+            check("and goes with it: " + words, sent.equals(List.of("relatorio.csv")), sent);
+        }
     }
 
     /** What a translation must keep: {names} and the commands that are the same in both languages. */
@@ -231,6 +329,8 @@ public class ChannelNotesTests {
         texts();
         fallback();
         channels();
+        console();
+        files();
         System.out.println("\n" + passed + " passed, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
     }

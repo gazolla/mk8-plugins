@@ -24,8 +24,7 @@
 //              deleted once described. No model of the conversation sees the image.
 //   Outbound   chat.thinking {status}, chat.typing {text}, chat.response {response} for its sessions;
 //              workspace.file.updated {path} files announced during a request are sent together
-//              with its chat.response (a background notice — "segundo plano" — keeps them for the
-//              final answer). A channel given a Renderer (renderWith) sends a drawing (.svg .mmd
+//              with its next chat.response. A channel given a Renderer (renderWith) sends a drawing (.svg .mmd
 //              .vl.json) as its PNG and a document (.md .html) as its PDF plus the original.
 //   Secrets    secret.elicit {sessionId, key, prompt} for one of its sessions: the user's next
 //              message goes straight to the vault (secret.set), never to the model; the channel may
@@ -118,9 +117,6 @@ public final class Channel {
     /** The language of the channel's own lines: Portuguese, else English (the system's, or the plugin's "language"). */
     public static volatile boolean pt = Locale.getDefault().getLanguage().equals("pt");
 
-    /** A line of the channel's own, in the owner's language; what the agents say is theirs. */
-    public static String say(String english, String portuguese) { return pt ? portuguese : english; }
-
     /** The channel's texts, plugin.json "config.texts" {pt: {key: text}, en: {…}}: what must be said without the assistant. */
     public static volatile JsonNode texts = KernelEvent.MAPPER.createObjectNode();
 
@@ -141,7 +137,6 @@ public final class Channel {
 
     /** What the assistant gets once every secret asked is in the vault. */
     public static final String SECRET_NUDGE = "The requested secret was set successfully. Run again the action that asked for it.";
-    static final String BACKGROUND_MARK = "segundo plano";
 
     public final String id;
     final String prefix;
@@ -983,10 +978,8 @@ public final class Channel {
             case "chat.response" -> {
                 String text = p.isObject() && p.has("response") ? p.path("response").asText("") : ev.payload();
                 deliverResponse(c, text);
-                if (!text.contains(BACKGROUND_MARK)) {
-                    Set<Path> files = pendingFiles.remove(c);
-                    if (files != null) synchronized (files) { deliver(c, files); }
-                }
+                Set<Path> files = pendingFiles.remove(c);
+                if (files != null) synchronized (files) { deliver(c, files); }
             }
             case "workspace.file.updated" -> {
                 String path = p.path("path").asText(null);

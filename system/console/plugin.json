@@ -1,7 +1,7 @@
 {
   "id": "console",
   "type": "system",
-  "version": "2.1.6",
+  "version": "2.1.7",
   "requires": {
     "platform": ">=1.0.3"
   },
@@ -11,6 +11,20 @@
     "mode": "persistent"
   },
   "config": {
+    "screenCommands": [
+      { "name": "/help", "usage": { "en": "/help", "pt": "/help" }, "desc": { "en": "List every command", "pt": "Lista todos os comandos" } },
+      { "name": "/agents", "usage": { "en": "/agents", "pt": "/agents" }, "desc": { "en": "List the registered agents and their state", "pt": "Lista os agentes registrados e o estado de cada um" } },
+      { "name": "/tools", "usage": { "en": "/tools", "pt": "/tools" }, "desc": { "en": "List the registered capabilities by provider", "pt": "Lista as capacidades registradas, por provedor" } },
+      { "name": "/invoke", "usage": { "en": "/invoke <capability> [json]", "pt": "/invoke <capability> [json]" }, "desc": { "en": "Invoke a capability directly on the bus", "pt": "Invoca uma capacidade direto no barramento" } },
+      { "name": "/multiline", "usage": { "en": "/multiline", "pt": "/multiline" }, "desc": { "en": "Write a message of several lines", "pt": "Escreve uma mensagem de várias linhas" } },
+      { "name": "/mode", "usage": { "en": "/mode <vi|emacs>", "pt": "/mode <vi|emacs>" }, "desc": { "en": "Switch the Vi / Emacs key bindings", "pt": "Alterna os atalhos de teclado Vi / Emacs" } },
+      { "name": "/theme", "usage": { "en": "/theme <auto|dark|light>", "pt": "/theme <auto|dark|light>" }, "desc": { "en": "Set the terminal's colors", "pt": "Ajusta as cores do terminal" } },
+      { "name": "/history", "usage": { "en": "/history [term]", "pt": "/history [termo]" }, "desc": { "en": "Show the recent history or search it", "pt": "Mostra o histórico recente ou busca nele" } },
+      { "name": "/clear", "usage": { "en": "/clear", "pt": "/clear" }, "desc": { "en": "Clear the screen", "pt": "Limpa a tela" } },
+      { "name": "/reset", "usage": { "en": "/reset", "pt": "/reset" }, "desc": { "en": "Start a new conversation", "pt": "Começa uma conversa nova" } },
+      { "name": "/cancel", "usage": { "en": "/cancel", "pt": "/cancel" }, "desc": { "en": "Give up a secret being asked or a draft", "pt": "Desiste de um segredo pedido ou de um rascunho" } },
+      { "name": "/quit", "usage": { "en": "/quit", "pt": "/quit" }, "desc": { "en": "Close the console", "pt": "Fecha o console" } }
+    ],
     "commands": [
       { "name": "/builder", "capability": "system.platform.builder", "usage": { "en": "/builder", "pt": "/builder" }, "desc": { "en": "Open MK8Builder in a detached window", "pt": "Abre o MK8Builder em janela independente" } },
       { "name": "/restart", "aliases": ["/reiniciar"], "capability": "system.platform.restart", "argField": "force", "argType": "flag:force", "usage": { "en": "/restart [force]", "pt": "/reiniciar [force]" }, "desc": { "en": "Clean restart of Kiwi via Boot", "pt": "Reinicia o Kiwi de forma limpa via Boot" } },
@@ -40,7 +54,21 @@
         "spokenRest": "The rest is in the written message.",
         "secretNote": "(deleted once sent to the vault and never sent to the model; /cancel to give up)",
         "secretTextOnly": "Send the secret as text (or /cancel): a photo, a file or audio is not accepted.",
-        "secretPrivate": "A secret can only be set in a private chat (DM), never in a group."
+        "secretPrivate": "A secret can only be set in a private chat (DM), never in a group.",
+        "screenBanner": "Commands:  /help · /status · /agents · /tools · /invoke · /quit\nShortcuts: Tab completes · Ctrl+R searches the history · Esc for Vi commands · \"\"\" for several lines",
+        "screenTips": "Use @agent to address a request, Tab to complete, Ctrl+R to search the history and \"\"\" for several lines.",
+        "screenMultiline": "Several lines: end with \"\"\" or /send (/cancel to give up).",
+        "screenLeave": "Press Ctrl+C again to leave, or type /quit",
+        "screenStatus": "Session:      {session}\nEditing:      {mode} · {theme}\nAgents:       {busy} working, {agents} known\nCapabilities: {capabilities}\nWorkflows:    {workflows} running",
+        "screenCommand": "Command",
+        "screenDescription": "Description",
+        "screenAgent": "Agent",
+        "screenState": "State",
+        "screenType": "Type",
+        "screenAgents": "Agents",
+        "screenCapability": "Capability",
+        "screenCapabilities": "Capabilities",
+        "screenProvider": "Provider"
       },
       "pt": {
         "help": "Kiwi — mande qualquer mensagem para falar com o assistente.\nOs arquivos feitos para você chegam aqui com a resposta.\n\n/reset — começa uma conversa nova\n/cancel — desiste de um segredo pedido\n/help — esta mensagem",
@@ -53,7 +81,21 @@
         "spokenRest": "O resto está na mensagem escrita.",
         "secretNote": "(será apagado após ir para o cofre e não será enviado ao modelo; /cancel para desistir)",
         "secretTextOnly": "Envie o segredo como texto (ou /cancel): foto, arquivo ou áudio não são aceitos.",
-        "secretPrivate": "O segredo só pode ser configurado em conversa privada (DM), nunca em grupo."
+        "secretPrivate": "O segredo só pode ser configurado em conversa privada (DM), nunca em grupo.",
+        "screenBanner": "Comandos: /help · /status · /agents · /tools · /invoke · /quit\nAtalhos:  Tab completa · Ctrl+R busca no histórico · Esc para os comandos do Vi · \"\"\" para várias linhas",
+        "screenTips": "Use @agente para dirigir um pedido, Tab para completar, Ctrl+R para buscar no histórico e \"\"\" para várias linhas.",
+        "screenMultiline": "Várias linhas: termine com \"\"\" ou /send (/cancel para desistir).",
+        "screenLeave": "Pressione Ctrl+C de novo para sair, ou digite /quit",
+        "screenStatus": "Sessão:      {session}\nEdição:      {mode} · {theme}\nAgentes:     {busy} trabalhando, {agents} conhecidos\nCapacidades: {capabilities}\nWorkflows:   {workflows} em andamento",
+        "screenCommand": "Comando",
+        "screenDescription": "Descrição",
+        "screenAgent": "Agente",
+        "screenState": "Estado",
+        "screenType": "Tipo",
+        "screenAgents": "Agentes",
+        "screenCapability": "Capacidade",
+        "screenCapabilities": "Capacidades",
+        "screenProvider": "Provedor"
       }
     }
   },
