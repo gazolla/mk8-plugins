@@ -1,7 +1,7 @@
 {
   "id": "telegram",
   "type": "system",
-  "version": "1.3.8",
+  "version": "1.3.9",
   "requires": {
     "platform": ">=1.0.4"
   },
@@ -233,7 +233,20 @@
         "secretPrivate": "O segredo só pode ser configurado em conversa privada (DM), nunca em grupo.",
         "stranger": "🔒 Eu só converso com quem já foi liberado aqui (seu id: {id}). Recebeu um convite? Mande /entrar e o código do convite. Este Kiwi é seu e você quer ligar esta conta? Mande /pair e o código que ele deu a você.",
         "inviteInvalid": "Esse convite não vale: o código está errado, já foi usado ou venceu. Confira o código ou peça outro a quem convidou você.",
-        "inviteLocked": "Muitas tentativas com código errado. Espere uma hora e peça um convite novo a quem convidou você."
+        "inviteLocked": "Muitas tentativas com código errado. Espere uma hora e peça um convite novo a quem convidou você.",
+        "installed": "Telegram instalado. Para ligar, diga \"conectar o Telegram\" — eu explico os passos (leva 1 minuto).",
+        "pairing": "Telegram conectado como **@{bot}**. Para vincular a sua conta, abra no celular {link} e toque em **Iniciar** — ou mande `/pair {code}` para o bot (vale {minutes} min).",
+        "codeForOwner": "⚠️ Este código é só para outro aparelho ou conta sua: quem o usar entra como dono, com acesso a tudo. Não o passe a outra pessoa: este Kiwi atende uma pessoa só.",
+        "codeForOwnerFamily": "⚠️ Este código é só para outro aparelho ou conta sua: quem o usar entra como dono, com acesso a tudo. Para outra pessoa, não o passe adiante: peça um convite para ela.",
+        "badCode": "❌ Código inválido ou vencido. Peça um novo ao seu Kiwi.",
+        "codeLocked": "🔒 Código cancelado depois de 5 tentativas erradas. Peça um novo ao seu Kiwi.",
+        "linked": "🔗 Telegram vinculado à conta {name} ({id}).",
+        "wrongCodes": "⚠️ Telegram: 5 códigos de vinculação errados de {name} ({id}): o código foi cancelado.",
+        "seenButton": "👍 Visto",
+        "cmdHelp": "Mostrar ajuda e comandos disponíveis",
+        "cmdReset": "Iniciar uma nova sessão limpa",
+        "cmdCancel": "Cancelar ação ou captura atual",
+        "cmdPair": "Vincular sua conta com o código do Kiwi"
       },
       "en": {
         "help": "Kiwi — send any message to talk to the assistant.\nFiles produced for you are sent here with the answer.\n\n/reset — start a new conversation\n/cancel — give up a secret being asked\n/help — this message",
@@ -249,7 +262,20 @@
         "secretPrivate": "A secret can only be set in a private chat (DM), never in a group.",
         "stranger": "🔒 I only talk to people who were let in here (your id: {id}). Were you invited? Send /join and the invite's code. Is this your own Kiwi and you want to link this account? Send /pair and the code it gave you.",
         "inviteInvalid": "That invite is not valid: the code is wrong, was already used or has expired. Check the code, or ask whoever invited you for another.",
-        "inviteLocked": "Too many tries with a wrong code. Wait an hour and ask whoever invited you for a new invite."
+        "inviteLocked": "Too many tries with a wrong code. Wait an hour and ask whoever invited you for a new invite.",
+        "installed": "Telegram installed. To turn it on, say \"connect Telegram\" — I will walk you through it (1 minute).",
+        "pairing": "Telegram connected as **@{bot}**. To link your account, open {link} on your phone and tap **Start** — or send `/pair {code}` to the bot (valid {minutes} min).",
+        "codeForOwner": "⚠️ This code is only for another device or account of yours: whoever uses it comes in as the owner, with access to everything. Do not give it to anyone else: this Kiwi serves one person.",
+        "codeForOwnerFamily": "⚠️ This code is only for another device or account of yours: whoever uses it comes in as the owner, with access to everything. Do not pass it on: for someone else, ask for an invite.",
+        "badCode": "❌ Invalid or expired code. Ask your Kiwi for a new one.",
+        "codeLocked": "🔒 Code cancelled after 5 wrong tries. Ask your Kiwi for a new one.",
+        "linked": "🔗 Telegram linked to the account {name} ({id}).",
+        "wrongCodes": "⚠️ Telegram: 5 wrong pairing codes from {name} ({id}): the code was cancelled.",
+        "seenButton": "👍 Seen",
+        "cmdHelp": "Show help and the available commands",
+        "cmdReset": "Start a new, clean session",
+        "cmdCancel": "Cancel the current action or capture",
+        "cmdPair": "Link your account with Kiwi's code"
       }
     }
   },

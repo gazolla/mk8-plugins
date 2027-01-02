@@ -23,8 +23,8 @@ console, the dashboard, Discord).
 2. **One tap to link your account.** Kiwi answers with a link like
    `https://t.me/YourKiwiBot?start=123456`. Open it on your phone and tap **Start**, and your account
    is linked. Sending `/pair 123456` to the bot works too. The code is single-use, valid for 30
-   minutes, and cancelled after 5 wrong tries. A welcome message fills up **▰▱▱ → ▰▰▱ → ▰▰▰**,
-   and your other channels are told that a Telegram account was linked.
+   minutes, and cancelled after 5 wrong tries. The bot confirms the account at once, the assistant
+   welcomes you, and your other channels are told that a Telegram account was linked.
 
 From then on, only linked accounts can talk to this Kiwi. Anyone else who writes to the bot gets
 one polite line (at most every 10 minutes). Group chats from unknown people are ignored.
@@ -126,7 +126,7 @@ run offline against a fake Telegram, a local HTTP server speaking the Bot API. T
 - message effects;
 - updates in order;
 - poll error escalation;
-- strangers, pairing through the deep link, and the animated welcome;
+- strangers, and pairing through the deep link;
 - setup with and without a token, and unpair;
 - a refused token.
 
@@ -142,8 +142,9 @@ says without the assistant here is in `config.texts` of `plugin.json`, by langua
 
 ## What the channel says by itself
 
-Only what must be said without the assistant — help, a secret, quiet hours, a refusal — and it is in
-`config.texts`, by language, for you to edit (keep what is between `{}`); a text missing in a language
-is said in English. The assistant says the rest: when a photo, a voice message or a file does not get through, or a
+Only what must be said without the assistant — help, a secret, quiet hours, a refusal, a pairing code, an
+account linked — and it is in `config.texts`, by language, for you to edit (keep what is between `{}`); a text
+missing in a language is said in English, and an empty one says nothing. What needs no words is a symbol
+(⏳, 👍). The assistant says the rest: when an account is linked, a photo, a voice message or a file does not get through, or a
 secret is saved, refused by the vault or given up, it gets a note and tells the person in their own
 language. A secret counts as saved only once the vault confirms it.

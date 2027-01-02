@@ -38,6 +38,7 @@ public class DiscordTests {
         test("rest: 429 waits retry_after, multipart upload, buckets", DiscordTests::restRateLimit);
         test("flow: DM → 👀 + live status → answer edits it → ✅",      DiscordTests::conversationFlow);
         test("flow: strangers, pairing over DM, server mentions",      DiscordTests::accessFlow);
+        test("flow: its own lines: symbols, plugin.json, the assistant", DiscordTests::ownLines);
         test("transport: real WebSocket identify, beat, resume",       DiscordTests::websocketTransport);
         System.out.println("\n" + passed + " passed, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
@@ -73,8 +74,7 @@ public class DiscordTests {
     static void littleThings() {
         String s = DiscordText.statusLine("⏳ Pesquisando a web", 65_000, 3);
         check(s.startsWith("⠸ *Pesquisando a web*") && s.endsWith("-# 1m05s"), s);
-        check(DiscordText.statusLine(null, 2_500, 0).startsWith("⠋ *"), "default status");
-        check(DiscordText.bar(2, 3).equals("▰▰▱"), DiscordText.bar(2, 3));
+        check(DiscordText.statusLine(null, 2_500, 0).startsWith("⠋"), "default status");
         check(DiscordText.colorOf("⚠️ x") == DiscordText.ORANGE && DiscordText.colorOf("📧 mail") == DiscordText.BLUE
                 && DiscordText.colorOf("✅ ok") == DiscordText.GREEN && DiscordText.colorOf("hi") == DiscordText.BLURPLE, "colors");
         check(DiscordText.withoutMention("<@123> oi <@!123>", "123").equals("oi"), "mention removed");
@@ -312,7 +312,7 @@ public class DiscordTests {
             String code = DiscordPlugin.ensureCode(true);
             DiscordPlugin.onMessage(json("{\"id\":\"S3\",\"channel_id\":\"DM7\",\"author\":{\"id\":\"7\",\"username\":\"estranho\"},\"content\":\"/pair " + code + "\"}"));
             awaitTrue(() -> DiscordPlugin.st.paired.contains("7") && DiscordPlugin.channel.allowed("7"), "paired with the code");
-            awaitTrue(() -> fake.named("PATCH", "/channels/DM7/messages/").size() >= 2, "the welcome card animates");
+            awaitTrue(() -> busEvents().stream().anyMatch(e -> e.path("type").asText().equals("chat.prompt") && e.path("sessionId").asText().equals("dc-7")), "the assistant is asked to welcome");
             check(Files.readString(DiscordPlugin.statePath).contains("\"7\""), "linked account saved");
             awaitTrue(() -> busEvents().stream().anyMatch(e -> e.path("type").asText().equals("owner.notify") && e.path("payload").asText().contains("estranho")), "the owner is told");
             check(!DiscordPlugin.addressedToBot(json("{\"guild_id\":\"G\",\"content\":\"oi\",\"mentions\":[]}"), "BOT"), "a server message not for the bot is ignored");
@@ -321,6 +321,25 @@ public class DiscordTests {
             check(DiscordPlugin.conversationOf(json("{\"guild_id\":\"G\",\"channel_id\":\"C9\",\"author\":{\"id\":\"42\"}}")).equals("cC9")
                     && DiscordPlugin.conversationOf(json("{\"channel_id\":\"D\",\"author\":{\"id\":\"42\"}}")).equals("42"), "conversations");
             check(DiscordPlugin.channelOf("99").equals("DM42") && fake.named("POST", "/users/@me/channels").size() == 1, "a DM is opened once");
+        }
+    }
+
+    /** Buttons, commands and files: a symbol, a text of plugin.json, or a note to the assistant. */
+    static void ownLines() throws Exception {
+        try (FakeDiscord fake = new FakeDiscord()) {
+            setUpPlugin(fake);
+            DiscordPlugin.onInteraction(json("{\"id\":\"I1\",\"token\":\"t\",\"type\":2,\"channel_id\":\"DM7\",\"user\":{\"id\":\"7\",\"username\":\"estranho\"},\"data\":{\"name\":\"ask\"}}"));
+            awaitTrue(() -> fake.named("POST", "/interactions/I1/").stream().anyMatch(c -> c.body().contains("/pair")), "a stranger's command: the stranger's line");
+            DiscordPlugin.onInteraction(json("{\"id\":\"I2\",\"token\":\"t\",\"type\":2,\"channel_id\":\"DM42\",\"user\":{\"id\":\"42\",\"username\":\"dono\"},\"data\":{\"name\":\"reset\"}}"));
+            awaitTrue(() -> !fake.named("POST", "/interactions/I2/").isEmpty(), "answered");
+            String done = json(fake.named("POST", "/interactions/I2/").getFirst().body()).path("data").path("content").asText();
+            check(done.equals("👍"), "a new conversation: 👍, not " + done);
+            String lost = "{\"id\":\"M9\",\"channel_id\":\"DM42\",\"author\":{\"id\":\"42\",\"username\":\"dono\"},\"content\":\"%s\",\"attachments\":[{\"filename\":\"a.pdf\",\"content_type\":\"application/pdf\",\"size\":9,\"url\":\"https://elsewhere.example/a.pdf?sig=TOKEN\"}]}";
+            DiscordPlugin.onMessage(json(lost.formatted("")));
+            awaitTrue(() -> busEvents().stream().anyMatch(e -> e.path("payload").asText().contains("a.pdf")), "a file that did not arrive: the assistant is told, never silence");
+            DiscordPlugin.onMessage(json(lost.formatted("leia isto")));
+            awaitTrue(() -> busEvents().stream().anyMatch(e -> e.path("payload").asText().contains("a.pdf") && e.path("payload").asText().contains("leia isto")), "  … with what was written");
+            check(busEvents().stream().noneMatch(e -> e.path("payload").asText().contains("TOKEN")), "  … and no address");
         }
     }
 

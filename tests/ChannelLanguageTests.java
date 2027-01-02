@@ -29,9 +29,11 @@ public class ChannelLanguageTests {
             java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
 
     static void speak(boolean pt) {
-        TelegramPlugin.pt = pt;
-        DiscordText.language = pt ? "pt" : "en";
-        try { Channel.class.getField("pt").setBoolean(null, pt); } catch (ReflectiveOperationException none) { /* the lines have one language */ }
+        Channel.pt = pt;
+    }
+
+    static com.fasterxml.jackson.databind.JsonNode texts(String plugin) throws Exception {
+        return KernelEvent.MAPPER.readTree(Files.readString(Path.of("system", plugin, "plugin.json"))).path("config").path("texts");
     }
 
     static KernelEvent event(String type, String payload, String session) { return KernelEvent.withSession(type, payload, "test", session); }
@@ -58,8 +60,13 @@ public class ChannelLanguageTests {
         now[0] = "quiet hours"; ch.inbound("9", "9", "oi", null);
         String spoken = Channel.speakable("Uma frase comprida. ".repeat(100));
         seen.put("spoken answer cut", spoken.substring(spoken.lastIndexOf('\n') + 1));
-        seen.put("telegram: working", TelegramPlugin.toThinkingHtml(""));
-        for (String key : List.of("badCode", "locked", "helpTitle", "welcome")) seen.put("discord: " + key, DiscordText.phrase(key));
+        for (String p : List.of("telegram", "discord")) {                       // what only these two say
+            Channel.texts = texts(p);
+            for (String key : List.of("badCode", "codeLocked", "wrongCodes", "linked", "installed", "pairing", "codeForOwner", "codeForOwnerFamily", "cmdHelp", "cmdReset", "cmdPair"))
+                seen.put(p + ": " + key, Channel.text(key));
+        }
+        for (String key : List.of("helpTitle", "tips", "secretTitle", "secretButton", "secretDm", "tooBig", "newSession", "status", "cmdAsk", "cmdStatus")) seen.put("discord: " + key, Channel.text(key));
+        Channel.texts = texts("telegram");
         return seen;
     }
 

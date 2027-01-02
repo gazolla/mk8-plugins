@@ -584,7 +584,7 @@ public final class Channel {
                 if (said == null || said.isBlank()) problem = "nothing could be seen in it";
             } catch (Exception e) {
                 problem = String.valueOf(e.getMessage());
-                System.err.println("[CHANNEL] photo in " + conversation + " failed: " + e.getMessage());
+                System.err.println("[CHANNEL] photo in " + conversation + " failed: " + noAddress(problem));
             } finally {
                 if (picture != null) try { Files.deleteIfExists(picture); } catch (Exception ignored) {}
             }
@@ -650,7 +650,7 @@ public final class Channel {
             if (saved == null) problem = "it could not be saved";
         } catch (Exception e) {
             problem = String.valueOf(e.getMessage());
-            System.err.println("[CHANNEL] document in " + conversation + " failed: " + e.getMessage());
+            System.err.println("[CHANNEL] document in " + conversation + " failed: " + noAddress(problem));
         }
         if (problem != null) {
             failed(conversation, user, "a file", problem, asked);
@@ -714,7 +714,7 @@ public final class Channel {
                 if (said == null || said.isBlank()) problem = "nothing could be understood in it";
             } catch (Exception e) {
                 problem = String.valueOf(e.getMessage());
-                System.err.println("[CHANNEL] voice in " + conversation + " failed: " + e.getMessage());
+                System.err.println("[CHANNEL] voice in " + conversation + " failed: " + noAddress(problem));
             } finally {
                 if (audio != null) try { Files.deleteIfExists(audio); } catch (Exception ignored) {}
             }
@@ -846,16 +846,29 @@ public final class Channel {
     /** Opens the description of a photo (the assistant's mind.md knows it). */
     static final String PHOTO = "📷 (foto) ";
 
+    static final String NOTE = "[A note from the channel; the person did not write it] ";
+
+    static String language() { return pt ? "Portuguese" : "English"; }
+
     /** Something that happened here, for the assistant to say to the person in its own words; {@code theirs} is what they wrote with it. */
     void note(String conversation, String user, String what, String theirs) {
-        prompt(conversation, user, "[A note from the channel; the person did not write it] " + what
-                + " Write in the language of this conversation, else in " + (pt ? "Portuguese" : "English") + "."
+        prompt(conversation, user, NOTE + what
+                + " Write in the language of this conversation, else in " + language() + "."
                 + (theirs.isEmpty() ? "" : "\n\n" + theirs));
     }
 
-    /** What was sent did not get through: {@code why} loses any address, which may carry a token. */
+    /** A problem without its addresses: a service's file address may carry the bot's token. */
+    static String noAddress(String why) { return String.valueOf(why).replaceAll("(?i)\\bhttps?://\\S+", "(address)"); }
+
+    /** An account just linked with the owner's code, for the assistant to welcome: a new conversation, so in the channel's language. */
+    void welcome(String conversation, String user, String how) {
+        prompt(conversation, user, NOTE + "This person has just linked this account (" + id + "): they are your owner, on a new device or app. "
+                + "Welcome them in two or three short lines and say how to use you here: " + how + " Write in " + language() + ".");
+    }
+
+    /** What was sent did not get through. */
     void failed(String conversation, String user, String what, String why, String theirs) {
-        note(conversation, user, "The person sent " + what + " and it did not reach you: " + why.replaceAll("(?i)\\bhttps?://\\S+", "(address)")
+        note(conversation, user, "The person sent " + what + " and it did not reach you: " + noAddress(why)
                 + ". Tell them in one line, with what they can do instead (send it again, or write it)."
                 + (theirs.isEmpty() ? "" : " What they wrote with it follows."), theirs);
     }

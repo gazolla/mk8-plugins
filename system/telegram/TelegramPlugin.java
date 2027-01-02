@@ -101,7 +101,6 @@ public class TelegramPlugin {
     static volatile String       botUsername;           // without the @
     static volatile String       state = "starting";
     static volatile int          pairingMinutes = 30;
-    static volatile boolean      pt = Locale.getDefault().getLanguage().equals("pt");
     static volatile JsonNode     commandsConfig = KernelEvent.MAPPER.createArrayNode();
     static final Object          wake = new Object();
 
@@ -178,8 +177,8 @@ public class TelegramPlugin {
         @Override public void notice(String c, String text, String ack) {          // a recado: answered with a button
             var r = bot.execute(new SendMessage(Long.parseLong(c), text).replyMarkup(
                     new com.pengrad.telegrambot.model.request.InlineKeyboardMarkup(
-                            new com.pengrad.telegrambot.model.request.InlineKeyboardButton("👍 Visto").callbackData(ACK + ack))));
-            if (!r.isOk()) text(c, text + "\n👍 /visto " + ack);
+                            new com.pengrad.telegrambot.model.request.InlineKeyboardButton(Channel.text("seenButton")).callbackData(ACK + ack))));
+            if (!r.isOk()) text(c, text + "\n" + Channel.text("seen", "id", ack));
         }
     };
 
@@ -202,8 +201,7 @@ public class TelegramPlugin {
     static void configure(JsonNode c) {
         pairingMinutes = Math.max(5, c.path("pairingMinutes").asInt(30));
         String lang = c.path("language").asText("auto");
-        if (lang.equals("pt") || lang.equals("en")) pt = lang.equals("pt");
-        Channel.pt = pt;
+        if (lang.equals("pt") || lang.equals("en")) Channel.pt = lang.equals("pt");
         Channel.texts = c.path("texts");
         commandsConfig = c.path("commands");
         if (c.has("maxDownloadMb")) {
@@ -278,8 +276,7 @@ public class TelegramPlugin {
                     if (!st.toldMissingToken && nobodyAllowed()) {
                         st.toldMissingToken = true;
                         save();
-                        notifyOwner("✈️", pt ? "Telegram instalado. Para ligar, diga \"conectar o Telegram\" — eu explico os passos (leva 1 minuto)."
-                                             : "Telegram installed. To turn it on, say \"connect Telegram\" — I will walk you through it (1 minute).");
+                        notifyOwner("✈️", Channel.text("installed"));
                     }
                     pause(30_000);
                     continue;
@@ -459,13 +456,13 @@ public class TelegramPlugin {
         return u.message() != null && u.message().chat() != null ? u.message().chat().id() : null;
     }
 
-    /** callback_data of a recado's "Visto" button. */
+    /** callback_data of a recado's "seen" button. */
     static final String ACK = "ack:";
 
-    /** The "Visto" button of a recado: notice.ack, the button removed, the tap answered. */
+    /** The "seen" button of a recado: notice.ack, the button removed, the tap answered. */
     static void handleCallback(com.pengrad.telegrambot.model.CallbackQuery q) {
         String data = q.data() == null ? "" : q.data();
-        bot.execute(new AnswerCallbackQuery(q.id()).text(data.startsWith(ACK) ? "👍 Visto" : ""));
+        bot.execute(new AnswerCallbackQuery(q.id()).text(data.startsWith(ACK) ? Channel.DONE : ""));
         if (!data.startsWith(ACK) || q.maybeInaccessibleMessage() == null) return;
         long chatId = q.maybeInaccessibleMessage().chat().id();
         bot.execute(new EditMessageReplyMarkup(chatId, q.maybeInaccessibleMessage().messageId()));
@@ -552,19 +549,18 @@ public class TelegramPlugin {
         int slash = raw.lastIndexOf('/');
         String base = (slash >= 0 ? raw.substring(slash + 1) : raw).strip().toLowerCase(Locale.ROOT);
         if (base.equals(".env") || base.startsWith(".env.")) {
-            throw new SecurityException(Channel.say("file type not allowed: ", "tipo de arquivo não permitido: ") + base);
+            throw new SecurityException("file type not allowed: " + base);
         }
         for (String ext : blockedExtensions) {
             if (base.endsWith(ext)) {
-                throw new SecurityException(Channel.say("file type not allowed: ", "tipo de arquivo não permitido: ") + ext);
+                throw new SecurityException("file type not allowed: " + ext);
             }
         }
         long limit = maxDownloadBytes;
         if (fileSize != null && fileSize > limit) {
             long mb = Math.max(1, fileSize / (1024 * 1024));
             long limMb = Math.max(1, limit / (1024 * 1024));
-            throw new IllegalStateException(Channel.say("a file of " + mb + " MB; limit is " + limMb + " MB",
-                    "arquivo de " + mb + " MB; o limite é " + limMb + " MB"));
+            throw new IllegalStateException("a file of " + mb + " MB; limit is " + limMb + " MB");
         }
     }
 
@@ -593,9 +589,9 @@ public class TelegramPlugin {
         String language = msg.from() != null && msg.from().languageCode() != null ? msg.from().languageCode() : "";
         channel.voice(String.valueOf(chatId), String.valueOf(userId), language, seconds == null ? 0 : seconds, () -> {
             if (size != null && size > MAX_DOWNLOAD)
-                throw new IllegalStateException(Channel.say("a file of ", "arquivo de ") + size / (1024 * 1024) + Channel.say(" MB; Telegram only delivers up to 20 MB to bots", " MB; o Telegram só entrega até 20 MB a bots"));
+                throw new IllegalStateException("a file of " + size / (1024 * 1024) + " MB; Telegram only delivers up to 20 MB to bots");
             var got = bot.execute(new GetFile(fileId));
-            if (!got.isOk() || got.file() == null) throw new IllegalStateException(Channel.say("Telegram did not deliver the file: ", "o Telegram não entregou o arquivo: ") + got.description());
+            if (!got.isOk() || got.file() == null) throw new IllegalStateException("Telegram did not deliver the file: " + got.description());
             String path = String.valueOf(got.file().filePath());
             String ext = path.contains(".") ? path.substring(path.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT) : "ogg";
             Path dir = Workspace.ROOT.resolve(ChatRender.VOICE_DIR);
@@ -632,9 +628,9 @@ public class TelegramPlugin {
                 .max(java.util.Comparator.comparingLong(p -> p.fileSize() == null ? (long) p.width() * p.height() : p.fileSize())).get();
         channel.photo(String.valueOf(chatId), String.valueOf(userId), caption, () -> {
             if (biggest.fileSize() != null && biggest.fileSize() > MAX_DOWNLOAD)
-                throw new IllegalStateException(Channel.say("a photo of ", "foto de ") + biggest.fileSize() / (1024 * 1024) + Channel.say(" MB; Telegram only delivers up to 20 MB to bots", " MB; o Telegram só entrega até 20 MB a bots"));
+                throw new IllegalStateException("a photo of " + biggest.fileSize() / (1024 * 1024) + " MB; Telegram only delivers up to 20 MB to bots");
             var got = bot.execute(new GetFile(biggest.fileId()));
-            if (!got.isOk() || got.file() == null) throw new IllegalStateException(Channel.say("Telegram did not deliver the photo: ", "o Telegram não entregou a foto: ") + got.description());
+            if (!got.isOk() || got.file() == null) throw new IllegalStateException("Telegram did not deliver the photo: " + got.description());
             Path dir = Workspace.ROOT.resolve(ChatRender.PHOTO_DIR);
             Files.createDirectories(dir);
             Path f = dir.resolve(chatId + "-" + msg.messageId() + ".jpg");
@@ -674,7 +670,7 @@ public class TelegramPlugin {
             validateDocument(safeName, doc.fileSize());
             var got = bot.execute(new GetFile(doc.fileId()));
             if (!got.isOk() || got.file() == null)
-                throw new IllegalStateException(Channel.say("Telegram did not deliver the file: ", "o Telegram não entregou o arquivo: ") + got.description());
+                throw new IllegalStateException("Telegram did not deliver the file: " + got.description());
             byte[] bytes = bot.getFileContent(got.file());
             validateDocument(safeName, (long) bytes.length);
             Path dir = root.resolve("telegram").resolve(java.time.LocalDate.now().toString());
@@ -842,7 +838,7 @@ public class TelegramPlugin {
     }
 
     static String toThinkingHtml(String status) {
-        if (status == null || status.isBlank()) return pt ? "⏳ <i>Pensando...</i>" : "⏳ <i>Thinking...</i>";
+        if (status == null || status.isBlank()) return "⏳";
         String clean = status.strip();
         if (clean.startsWith("⏳")) {
             String rest = clean.substring(clean.offsetByCodePoints(0, 1)).stripLeading();
@@ -887,10 +883,10 @@ public class TelegramPlugin {
         Thread.ofVirtual().start(() -> {
             try {
                 List<BotCommand> list = new ArrayList<>(List.of(
-                        new BotCommand("help", Channel.say("Show help and the available commands", "Mostrar ajuda e comandos disponíveis")),
-                        new BotCommand("reset", Channel.say("Start a new, clean session", "Iniciar uma nova sessão limpa")),
-                        new BotCommand("cancel", Channel.say("Cancel the current action or capture", "Cancelar ação ou captura atual")),
-                        new BotCommand("pair", Channel.say("Link your account with Kiwi's code", "Vincular sua conta com o código do Kiwi"))
+                        new BotCommand("help", Channel.text("cmdHelp")),
+                        new BotCommand("reset", Channel.text("cmdReset")),
+                        new BotCommand("cancel", Channel.text("cmdCancel")),
+                        new BotCommand("pair", Channel.text("cmdPair"))
                 ));
                 Set<String> seen = new HashSet<>(Set.of("help", "reset", "cancel", "pair"));
                 for (SlashCommands.Spec s : SlashCommands.parse(commandsConfig)) {
@@ -978,11 +974,8 @@ public class TelegramPlugin {
     static String pairingLink(String code) { return "https://t.me/" + botUsername + "?start=" + code; }
 
     static String pairingText(String code) {
-        return (pt ? "Telegram conectado como **@" + botUsername + "**. Para vincular a sua conta, abra no celular " + pairingLink(code)
-                    + " e toque em **Iniciar** — ou mande `/pair " + code + "` para o bot (vale " + pairingMinutes + " min)."
-                  : "Telegram connected as **@" + botUsername + "**. To link your account, open " + pairingLink(code)
-                    + " on your phone and tap **Start** — or send `/pair " + code + "` to the bot (valid " + pairingMinutes + " min).")
-                + "\n" + Pairing.whose(pt, channel != null && channel.principals != null);
+        return Channel.text("pairing", "bot", botUsername, "link", pairingLink(code), "code", code, "minutes", String.valueOf(pairingMinutes))
+                + "\n" + Channel.text(channel != null && channel.principals != null ? "codeForOwnerFamily" : "codeForOwner");
     }
 
     static void announcePairing(boolean fresh) { notifyOwner("✈️", pairingText(ensureCode(fresh))); }
@@ -1002,16 +995,16 @@ public class TelegramPlugin {
                 synchronized (st) { st.paired.add(userId); save(); }
                 channel = newChannel();
                 channel.announce();
-                welcome(chatId);
-                notifyOwner("🔗", (pt ? "Telegram vinculado à conta **" : "Telegram linked to the account **") + name + "** (" + userId + ").");
+                notifyOwner("", Channel.text("linked", "name", name, "id", userId));    // every account of the owner's, this one too
+                startTypingLoop(chatId);
+                channel.welcome(String.valueOf(chatId), userId, "questions, tasks, files, photos and voice messages, as in any chat; "
+                        + "/reset starts a new conversation and /help shows the commands.");
             }
             case LOCKED -> {
-                plain(chatId, pt ? "🔒 Código cancelado depois de 5 tentativas erradas. Peça um novo ao seu Kiwi."
-                                 : "🔒 Code cancelled after 5 wrong tries. Ask your Kiwi for a new one.");
-                notifyOwner("⚠️", pt ? "Telegram: 5 códigos de pareamento errados de " + name + " (" + userId + "): o código foi cancelado."
-                        : "Telegram: 5 wrong pairing codes from " + name + " (" + userId + "): the code was cancelled.");
+                plain(chatId, Channel.text("codeLocked"));
+                notifyOwner("", Channel.text("wrongCodes", "name", name, "id", userId));
             }
-            default -> plain(chatId, pt ? "❌ Código inválido ou expirado. Peça um novo ao seu Kiwi." : "❌ Invalid or expired code. Ask your Kiwi for a new one.");
+            default -> plain(chatId, Channel.text("badCode"));
         }
     }
 
@@ -1025,27 +1018,6 @@ public class TelegramPlugin {
         if (last != null && now - last < 10 * 60_000) return;
         toldStranger.put(chatId, now);
         plain(chatId, Channel.text("stranger", "id", String.valueOf(userId)));
-    }
-
-    /** The animated welcome: one message filling up ▰▱▱ → ▰▰▱ → ▰▰▰, then the tips. */
-    static void welcome(long chatId) {
-        String[] steps = pt ? new String[]{"Conectando…", "Conta vinculada", "Tudo pronto!"} : new String[]{"Connecting…", "Account linked", "All set!"};
-        String tips = pt ? "\n\nFale comigo aqui como num chat: perguntas, tarefas, arquivos, fotos e áudios.\n/reset começa uma conversa nova · /help mostra os comandos."
-                         : "\n\nTalk to me here like in any chat: questions, tasks, files, photos and voice notes.\n/reset starts a new conversation · /help shows the commands.";
-        try {
-            Integer id = null;
-            for (int i = 1; i <= 3; i++) {
-                String text = "🥝 Kiwi\n" + "▰".repeat(i) + "▱".repeat(3 - i) + "  " + steps[i - 1] + (i == 3 ? tips : "");
-                if (id == null) {
-                    var r = bot.execute(new SendMessage(chatId, text));
-                    if (!r.isOk()) return;
-                    id = r.message().messageId();
-                } else bot.execute(new EditMessageText(chatId, id, text));
-                if (i < 3) Thread.sleep(700);
-            }
-        } catch (Exception e) {
-            log("welcome: " + e.getMessage());
-        }
     }
 
     static void plain(long chatId, String text) {

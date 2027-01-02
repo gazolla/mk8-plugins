@@ -5,7 +5,7 @@
 //SOURCES ../system/discord/DiscordPlugin.java
 
 import com.fasterxml.jackson.databind.JsonNode;
-import java.io.ByteArrayOutputStream;
+import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
@@ -131,7 +131,11 @@ public class ChannelNotesTests {
         cases.put("file, not saved", ch -> ch.document("7", "7", "what is it?", "application/pdf", null, () -> null));
         cases.forEach((name, run) -> {
             Channel ch = channel();
-            run.accept(ch);
+            var log = new ByteArrayOutputStream();
+            PrintStream err = System.err;
+            System.setErr(new PrintStream(log, true, StandardCharsets.UTF_8));
+            try { run.accept(ch); } finally { System.setErr(err); }
+            check(name + ": nor in the log", !log.toString(StandardCharsets.UTF_8).contains("TOKEN"), log);
             check(name + ": the assistant is told, no fixed line", prompts().size() == 1 && shown.isEmpty(), prompts() + " " + shown);
             check(name + ": no address (it may carry a token)", prompts().stream().noneMatch(p -> p.contains("TOKEN") || p.contains("http")), prompts());
             if (!name.startsWith("voice")) check(name + ": her caption goes with it", prompts().stream().anyMatch(p -> p.contains("what is it?")), prompts());
@@ -170,6 +174,30 @@ public class ChannelNotesTests {
         }
     }
 
+    /** The two channels people write to: what they say is in their plugin.json, and nothing there is left over. */
+    static void channels() throws Exception {
+        Set<String> shared = keys(texts("console").path("en"));
+        for (var of : Map.of("telegram", List.of("TelegramPlugin"), "discord", List.of("DiscordPlugin", "DiscordText")).entrySet()) {
+            Set<String> mine = keys(texts(of.getKey()).path("en")), used = new TreeSet<>(Set.of("inviteInvalid", "inviteLocked"));   // the reasons of channel.refused
+            for (String f : of.getValue()) {
+                String code = Files.readString(Path.of("system", of.getKey(), f + ".java")).replaceAll("(?m)//.*$|^\\s*/?\\*.*$", "");
+                var m = java.util.regex.Pattern.compile("\"(\\w+)\"").matcher(code);
+                while (m.find()) if (mine.contains(m.group(1))) used.add(m.group(1));
+                var t = java.util.regex.Pattern.compile("\\btext(?:In\\(\"\\w\\w\", |\\()\"(\\w+)\"").matcher(code);
+                while (t.find()) check(f + ": the text " + t.group(1) + " is in plugin.json", mine.contains(t.group(1)), mine);
+                check(f + ": no line of its own in the code", !java.util.regex.Pattern.compile("\\bsay\\(\\s*\"|\\bpt\\s*\\?\\s*\"|equals\\([\\w.]*language\\)\\s*\\?|PHRASES").matcher(code).find(), f);
+                var quoted = java.util.regex.Pattern.compile("\"[^\"\\n]*[ãõçáéíóúâêô][^\"\\n]*\"").matcher(code);
+                check(f + ": no Portuguese in the code", !quoted.find(), quoted.reset().results().map(r -> r.group()).toList());
+            }
+            Set<String> left = new TreeSet<>(mine);
+            left.removeAll(shared); left.removeAll(used);
+            check(of.getKey() + ": no text left over in plugin.json", left.isEmpty(), left);
+        }
+        check("working, with no status: a symbol", TelegramPlugin.toThinkingHtml("").equals("⏳") && !DiscordText.statusLine(null, 0, 0).matches("(?s).*\\p{L}{2,}.*"), DiscordText.statusLine(null, 0, 0));
+        DiscordPlugin.configure(KernelEvent.MAPPER.readTree(Files.readString(Path.of("system/discord/plugin.json"))).path("config"));
+        check("Discord's presence: symbols", DiscordPlugin.idleStatus.equals("✨") && DiscordPlugin.busyStatus.equals("🧠"), DiscordPlugin.idleStatus + DiscordPlugin.busyStatus);
+    }
+
     /** What a translation must keep: {names} and the commands that are the same in both languages. */
     static Set<String> marks(String s) {
         Set<String> k = new TreeSet<>();
@@ -202,6 +230,7 @@ public class ChannelNotesTests {
         problems();
         texts();
         fallback();
+        channels();
         System.out.println("\n" + passed + " passed, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
     }
