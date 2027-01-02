@@ -66,14 +66,21 @@ public class ChannelLanguageTests {
                 seen.put(p + ": " + key, Channel.text(key));
         }
         for (String key : List.of("helpTitle", "tips", "secretTitle", "secretButton", "secretDm", "tooBig", "newSession", "status", "cmdAsk", "cmdStatus")) seen.put("discord: " + key, Channel.text(key));
+        Channel.texts = texts("console");
+        for (var k = Channel.texts.path("en").fieldNames(); k.hasNext(); ) { String key = k.next(); if (key.startsWith("screen")) seen.put("console: " + key, Channel.text(key)); }
         Channel.texts = texts("telegram");
         return seen;
     }
 
     public static void main(String[] args) throws Exception {
         TelegramPlugin.configure(KernelEvent.MAPPER.readTree(Files.readString(Path.of("system/telegram/plugin.json"))).path("config"));
-        speak(false);                                                          // before the console's list is built
-        for (var c : ConsolePlugin.COMMANDS) check("console " + c.name() + " in English", !PORTUGUESE.matcher(c.usage() + " " + c.desc()).find(), c.desc());
+        var console = KernelEvent.MAPPER.readTree(Files.readString(Path.of("system/console/plugin.json"))).path("config");
+        for (var c : console.path("screenCommands")) {
+            String usage = c.path("usage").path("en").asText(), desc = c.path("desc").path("en").asText(), other = c.path("desc").path("pt").asText();
+            check("console " + c.path("name").asText() + " in English", !desc.isBlank() && !PORTUGUESE.matcher(usage + " " + desc).find(), desc);
+            check("console " + c.path("name").asText() + " in Portuguese", !other.isBlank() && !other.equals(desc), other);
+        }
+        check("the console's commands are in plugin.json", console.path("screenCommands").size() >= 10, console.path("screenCommands"));
         Map<String, String> en = shown(false), pt = shown(true);
         for (var e : en.entrySet()) {
             String other = pt.get(e.getKey());
